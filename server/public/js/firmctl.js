@@ -14,13 +14,13 @@ import { PLUS_SUBS, plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Pak
 import { growthTabHtml, growthTileHtml, longProjHtml } from './firmgrowth.js';   // Wachstum über Saisons
 import { netPartnerHtml } from './firmnet.js';   // Mentoring, Liefernetz, Hinweis Wirtschaftsrat
 import { anlassHtml, bankHtml, pickHtml, riskAct } from './firmrisk.js';   // Vorstandsanlässe, Bank und Preisrisiko, Stufenwahl
-import { succSelectHtml } from './firmsc.js';   // Lieferkette: Projekt als Nachfolger eines Produkts
+import { succSelectHtml, einkaufTabHtml, einkaufTileHtml } from './firmsc.js';   // Lieferkette: Nachfolger eines Produkts, Einkauf (Stufe 1)
 
 // Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
 // Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
 export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand'], ['kapitalmarkt', 'Kapitalmarkt'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['strategie', 'Strategie'], ['berichte', 'Berichte']];   // [Paket Strategie] Bereich Strategie
-export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']], strategie: [...PLUS_SUBS, ['wachstum', 'Wachstum']] };   // Paket 1: patente, kunden
-const ALIAS = { patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt', verantwortung: 'strategie/verantwortung', tarif: 'strategie/tarif', ausland: 'strategie/ausland', toechter: 'strategie/toechter', wachstum: 'strategie/wachstum' };
+export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['einkauf', 'Einkauf'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']], strategie: [...PLUS_SUBS, ['wachstum', 'Wachstum']] };   // Paket 1: patente, kunden
+const ALIAS = { einkauf: 'geschaeft/einkauf', lieferkette: 'geschaeft/einkauf', patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt', verantwortung: 'strategie/verantwortung', tarif: 'strategie/tarif', ausland: 'strategie/ausland', toechter: 'strategie/toechter', wachstum: 'strategie/wachstum' };
 AREAS.splice(AREAS.length - 1, 0, ['chronik', 'Chronik']);   // [Vermächtnis] Firmenchronik, Tradition, Nachfolge (firmlegacy.js)
 export const TABS = AREAS;   // ältere Aufrufer
 let tab = 'uebersicht';
@@ -81,6 +81,7 @@ export function tilesHtml(f) {
     ${t('geschaeft/partner', 'Partner', `${int((m?.supply?.length ?? 0) + c.projects.filter((x) => x.jv).length)}`, m?.boardReq ? 'Antrag beim Aufsichtsrat' : m?.jvIn?.length ? `${int(m.jvIn.length)} Vorschlag/Vorschläge` : 'Verträge und Joint Ventures')}
     ${t('geschaeft/marke', 'Marke', int(c.brand.value), esc(c.brand.text))}
     ${depthTilesHtml(f)}
+    ${einkaufTileHtml(f)}
     ${p1TilesHtml(f)}
     ${plusTilesHtml(f)}
     ${growthTileHtml(f)}`;
@@ -117,6 +118,7 @@ export function tabHtml(f, v, part = null) {
   const k = sub.geschaeft;
   if (k === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}${longProjHtml(f)}</div>`;
   if (k === 'produkte') return productsTabHtml(f);
+  if (k === 'einkauf') return einkaufTabHtml(f);   // Lieferkette Stufe 1
   if (k === 'lage') return `<div class="grid2">${anlassHtml(f)}${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
   if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${netPartnerHtml(f)}${competitionHtml(f)}${boardHtml(f)}</div>`;
   if (k === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;

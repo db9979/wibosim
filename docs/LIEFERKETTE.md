@@ -490,6 +490,60 @@ Neu: `server/src/scrules.js` (Katalog, Preisklassen, Formeln, Autopilot-Regeln; 
 
 ## 4. Stufe 1: Einkauf
 
+**Stand: umgesetzt** (`firmScStage` Vorgabe 1 im Betrieb, 0 im Testbetrieb, damit ältere Tests bitgleich bleiben;
+`firmScPrices` an im Betrieb). Gebaut: Lieferanten und Migration (4.3), Preise, Plan und Abweichung (4.4), Liefertreue der
+Computerfirmen aus öffentlichen Daten (4.5), Störungen mit Lückenschluss Bestand → Zweitlieferant → Spot → drosseln (4.6),
+die vier Entscheidungsarten und die Einstellungen ohne Frist (4.7), Kalibrierung mit `scripts/scsim.mjs` (4.8), Materialteil
+in `openRisk` (4.9), Insider und Porträt (4.10), Reiter **Geschäft → Einkauf**, Kachel „Lieferkette“, Mein Tag (4.11),
+Admin-Zeile, Admin-Aktionen und Diagnose (4.12), Schwankungsbudget (2.7, `s.fund.scVar` dämpft das Quartalsrauschen in
+`fundamentals.drawQuarter` um `√(1 − scVar)`), Prüfregel „Lieferkette“ erweitert (Anteile = 1, Bestand ≤ Ziel, eingestellte
+Computerfirma nur mit Ausfall). Tests: `src/firmsc1.test.js` (11.2–11.5 im Kleinen, Balance über eine kurze Simulation).
+
+**Messung** (`node scripts/scsim.mjs --worlds 6 --firms 45 --quarters 24 --seed 3`, echte Regeln aus `firmsc.js`, Krise
+„Lieferengpass“ mit Branchenwahrscheinlichkeit, je Quartal in % des Quartalsgewinns E):
+
+| Politik | Wirkung | gegen Autopilot | Streuung mit Krise | Kasse Quartal zu Quartal |
+|---|---|---|---|---|
+| Autopilot (Referenz) | +0,010 % ± 0,037 | – | 6,96 % | 1,87 % |
+| nur Rahmenverträge | −0,055 % | −0,065 % | 6,83 % | 1,41 % |
+| nur Spot | +0,062 % | +0,052 % | 7,00 % | 1,98 % |
+| immer absichern (20 Tage, Zweitlieferant, Rahmen) | −0,447 % | −0,457 % | 6,44 % | 1,80 % |
+| nie absichern (Spot, kein Bestand) | −0,064 % | −0,074 % | 8,08 % | 2,16 % |
+| gierig (Rahmen nur bei Terminpreis 2 % unter üblich) | −0,142 % | −0,152 % | 7,91 % | 1,56 % |
+
+Keine Politik schlägt den Autopiloten um mehr als 0,06 % je Quartal; Absicherung senkt die Streuung (Rahmen: Kasse von
+Quartal zu Quartal 1,87 → 1,41 %; Bestand und Zweitlieferant: mit Krise 8,08 → 6,96 %). Gemessenes ℓ je Kreislauf
+(Autopilot): voll 0,071 %, teilweise 0,064 %, Lizenz 0,087 %, Netz 0,111 %, eigen 0,151 % des Plan-DB – fest in
+`scrules.PLAN_L` (0,075/0,06/0,09/0,12/0,14 %), Test prüft die Drift des Autopiloten (< 0,2 %).
+
+Abweichungen von der Vorlage:
+
+- Bedarf: Materialanteil mit `EXPO_K = 0,5` gewichtet (`need = 0,5 · matK · COST_BASE · E0` je Branchenstückliste, dazu die
+  Produkte); mit vollem Anteil lag die Abweichung je Quartal über dem Schwankungsbudget.
+- Aufschlag der Lieferanten flacher: `sur = 0,004 · (rel − 85)/13 + 0,007 · (qual − 72)/23 + 0,01 · (2u − 1)`
+  (`scrules.SUR_K`). Mit 0,02 kosteten bessere Lieferanten rund dreimal mehr, als sie an Ausfällen ersparen; der Autopilot
+  driftete beim Ersatz um −0,09 %.
+- `plan.sur` wird nicht auf 0 verschoben, sondern beim Anlegen als Plan festgeschrieben; die Abweichung rechnet relativ dazu
+  (gleiche Wirkung: kein Sprung).
+- Planquoten `PLAN_L` gemessen statt der Startwerte (1,5/0,8/0,4 % waren rund zehnmal zu hoch).
+- Rahmenpreis = mittlerer Terminpreis der Laufzeit (`ScIndex.avgForward`), Gebühr beim Abschluss aus der Kasse
+  (Buchung über den Einkauf), Vorgabe `firmScFrameFee` 0,15 % statt 0,4 %: Mit 0,4 % kostete der Rahmen rund doppelt so viel,
+  wie er an Vorrang und Glättung bringt (Messung „nur Rahmen“ −0,125 % gegen den Autopiloten). Der Plan schreibt die Gebühr
+  der Standardverträge gut; beim Umstellen gelten laufende Standardverträge als bezahlt (`prepaid`), damit keine Gutschrift
+  ohne Zahlung entsteht.
+- Krise „Lieferengpass“: Kostenfaktor auf die Deckung der Standardverträge normiert (`plan.cover0`; Faktor 1 unter Standard)
+  und `firmScCrisisCover` 0,25 statt 0,6 – mit 0,6 war Bestand rund fünfmal so viel wert, wie er kostet.
+- Kein Rückruf und keine Qualitätsminderung nach Qualitätsmängeln (nur Nacharbeit); kein Hinweis „Rahmenvertrag prüfen“
+  bei Preissprüngen; RSS-Impulse (Abschnitt 8) und der Materialteil auf der Seite „Absicherung“ folgen später.
+- `RISKV.free` bleibt: `openRisk` bekommt nur den Unterschied zum Materialteil unter Standardverträgen (`pf.sc.risk.d`, nicht
+  über 0), so bleiben Note und Multiple einer Firma mit Standardverträgen gleich.
+- Kein Prüfzähler `npcTouch`: Der Einkauf liest Computerfirmen nur (Note, Streiks, Chronik, Fusionen) und schreibt nie.
+- Laufzeiten und Bestände in echten Handelstagen (`RT_QD = 63`, Skalierung `dayScale`), damit Turbo- und Kurzquartale
+  dieselben Anteile ergeben.
+- Admin-Aktionen heißen `firmScEvent` und `scIndexJump` (nur Schnittstelle, ohne Knopf und ohne `adminUndo`).
+- Rivalen entscheiden sofort nach Empfehlung (wie Stufe 0). Störungen gibt es für alle Firmen, auch Rivalen, erst ab dem
+  zweiten Bericht nach dem Anlegen (`scrules.FIRST_EVENT_R`).
+
 ### 4.1 Ziel
 
 Jede Firma kauft ihre Vorprodukte bei drei bis fünf erfundenen oder börsennotierten Lieferanten ein – mit Preis,

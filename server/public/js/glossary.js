@@ -50,5 +50,11 @@ export const GLOSSARY = {
   Preisklasse: 'Preisklasse: günstig, mittel oder hochwertig – wie Menge und Marge eines Produkts verteilt sind. Der erwartete Gewinn ist gleich, das Risiko nicht. Wechsel nur mit einem Relaunch.',
   Deckungsbeitrag: 'Deckungsbeitrag: Absatz mal (Preis minus Stückkosten) – was ein Produkt zum Gewinn beiträgt.',
   Nachfolgeprodukt: 'Nachfolgeprodukt: Ein neues Projekt, das ein Produkt in später Reife oder im Rückgang ablöst. Bei der Markteinführung fällt der Vorgänger auf seinen Rest, der Nachfolger übernimmt einen Teil seiner Kundschaft.',
+  Einkaufsindex: 'Einkaufsindex: Preis eines Vorprodukts (z. B. Stahl, Halbleiter, Verpackung) gegenüber üblich. Er schwankt um 0 und kehrt im Mittel dorthin zurück; Strom und Konjunkturgüter laufen über Energie bzw. Konjunktur.',
+  Rahmenvertrag: 'Rahmenvertrag: fester Einkaufspreis für 2 oder 4 Quartale (der erwartete Durchschnittspreis der Laufzeit) gegen eine kleine Gebühr. Glättet die Kosten und hat Vorrang bei Engpässen – im Mittel spart er nicht.',
+  Spotpreis: 'Spotpreis: Tagespreis eines Vorprodukts ohne Vertrag. Keine Gebühr, dafür schwankende Kosten; Zukäufe am Spotmarkt bei Lücken kosten einen Aufschlag.',
+  Zweitlieferant: 'Zweitlieferant: ein zweiter Lieferant für 30 % eines Vorprodukts. Etwas teurer, überbrückt aber Ausfälle des Hauptlieferanten und mildert die Krise „Lieferengpass“.',
+  Sicherheitsbestand: 'Sicherheitsbestand: Vorrat eines Vorprodukts in Handelstagen. Überbrückt Ausfälle und mildert die Krise „Lieferengpass“, kostet aber Lagergeld je Quartal.',
+  Liefertreue: 'Liefertreue (0–100): wie verlässlich ein Lieferant liefert. Höher heißt seltener Ausfälle – und meist ein etwas höherer Preis.',
   Szenario: 'Szenario: Ausgangslage und Drehbuch einer Saison (z. B. Zinswende oder Energiekrise). Es setzt Anstöße – die Kurse entstehen weiterhin im Orderbuch durch Angebot und Nachfrage.',
 };

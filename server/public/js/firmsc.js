@@ -104,3 +104,108 @@ export function scDecHtml(f) {
   const log = sc.log.length ? `<details><summary class="small">Protokoll der Lieferkette (${int(sc.log.length)})</summary><ul class="small firm-dec">${sc.log.map((l) => `<li>Tag ${int(l.day)}: ${esc(l.text)}</li>`).join('')}</ul></details>` : '';
   return `${dec ? `<h3 class="h4">Entscheidungen der Lieferkette</h3><ul class="sc-decs">${dec}</ul>` : ''}${log}`;
 }
+
+// ================================================================ Stufe 1: Einkauf (Reiter „Geschäft → Einkauf“)
+const AMP = { gruen: ['ok', 'Versorgung gesichert'], gelb: ['warn', 'Störung, gedeckt'], rot: ['bad', 'Produktion gedrosselt'] };
+const POSTEN = { preis: 'Preise', ausfall: 'Ausfälle', nacharbeit: 'Nacharbeit', lager: 'Lager', gebuehr: 'Rahmenverträge (Plan)' };
+const pctX = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : '−'}${num(Math.abs(x) * 100, d)} %` : '–');
+/** kleine Indexkurve (letzte 60 Tage), 0 = üblicher Preis als Strich */
+function spark(vals, label) {
+  const v = (vals ?? []).filter(Number.isFinite);
+  const w = 96, h = 26;
+  if (v.length < 2) return `<svg class="sc-spark empty" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="M2 ${h / 2}H${w - 2}"/></svg>`;
+  const lo = Math.min(0, ...v), hi = Math.max(0, ...v), span = hi - lo || 1;
+  const y = (x) => 2 + (1 - (x - lo) / span) * (h - 4);
+  const d = v.map((x, i) => `${i ? 'L' : 'M'}${(2 + (i / (v.length - 1)) * (w - 4)).toFixed(1)} ${y(x).toFixed(1)}`).join('');
+  return `<svg class="sc-spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}"><path class="sc-spark-0" d="M2 ${y(0).toFixed(1)}H${w - 2}"/><path class="sc-spark-l" d="${d}"/></svg>`;
+}
+/** Kopf: Ampel, Abweichung des Quartals gegenüber Plan, Autopilot */
+function buyHeadHtml(f, b, sc) {
+  const [cls, short] = AMP[b.amp] ?? AMP.gruen;
+  const dev = b.dev;
+  const top = (dev?.posten ?? []).filter((p) => p.k !== 'gebuehr' && Math.abs(p.ab) >= 1).sort((a, c) => Math.abs(c.ab) - Math.abs(a.ab)).slice(0, 2);
+  const devTxt = dev ? `${dev.ab <= 0 ? `<b class="down">${mio(-dev.ab)} über Plan</b>` : `<b class="up">${mio(dev.ab)} unter Plan</b>`}${top.length ? ` <span class="muted">(davon ${top.map((p) => `${POSTEN[p.k] ?? p.k} ${p.ab <= 0 ? '+' : '−'}${mio(Math.abs(p.ab))}`).join(', ')})</span>` : ''}` : '<span class="muted">noch keine Zahlen in diesem Quartal</span>';
+  const mode = sc.auto?.einkauf ?? 'vorschlag';
+  const dis = f.isFounder ? '' : ' disabled';
+  return `<div class="sc-buyhead">
+      <div class="sc-amp ${cls}" role="status"><i aria-hidden="true"></i><b>${esc(short)}</b><small>${esc(b.ampText)}</small></div>
+      <p class="small">Kosten des Quartals bisher: ${devTxt}. Ausgleich in der Kasse mit dem nächsten Quartalsbericht.</p>
+      <div class="sc-auto" role="group" aria-label="Autopilot Einkauf"><small class="muted">Autopilot</small>
+        <button type="button" class="chip${mode === 'vorschlag' ? ' on' : ''}" data-act="firmScAutoSet" data-area="einkauf" data-mode="vorschlag" aria-pressed="${mode === 'vorschlag'}"${dis}>Vorschläge</button>
+        <button type="button" class="chip${mode === 'ruhe' ? ' on' : ''}" data-act="firmScAutoSet" data-area="einkauf" data-mode="ruhe" aria-pressed="${mode === 'ruhe'}"${dis}>Ruhe</button></div>
+    </div>`;
+}
+/** offene Entscheidungen des Einkaufs, Empfehlung vorausgewählt, Frist */
+function buyDecHtml(f, sc) {
+  const list = (sc.dec ?? []).filter((d) => d.area === 'einkauf');
+  if (!list.length) return '';
+  const dis = f.isFounder ? '' : ' disabled';
+  return `<ul class="sc-decs">${list.map((d) => {
+    const rec = d.opts.find((o) => o.id === d.rec);
+    return `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)} – sonst: ${esc(rec?.label ?? '–')}</span>
+      ${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}
+      <div class="firm-opts">${d.opts.map((o) => `<button type="button" class="firm-opt${o.id === d.rec ? ' rec' : ''}" data-act="firmScDecide" data-id="${esc(d.id)}" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis}><b>${esc(o.label)}</b>${o.short ? `<span>${esc(o.short)}</span>` : ''}${o.id === d.rec ? '<small>Empfehlung</small>' : ''}</button>`).join('')}</div></li>`;
+  }).join('')}</ul>`;
+}
+/** Karte je Vorprodukt: Index, Bedarf, Lieferanten, Bestand, Zweitlieferant */
+function inputCardHtml(f, b, x) {
+  const dis = f.isFounder ? '' : ' disabled';
+  const st = x.stock;
+  const fill = st.tgt > 0 ? Math.max(0, Math.min(100, (st.days / st.tgt) * 100)) : 0;
+  const idx = x.via ? `<small class="muted">${x.via === 'energie' ? 'Preis über Energie abgerechnet' : 'Preis über die Konjunktur abgerechnet'}</small>` : `<span class="sc-idx">${spark(x.hist, `Einkaufsindex ${x.label}, letzte 60 Handelstage`)}<b class="${x.x > 0.005 ? 'down' : x.x < -0.005 ? 'up' : ''}">${pctX(x.x)}</b><small class="muted">gegenüber üblich</small></span>`;
+  const sups = x.sups.map((y) => `<li><span>${esc(y.name)}${y.out ? ' <span class="badge-s halt">gestört</span>' : ''}</span><b>${int(Math.round(y.share * 100))} %</b><small class="muted">${y.frame ? 'Rahmen' : 'Spot'}</small></li>`).join('');
+  const stockBtns = st.max > 0 ? b.opts.stock.filter((d) => d <= st.max).map((d) => `<button type="button" class="chip${d === st.tgt ? ' on' : ''}" data-act="firmScSup" data-op="stock" data-in="${esc(x.id)}" data-days="${d}" aria-pressed="${d === st.tgt}"${dis}>${int(d)} T.</button>`).join('') : '';
+  return `<li class="sc-in${x.avail < 0.999 ? ' bad' : ''}">
+      <div class="sc-in-h"><b>${esc(x.label)}</b>${idx}</div>
+      <p class="small muted">Bedarf ${mio(x.need)} je Quartal${x.mode ? ` · bei Lücken: ${esc(x.mode === 'spot' ? 'Spotmarkt' : x.mode === 'zweit' ? 'Zweitlieferant' : 'drosseln')}` : ''}${x.avail < 0.999 ? ` · <b class="down">heute ${int(Math.round(x.avail * 100))} % versorgt</b>` : ''}</p>
+      <ul class="sc-supmini">${sups}</ul>
+      ${st.max > 0 ? `<div class="sc-stock"><small>Sicherheitsbestand <b>${num(st.days, 1)}</b> von ${int(st.tgt)} Tagen${st.std ? ` <span class="muted">(üblich ${int(st.std)})</span>` : ''}</small>
+        <span class="sc-stockbar" role="img" aria-label="Bestand ${num(st.days, 1)} von ${int(st.tgt)} Tagen"><i style="width:${fill.toFixed(0)}%"></i></span>
+        <div class="sc-chips" role="group" aria-label="Sicherheitsbestand ${esc(x.label)}">${stockBtns}</div></div>` : '<p class="small muted">Nicht lagerbar – Ausfälle überbrücken Zweitlieferant und Spotmarkt.</p>'}
+      <div class="sc-chips"><button type="button" class="chip${x.second ? ' on' : ''}" data-act="firmScSup" data-op="second" data-in="${esc(x.id)}" data-on="${x.second ? 'false' : 'true'}" data-cost="${esc(mio(b.opts.setup))}" aria-pressed="${x.second}"${dis}>Zweitlieferant ${x.second ? 'an' : 'aus'}</button></div>
+    </li>`;
+}
+/** Karte je Lieferant: Region, Liefertreue, Qualität, Auf-/Abschlag, Vertrag, Warnhinweis, Wechsel */
+function supCardHtml(f, b, y) {
+  const dis = f.isFounder ? '' : ' disabled';
+  const con = y.con.kind === 'rahmen' ? `Rahmenvertrag${y.con.left != null ? `, noch ${int(Math.max(0, y.con.left))} ${plural(Math.max(0, y.con.left), 'Bericht', 'Berichte')}` : ''}` : 'Spot (Tagespreis)';
+  const btns = y.con.kind === 'rahmen'
+    ? `<button type="button" class="chip" data-act="firmScSup" data-op="contract" data-sup="${esc(y.id)}" data-kind="spot" data-name="${esc(y.name)}"${dis}>Auf Spot</button>`
+    : `<button type="button" class="chip" data-act="firmScSup" data-op="contract" data-sup="${esc(y.id)}" data-kind="rahmen" data-q="2" data-name="${esc(y.name)}"${dis}>Rahmen 2 Q.</button><button type="button" class="chip" data-act="firmScSup" data-op="contract" data-sup="${esc(y.id)}" data-kind="rahmen" data-q="4" data-name="${esc(y.name)}"${dis}>Rahmen 4 Q.</button>`;
+  const offers = (y.offers ?? []).map((o) => `<li><span><b>${esc(o.name)}</b><small class="muted">${esc(o.short)}</small></span><button type="button" class="chip" data-act="firmScSup" data-op="switch" data-sup="${esc(y.id)}" data-offer="${esc(o.id)}" data-name="${esc(o.name)}" data-cost="${esc(mio(b.opts.setup))}"${dis}>Wechseln</button></li>`).join('');
+  return `<li class="sc-sup${y.out ? ' out' : ''}">
+      <div class="sc-in-h"><b>${y.npc ? `<a href="#/aktie/${esc(y.npc)}" data-sym="${esc(y.npc)}">${esc(y.name)}</a> <small class="muted">${esc(y.npc)}</small>` : esc(y.name)}</b>${y.warn ? ' <span class="badge-s halt" title="öffentlicher Warnhinweis">in Schwierigkeiten</span>' : ''}${y.out ? ` <span class="badge-s halt">${esc(y.out.label)}${y.out.left != null ? `, noch ${int(Math.max(0, y.out.left))} T.` : ''}</span>` : ''}</div>
+      <p class="small muted">${esc(y.regionLabel)} · liefert ${y.ins.map((z) => `${esc(z.label)} ${int(Math.round(z.share * 100))} %`).join(', ')}</p>
+      <div class="sc-unit"><div><small>Liefertreue</small><b>${int(y.rel)}</b></div><div><small>Qualität</small><b>${int(y.qual)}</b></div><div><small>Preis</small><b>${pctX(y.sur)}</b>${y.spec ? `<span class="up">Sonderkondition −${num(y.spec.d * 100, 0)} %</span>` : ''}</div></div>
+      <p class="small">${esc(con)}</p>
+      <div class="sc-chips">${btns}</div>
+      ${offers ? `<details class="sc-offers"><summary class="small">Andere Angebote (${int((y.offers ?? []).length)})</summary><ul>${offers}</ul></details>` : ''}
+    </li>`;
+}
+/** Reiter „Einkauf“ (Stufe 1) */
+export function einkaufTabHtml(f) {
+  const sc = f.depth?.sc;
+  const b = sc?.buy;
+  if (!b) return '<div class="card"><h2 class="card-h">Einkauf</h2><div class="body"><p class="small muted">Der Einkauf der Lieferkette ist derzeit nicht aktiv.</p></div></div>';
+  const frames = b.sups.filter((y) => y.con.kind === 'rahmen').length;
+  return `<div class="card sc-buy" id="firmScBuy"><h2 class="card-h">Einkauf <span class="muted small">${int(b.sups.length)} Lieferanten · ${int(frames)} im Rahmenvertrag</span></h2><div class="body">
+      ${buyHeadHtml(f, b, sc)}
+      ${buyDecHtml(f, sc)}
+      <h3 class="h4">Vorprodukte</h3>
+      <ul class="sc-ins">${b.inputs.map((x) => inputCardHtml(f, b, x)).join('')}</ul>
+      <h3 class="h4">Lieferanten</h3>
+      <ul class="sc-ins">${b.sups.map((y) => supCardHtml(f, b, y)).join('')}</ul>
+      ${f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>'}
+      <details class="small"><summary>So wirkt der Einkauf</summary>
+        <p>Preise der Vorprodukte schwanken um ihren üblichen Wert (Einkaufsindex). Was über dem Plan liegt, kostet Kasse, was darunter liegt, bringt Kasse – im Mittel gleicht sich das aus. Absicherung kostet etwa so viel, wie sie im Mittel erspart; sie lohnt sich, wenn ihr mehr wisst als der Durchschnitt.</p>
+        <p><b>Rahmenvertrag:</b> fester Preis (der erwartete Durchschnittspreis der Laufzeit), Gebühr ${num(b.opts.frameFee * 100, 2)} % des gedeckten Einkaufs je Quartal Laufzeit (beim Abschluss bezahlt), Vorrang bei Engpässen, bessere Bonität. <b>Spot:</b> Tagespreis, keine Gebühr. <b>Zweitlieferant:</b> 30 % zu einem zweiten Lieferanten, etwas teurer, Einrichtung ${mio(b.opts.setup)} aus dem Quartalsbudget. <b>Sicherheitsbestand:</b> überbrückt Ausfälle und mildert die Krise „Lieferengpass“, kostet ${num(b.opts.holdRate * 100, 2)} % des Bestandswerts je Quartal (Lagerart ${esc(b.opts.storeLabel)}). Bei Lücken kauft der Autopilot am Spotmarkt zu (+${num(b.opts.spotPrem * 100, 0)} %), wenn das billiger ist als Produktion zu drosseln.</p></details>
+    </div></div>`;
+}
+/** Kachel „Einkauf“ (Übersicht der Firma): Ampel und offene Punkte */
+export function einkaufTileHtml(f) {
+  const b = f.depth?.sc?.buy;
+  if (!b) return '';
+  const open = (f.depth.sc.dec ?? []).filter((d) => d.area === 'einkauf').length;
+  const [, short] = AMP[b.amp] ?? AMP.gruen;
+  return `<button type="button" class="firm-tile${b.amp === 'rot' || open ? ' alert' : ''}" data-act="firmTab" data-tab="geschaeft/einkauf"><small>Lieferkette</small><b>${esc(short)}</b><span>${open ? `${int(open)} ${plural(open, 'Entscheidung', 'Entscheidungen')} offen` : `${int(b.sups.length)} Lieferanten · Einkauf`}</span></button>`;
+}

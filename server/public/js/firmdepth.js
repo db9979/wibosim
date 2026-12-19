@@ -324,6 +324,26 @@ export function initFirmDepth({ run }) {
       if (await ask({ title: `Relaunch von ${name}?`, text: `Kostet ${a.dataset.cost} aus der Firmenkasse und verlängert die Reife.${cls ? ` Preisklasse: ${lbl} – Menge und Marge ändern sich, der Beitrag bleibt.` : ''}`, ok: 'Relaunch' })) run('firmProduct', { op: 'care', id, ...(cls ? { cls } : {}) }, 'Relaunch gestartet.');
     }
     else if (act === 'firmScDecide') { if (await ask({ title: `„${a.dataset.label}“ wählen?`, text: 'Die Entscheidung der Lieferkette lässt sich nicht zurücknehmen.', ok: `„${a.dataset.label}“ wählen`, cancel: 'Noch überlegen' })) run('firmScDecide', { id, opt: a.dataset.opt }, `Lieferkette: „${a.dataset.label}“.`); }
+    else if (act === 'firmScAutoSet') {
+      // Lieferkette Stufe 1: Autopilot je Bereich (Vorschläge mit Frist oder Ruhe: der Autopilot entscheidet sofort)
+      const mode = a.dataset.mode;
+      if (a.getAttribute('aria-pressed') === 'true') return;
+      if (mode === 'vorschlag' || await ask({ title: 'Einkauf in Ruhe stellen?', text: 'Der Autopilot entscheidet ab jetzt alles im Einkauf sofort nach seiner Empfehlung, auch die offenen Punkte. Ihr könnt jederzeit zurück auf Vorschläge.', ok: 'Ruhe einschalten', cancel: 'Abbrechen' })) run('firmScAuto', { area: a.dataset.area, mode }, mode === 'ruhe' ? 'Einkauf: Autopilot entscheidet.' : 'Einkauf: Vorschläge mit Frist.');
+    }
+    else if (act === 'firmScSup') {
+      // Lieferkette Stufe 1: Vertrag, Zweitlieferant, Sicherheitsbestand, Lieferantenwechsel
+      const op = a.dataset.op;
+      if (op === 'stock') { if (a.getAttribute('aria-pressed') !== 'true') run('firmScSupplier', { op, in: a.dataset.in, days: Number(a.dataset.days) }, `Sicherheitsbestand: ${a.dataset.days} Tage.`); }
+      else if (op === 'second') {
+        const on = a.dataset.on === 'true';
+        if (await ask({ title: on ? 'Zweitlieferant einrichten?' : 'Zweitlieferant abbestellen?', text: on ? `30 % gehen an einen zweiten Lieferanten (etwas teurer). Die Einrichtung kostet ${a.dataset.cost} aus dem Quartalsbudget; dafür überbrückt er Ausfälle und mildert die Krise „Lieferengpass“.` : 'Der ganze Anteil geht zurück an den Hauptlieferanten. Die Einrichtungskosten sind bezahlt.', ok: on ? 'Einrichten' : 'Abbestellen', cancel: 'Abbrechen' })) run('firmScSupplier', { op, in: a.dataset.in, on }, on ? 'Zweitlieferant eingerichtet.' : 'Zweitlieferant abbestellt.');
+      } else if (op === 'contract') {
+        const frame = a.dataset.kind === 'rahmen';
+        if (await ask({ title: frame ? `Rahmenvertrag mit ${a.dataset.name}?` : `${a.dataset.name} auf Spot?`, text: frame ? `Fester Preis für ${a.dataset.q} Quartale (der erwartete Durchschnittspreis der Laufzeit) und Vorrang bei Engpässen. Die Gebühr für die ganze Laufzeit geht beim Abschluss aus der Kasse.` : 'Ab sofort gilt der Tagespreis; die Gebühr des laufenden Vertrags ist bezahlt.', ok: frame ? 'Abschließen' : 'Umstellen', cancel: 'Abbrechen' })) run('firmScSupplier', { op, sup: a.dataset.sup, kind: a.dataset.kind, q: Number(a.dataset.q ?? 2) }, frame ? 'Rahmenvertrag abgeschlossen.' : 'Auf Spot umgestellt.');
+      } else if (op === 'switch') {
+        if (await ask({ title: `Zu ${a.dataset.name} wechseln?`, text: `Der Wechsel kostet ${a.dataset.cost} aus dem Quartalsbudget. Ein laufender Rahmenvertrag wird für zwei Quartale beim neuen Lieferanten neu abgeschlossen.`, ok: 'Wechseln', cancel: 'Abbrechen' })) run('firmScSupplier', { op, sup: a.dataset.sup, offer: a.dataset.offer }, `Gewechselt zu ${a.dataset.name}.`);
+      }
+    }
     else if (act === 'firmProdRename') {
       const v = await ask({ title: `${name} umbenennen`, text: '3 bis 40 Zeichen, ohne Zahlen, Links, echte Marken oder Orte. Der Name erscheint im Firmenporträt.', input: { label: 'Neuer Produktname', value: name }, ok: 'Umbenennen' });
       if (v && String(v).trim() && String(v).trim() !== name) run('firmProduct', { op: 'rename', id, name: String(v).trim() }, 'Produkt umbenannt.');

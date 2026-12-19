@@ -445,10 +445,13 @@ export function openCrisis(F, pf, kind = null) {
   const C = R.CRISES[k];
   const days = Math.max(1, Math.round(F.cfg.firmCrisisDays ?? 3));
   pf.crisis = { id: uid(3), kind: k, day: g.day, due: g.day + days };
+  // Lieferkette Stufe 1: der Engpass wird konkret (Lieferant, Vorprodukt); Absicherung senkt die Kosten (firmsc.crisisInfo)
+  const sci = k === 'lieferengpass' ? SC.crisisInfo(F, pf) : null;
+  if (sci) pf.crisis.sc = { text: sci.text, factor: sci.factor, sup: sci.sup, input: sci.input };
   diagFirm(F, pf, 'krise');
   pf.lastCrisis = g.day;
   try { A.crisis(F, pf); } catch (e) { console.warn('[firma/ki]', e.message); }   // Lage ausformuliert (Vorlage, Modell nach)
-  F.tell(pf, `Krise: ${C.title} bei ${pf.name}`, `${C.text} Der Vorstand muss bis Handelstag ${pf.crisis.due} entscheiden – sonst gilt automatisch „${C.options.find((o) => o.worst).label}“.`);
+  F.tell(pf, `Krise: ${C.title} bei ${pf.name}`, `${pf.crisis.sc?.text ?? C.text}${pf.crisis.sc && pf.crisis.sc.factor !== 1 ? ` Eure Absicherung (Bestand, Zweitlieferant) verändert die Kosten auf ${Math.round(pf.crisis.sc.factor * 100)} % des Üblichen.` : ''} Der Vorstand muss bis Handelstag ${pf.crisis.due} entscheiden – sonst gilt automatisch „${C.options.find((o) => o.worst).label}“.`);
   if (C.pub) news(F, pf, `${pf.name}: ${C.title} – ${C.text}`, -0.15, { chronicle: 'warning', short: C.title });
   F.adminNote(`${pf.name}: Krise „${C.title}“ (Frist Handelstag ${pf.crisis.due})`, pf.id);
   F.touch();
@@ -466,9 +469,11 @@ function settleCrisis(F, pf, s, optId, auto) {
   const opt = auto ? C.options.find((x) => x.worst) : C.options.find((x) => x.id === optId);
   if (!opt) throw new Error('Bitte eine Reaktion wählen');
   const E = qE(s);
+  // Lieferkette Stufe 1: Kostenfaktor aus der Deckung (Lieferengpass, normiert auf Standardverträge: Standard = 1)
+  const scK = Number.isFinite(pf.crisis.sc?.factor) ? pf.crisis.sc.factor : 1;
   // krisenerfahrene Führungskraft (Schwerpunkt „Krisenerfahren“): Sofortkosten gedämpft
-  if (opt.cost) mut(F, pf, s, () => book(F, pf, s, -opt.cost * E * R.keyCrisis(pf)), 'krisen');
-  if (opt.later && (opt.later.p ?? 0) > 0) pf.fx.push({ due: pf.reports + 1, kind: pf.crisis.kind, label: opt.label, ...opt.later, E });
+  if (opt.cost) mut(F, pf, s, () => book(F, pf, s, -opt.cost * scK * E * R.keyCrisis(pf)), 'krisen');
+  if (opt.later && (opt.later.p ?? 0) > 0) pf.fx.push({ due: pf.reports + 1, kind: pf.crisis.kind, label: opt.label, ...opt.later, ...(scK !== 1 && opt.later.cost ? { cost: opt.later.cost * scK } : {}), E });
   pf.crises = [{ kind: pf.crisis.kind, title: C.title, day: F.g.day, choice: opt.label, auto, pub: !!C.pub }, ...pf.crises].slice(0, 8);
   decide(F, pf, 'crisis', `${C.title}: ${auto ? 'Frist verpasst – automatisch ' : ''}„${opt.label}“`);
   if (C.pub && pf.status === 'listed') news(F, pf, `${pf.name} reagiert auf ${C.title.toLowerCase()}: ${opt.label}`, 0, { short: `${C.title}: ${opt.label}` });
@@ -927,8 +932,9 @@ export function view(F, pf) {
     projects, projMax: (F.cfg.firmProjMax ?? R.PROJ_MAX) + GR.projBonus(F, pf), projDone: doneView(pf), long: GR.longView(F, pf, s),
     ev: Object.fromEntries(Object.keys(R.PROJ_SIZE).map((k) => [k, Math.round(R.projectEV(R.kindOf(pf.sector), { size: k, mood: pf.staff.mood, vq: Math.min(120, vq), products: activeProducts(pf) }).ev * E)])),
     sat: r2(R.satK(activeProducts(pf))),
-    crisis: C ? { id: pf.crisis.id, kind: pf.crisis.kind, title: C.title, text: C.text, story: pf.crisis.story ?? null, day: pf.crisis.day, due: pf.crisis.due, left: pf.crisis.due - g.day, pub: !!C.pub,
-      options: C.options.map((o) => ({ id: o.id, label: o.label, short: o.short, cost: Math.round((o.cost ?? 0) * E * R.keyCrisis(pf)), worst: !!o.worst, exp: Math.round(R.optionCost(o, Math.min(120, vq)) * E) })) } : null,
+    crisis: C ? { id: pf.crisis.id, kind: pf.crisis.kind, title: C.title, text: pf.crisis.sc?.text ?? C.text, story: pf.crisis.story ?? null, day: pf.crisis.day, due: pf.crisis.due, left: pf.crisis.due - g.day, pub: !!C.pub,
+      scFactor: pf.crisis.sc?.factor ?? null,   // Lieferkette: Kostenfaktor aus der Absicherung (1 = üblich)
+      options: C.options.map((o) => ({ id: o.id, label: o.label, short: o.short, cost: Math.round((o.cost ?? 0) * (pf.crisis.sc?.factor ?? 1) * E * R.keyCrisis(pf)), worst: !!o.worst, exp: Math.round(R.optionCost(o, Math.min(120, vq)) * (pf.crisis.sc?.factor ?? 1) * E) })) } : null,
     crises: pf.crises, fx: pf.fx.length,
     staff: { wage: pf.staff.wage, mood: pf.staff.mood, moodText: moodText(pf.staff.mood), strikes: pf.staff.strikes ?? 0, employees: s?.employees ?? null, changed: pf.staff.changed === pf.reports, strikeP: r2(R.strikeP(pf.staff.mood, g.pop?.mood?.arbeit ?? 0)) },
     sites: pf.sites.map((x) => ({ region: x.region, label: R.REGIONS[x.region]?.label ?? x.region, main: !!x.main, day: x.day, sub: !!R.REGIONS[x.region]?.sub })), siteMax: R.SITE_MAX, siteCost: Math.round(R.SITE_OPEN * E),

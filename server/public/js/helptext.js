@@ -433,6 +433,14 @@ export const CARD_HELP = {
     effect: 'Alles wirkt über die Unternehmenszahlen. Die Ablöse geht an die Firma (höchstens das gezahlte Antrittsgeld), ein Aufschlag über dem fairen Wert senkt den Wert der Käuferin – Geld zwischen Mitspielern zu verschieben lohnt sich nicht.',
     tip: 'Ein Relaunch lohnt sich vor allem kurz vor oder im Rückgang. Kaufen lohnt sich nur mit kleinem Aufschlag und in derselben Branche, wo Synergien wahrscheinlicher sind.',
   },
+  // Lieferkette Stufe 1: Einkauf (firmsc.js, Reiter Geschäft → Einkauf)
+  firmaeinkauf: {
+    match: ['Einkauf', 'Vorprodukte'], title: 'Meine Firma: Einkauf', chapter: 'firma', terms: ['Einkaufsindex', 'Rahmenvertrag', 'Spotpreis', 'Zweitlieferant', 'Sicherheitsbestand', 'Liefertreue'],
+    what: 'Woher die Vorprodukte der eigenen Produkte kommen: drei bis fünf Lieferanten, einige davon börsennotierte Computerfirmen, mit Preisen, Verträgen, Bestand und Störungen.',
+    how: ['Einkaufsindizes: Die Preise der Vorprodukte schwanken um ihren üblichen Wert. Der Plan rechnet mit üblichen Preisen und den Standardverträgen; was darüber liegt, geht mit dem Quartalsbericht aus der Kasse, was darunter liegt, in die Kasse – höchstens ein halber Quartalsgewinn je Quartal.', 'Verträge: Rahmenvertrag (fester Preis für 2 oder 4 Quartale, kleine Gebühr, Vorrang bei Engpässen) oder Spot (Tagespreis). Läuft ein Rahmenvertrag aus, schlägt der Autopilot Verlängern, Spot oder Wechsel vor.', 'Störungen: Teil- und Totalausfall, selten die Pleite eines Lieferanten, dazu Qualitätsmängel mit Nacharbeit. Lücken schließen Sicherheitsbestand, Zweitlieferant oder der Spotmarkt (mit Aufschlag); sonst wird die Produktion gedrosselt und Deckungsbeitrag geht verloren.', 'Börsennotierte Lieferanten: Wer bei der Aktie eines Lieferanten genau hinsieht (Ratings, Streiks, Warnungen), erkennt Probleme früher – die Liefertreue richtet sich nach öffentlichen Daten.', 'Entscheidungen haben eine Frist; danach gilt die vorausgewählte Empfehlung. Im Ruhemodus entscheidet der Autopilot sofort.'],
+    effect: 'Der Einkauf wirkt über die Kasse (Abweichung vom Plan) und, bei Wechsel der Lieferanten, dauerhaft über das Gewinnniveau – nie direkt auf den Kurs. Absicherung kostet im Mittel etwa so viel, wie sie erspart; sie senkt vor allem die Schwankung.',
+    tip: 'Der Autopilot ist die Messlatte: Mehr als ein paar Promille im Jahr holt niemand heraus, der nur Zeitpunkte rät. Vorteil verschafft ein Blick auf die Lieferanten an der Börse und ein Bestand, wenn eine Krise droht.',
+  },
   // Paket 1: Patente, Großkunden, Telefonkonferenz, Aktionärsanträge (firmpaket1.js)
   firmapaket1: {
     match: ['Patente', 'Angebote, Streit und Lizenzen', 'Großkunden', 'Kunden gewonnen und verloren', 'Telefonkonferenz', 'Aktionärsanträge'], title: 'Meine Firma: Patente, Großkunden, Telefonkonferenz, Aktionärsanträge', chapter: 'firma', terms: ['Patent', 'Lizenz', 'Klumpenrisiko', 'Aktionärsantrag', 'Telefonkonferenz'],

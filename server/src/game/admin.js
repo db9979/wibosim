@@ -190,6 +190,17 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       g.firm.adminCrisis(v.id, v.kind || null);
       detail = { firm: String(v.id), name: pf?.name ?? null, kind: pf?.crisis?.kind ?? null }; break;
     }
+    case 'firmScEvent': {
+      // Lieferkette Stufe 1: Störung eines Lieferanten auslösen (teil, total, insolvenz, mangel; firmsc.js)
+      const v = typeof value === 'object' && value ? value : {};
+      detail = { firm: String(v.id ?? ''), ...g.firm.adminScEvent(v.id, v.sup, v.kind) }; break;
+    }
+    case 'scIndexJump': {
+      // Einkaufsindex: Sprung setzen (Testbetrieb; scindex.js), läuft wie ein Engpass bzw. Überangebot ab
+      const v = typeof value === 'object' && value ? value : {};
+      if (!g.scIndex) throw new Error('Keine Einkaufsindizes');
+      detail = g.scIndex.jump(String(v.i ?? ''), v.jump); break;
+    }
     case 'firmUndo': {
       // Fehlerkorrektur: Absicherung oder Projekt einer Spielerfirma zurücknehmen, Kosten erstatten (firmops.js)
       const v = typeof value === 'object' && value ? value : {};

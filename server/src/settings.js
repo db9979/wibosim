@@ -453,8 +453,9 @@ const GAME_SCHEMA = {
   firmInvestorDay:   [true, { group: 'Spielerfirmen: Steuerung', label: 'Investorentag einmal je Saison (Aktionärsbrief, Fragen, Bericht der Börsenzeitung)' }],
   firmCtlLlm:        [true, { group: 'Spielerfirmen: Steuerung', label: 'Sprachmodell für Projektbeschreibungen und Berichte vom Investorentag (sonst Vorlagen)' }],
   // Lieferkette der Spielerfirmen (firmsc.js, scrules.js, scindex.js – docs/LIEFERKETTE.md Abschnitt 10)
-  firmScStage:       [0, { group: 'Spielerfirmen: Lieferkette', label: 'Lieferkette der Spielerfirmen: höchste aktive Stufe (0 Produkte, 1 Einkauf, 2 Lager und Logistik, 3 Vertrieb, 4 Rollen)', unit: 'Stufe', min: 0, max: 4 }],
-  firmScPrices:      [false, { group: 'Spielerfirmen: Lieferkette', label: 'Einkaufsindizes bewegen sich (aus = alle Preise üblich)' }],
+  // Ausgeliefert ist Stufe 1 (Einkauf). Tests und Messskripte (NODE_ENV=test) laufen ohne – sie schalten sie gezielt ein.
+  firmScStage:       [process.env.NODE_ENV === 'test' ? 0 : 1, { group: 'Spielerfirmen: Lieferkette', label: 'Lieferkette der Spielerfirmen: höchste aktive Stufe (0 Produkte, 1 Einkauf, 2 Lager und Logistik, 3 Vertrieb, 4 Rollen)', unit: 'Stufe', min: 0, max: 4 }],
+  firmScPrices:      [process.env.NODE_ENV !== 'test', { group: 'Spielerfirmen: Lieferkette', label: 'Einkaufsindizes bewegen sich (aus = alle Preise üblich)' }],
   firmScSuccCarry:   [0.5, { group: 'Spielerfirmen: Lieferkette', label: 'Nachfolgeprodukt übernimmt so viel des restlichen Absatzes des Vorgängers', unit: 'Anteil', min: 0, max: 1 }],
   firmScQualityK:    [0.15, { group: 'Spielerfirmen: Lieferkette', label: 'Wirkung der Produktqualität auf die Zufriedenheit der Großkunden je Punkt über 60', unit: 'Punkte', min: 0, max: 0.5 }],
   firmScDays:        [5, { group: 'Spielerfirmen: Lieferkette', label: 'Frist für Vertragsentscheidungen (sonst Empfehlung)', unit: 'Handelstage', min: 1, max: 20 }],
@@ -462,6 +463,18 @@ const GAME_SCHEMA = {
   firmScTodoMax:     [3, { group: 'Spielerfirmen: Lieferkette', label: 'Höchstens so viele Einträge der Lieferkette gleichzeitig in „Mein Tag“', unit: 'Einträge', min: 1, max: 10 }],
   firmScWeekMax:     [4, { group: 'Spielerfirmen: Lieferkette', label: 'Höchstens so viele neue sichtbare Entscheidungen je Firma und Woche (Rest: Autopilot)', unit: 'Entscheidungen', min: 1, max: 20 }],
   firmScAdhocK:      [0.05, { group: 'Spielerfirmen: Lieferkette', label: 'Ereignis gilt als Insiderinformation ab dieser Wirkung', unit: 'Anteil am Quartalsgewinn', min: 0.01, max: 0.3 }],
+  // Stufe 1: Einkauf (docs/LIEFERKETTE.md Abschnitt 4 und 10)
+  firmScBuyCapE:     [0.5, { group: 'Spielerfirmen: Lieferkette', label: 'Abweichung je Bereich und Quartal höchstens', unit: 'Quartalsgewinne', min: 0.1, max: 2 }],
+  firmScFrameFee:    [0.0015, { group: 'Spielerfirmen: Lieferkette', label: 'Gebühr eines Rahmenvertrags je Quartal Laufzeit', unit: 'Anteil am gedeckten Einkauf', min: 0, max: 0.03 }],
+  firmScFailP:       [0.02, { group: 'Spielerfirmen: Lieferkette', label: 'Totalausfall eines Lieferanten je Quartal (× 4 bei Warnhinweis)', unit: 'je Quartal', min: 0, max: 0.2 }],
+  firmScInsolvP:     [0.006, { group: 'Spielerfirmen: Lieferkette', label: 'Insolvenz eines erfundenen Lieferanten je Quartal', unit: 'je Quartal', min: 0, max: 0.05 }],
+  firmScPartialK:    [0.6, { group: 'Spielerfirmen: Lieferkette', label: 'Teilausfälle: Faktor auf (1 − Liefertreue) je Quartal', unit: '×', min: 0, max: 2 }],
+  firmScDefectK:     [0.3, { group: 'Spielerfirmen: Lieferkette', label: 'Qualitätsmängel: Faktor auf (1 − Qualität) je Quartal', unit: '×', min: 0, max: 2 }],
+  firmScNpcSupP:     [0.4, { group: 'Spielerfirmen: Lieferkette', label: 'Chance, dass ein Lieferant eine notierte Computerfirma ist', unit: 'Anteil', min: 0, max: 1 }],
+  firmScHoldK:       [0.0125, { group: 'Spielerfirmen: Lieferkette', label: 'Finanzierungspauschale auf Sicherheitsbestände je Quartal (nur vor Stufe 2)', unit: 'Anteil am Bestandswert', min: 0, max: 0.05 }],
+  firmScSpotPrem:    [0.3, { group: 'Spielerfirmen: Lieferkette', label: 'Aufschlag beim Notkauf am Spotmarkt', unit: 'Anteil', min: 0, max: 1 }],
+  firmScCrisisCover: [0.25, { group: 'Spielerfirmen: Lieferkette', label: 'Krise „Lieferengpass“: Kostenminderung bei voller Absicherung (gegenüber Standardverträgen normiert)', unit: 'Anteil', min: 0, max: 1 }],
+  firmScVarShare:    [0.35, { group: 'Spielerfirmen: Lieferkette', label: 'Schwankungsbudget: höchstens so viel der Quartalsstreuung ersetzt die Lieferkette', unit: 'Anteil', min: 0, max: 0.6 }],
   // Spielerfirmen: Finanzierung vor dem Börsengang (firmmarket.js)
   firmPreFinance:    [true, { group: 'Spielerfirmen: Finanzierung', label: 'Vor dem Börsengang: Gewinnausschüttung an die Inhaber und Nachschuss von Einlagen' }],
   firmPreDivMax:     [0.5, { group: 'Spielerfirmen: Finanzierung', label: 'Ausschüttungsquote höchstens (Anteil des Quartalsgewinns: 0, 0,25 oder 0,5)', unit: 'Anteil', min: 0, max: 0.5 }],

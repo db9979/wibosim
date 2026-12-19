@@ -264,3 +264,155 @@ export function catalog() {
     areas: AREAS, autoModes: AUTO_MODES,
   };
 }
+
+// ====================================================================== Stufe 1: Einkauf (Abschnitt 4)
+/**
+ * Bezug aller Tagesangaben (Dauer von Störungen, Bestandstage): das Echtzeit-Quartal mit 63 Handelstagen. In den internen
+ * Zeitraffern (21 bzw. 8 Handelstage je Quartal) zählt ein Handelstag entsprechend mehr Tage – so bleiben Häufigkeit und
+ * Anteil am Quartal gleich (Abschnitt 13, Punkt 12).
+ */
+export const RT_QD = 63;
+/** Tage Bezug je Handelstag bei qd Handelstagen je Quartal */
+export const dayScale = (qd) => RT_QD / Math.max(1, Number(qd) || RT_QD);
+/**
+ * Anteil des Materialeinkaufs, der über die Lieferkette zu Tages- bzw. Rahmenpreisen läuft. Der Rest steckt in langfristigen
+ * Abnahmeverträgen, die das Gewinnniveau schon enthält. Gemessen so, dass die Preisabweichung unter dem Autopiloten in das
+ * Schwankungsbudget passt (Abschnitt 2.7, docs/LIEFERKETTE.md 4 „Stand“).
+ */
+export const EXPO_K = 0.5;
+/** Deckungsbeitrag des Stammgeschäfts je Quartalsgewinn ohne Produkte (E0): was bei voller Lieferlücke ein Quartal lang fehlt */
+export const BASE_DB = 1;
+
+/** notierte Computerfirmen als mögliche Lieferanten je Vorprodukt (Abschnitt 4.3) */
+export const SUP_NPC = {
+  stahl: ['STHL', 'BAUW'], chips: ['PLTN', 'SNSR', 'NVLT'], chemie: ['CHMX', 'LACK'], zellen: ['GRNH'], teile: ['ZULF', 'VNTL', 'ROBO'],
+  wirkstoff: ['VITA', 'ZLPF'], papier: ['SLBR'], bau: ['BAUW', 'KALI'], lizenz: ['QBIT', 'BSTX'], rechen: ['QBIT', 'WBTK', 'GLSF'],
+  netz: ['STWK', 'WMNT'], gas: ['HLIO', 'NRDW', 'SOLR'], oel: ['HLIO', 'NRDW'], strom: ['STWK', 'SOLR'], fracht: ['FRHT'],
+};
+/** erfundene Lieferanten: Art je Vorprodukt (Namensbaukasten wie firmclients.clientName) */
+export const SUP_KINDS = {
+  stahl: ['Stahlwerk', 'Walzwerk', 'Metallhandel'], chips: ['Halbleiterwerk', 'Elektronikfertigung', 'Bauteilvertrieb'],
+  chemie: ['Chemiewerk', 'Kunststoffwerk', 'Chemiehandel'], zellen: ['Zellfertigung', 'Batteriewerk'],
+  teile: ['Zulieferwerk', 'Präzisionsteile', 'Komponentenbau'], wirkstoff: ['Wirkstoffwerk', 'Laborbedarf', 'Feinchemie'],
+  papier: ['Papierfabrik', 'Verpackungswerk', 'Kartonagen'], bau: ['Baustoffwerk', 'Zementwerk', 'Baustoffhandel'],
+  lizenz: ['Softwarehaus', 'Rechteagentur', 'Lizenzvertrieb'], rechen: ['Rechenzentrum', 'Cloud-Dienste', 'Serverpark'],
+  netz: ['Netzbetrieb', 'Übertragungsnetz'], agrar: ['Agrarhandel', 'Mühlenwerk', 'Erzeugergenossenschaft'],
+  gas: ['Gashandel', 'Energiehandel'], oel: ['Mineralölhandel', 'Tanklager'], strom: ['Energiehandel', 'Stromhandel'], fracht: ['Spedition'],
+};
+const SUP_A = ['Arn', 'Bel', 'Dor', 'Eng', 'Fel', 'Gar', 'Hol', 'Iver', 'Kal', 'Lor', 'Mel', 'Nor', 'Ost', 'Rau', 'Sol', 'Wil'];
+const SUP_B = ['bach', 'berg', 'dahl', 'feld', 'hagen', 'heim', 'horst', 'mark', 'rode', 'stein', 'tal', 'wald'];
+const SUP_LEGAL = ['AG', 'GmbH', 'KG', 'SE', 'Werke'];
+/** erfundener Lieferantenname aus festem Zufall u(slot) */
+export function supName(input, u = () => 0.5) {
+  const kinds = SUP_KINDS[input] ?? ['Zulieferwerk'];
+  const pick = (arr, slot) => arr[Math.min(arr.length - 1, Math.floor(u(slot) * arr.length))];
+  const legal = pick(SUP_LEGAL, 'l');
+  return `${pick(SUP_A, 'a')}${pick(SUP_B, 'b')} ${pick(kinds, 'k')}${legal === 'Werke' ? '' : ` ${legal}`}`;
+}
+export const SUP_N = [3, 5];
+export const REL_RANGE = [70, 98], QUAL_RANGE = [50, 95];
+/**
+ * Auf- oder Abschlag eines Lieferanten: bessere Liefertreue und Qualität kosten mehr (u: fester Zufall 0–1). Die Steigungen
+ * sind gemessen (scripts/scsim.mjs): Ein Qualitätspunkt kostet etwa, was er an Nacharbeit erspart; Liefertreue fängt
+ * meist schon der Sicherheitsbestand ab und kostet deshalb wenig. Vorlage (4.3) war 0,02 je Spanne für beide – damit war
+ * ein besserer Lieferant rund dreimal so teuer, wie er im Mittel erspart.
+ */
+export const SUR_K = { rel: 0.004, qual: 0.007, u: 0.01 };
+export const surOf = (rel, qual, u = 0.5) => r6(SUR_K.rel * (rel - 85) / 13 + SUR_K.qual * (qual - 72) / 23 + SUR_K.u * (2 * u - 1));
+function r6(x) { return Math.round(x * 1e6) / 1e6; }
+/** Punktzahl eines Angebots (Ersatz, Wechsel): rel + 0,5 · qual − 300 · sur */
+export const supScore = (o) => (o?.rel ?? 0) + 0.5 * (o?.qual ?? 0) - 300 * (o?.sur ?? 0);
+
+/** Sicherheitsbestand: Auswahl in Tagen, Vorgabe je Lagerart, Vorprodukte ohne Lager (Lizenzen, Rechenzentrum, Netz, Strom) */
+export const STOCK_OPTS = [0, 5, 10, 20];
+export const STOCK_STD = { normal: 10, sperrig: 10, verderblich: 5, digital: 0 };
+export const NO_STOCK = new Set(['lizenz', 'rechen', 'netz', 'strom']);
+export const stockMax = (input, store) => (NO_STOCK.has(input) || store === 'digital' ? 0 : store === 'verderblich' ? 10 : 20);
+export const stockStd = (input, store) => Math.min(stockMax(input, store), STOCK_STD[store] ?? 10);
+
+/** Zweitlieferant: Anteil, Aufschlag (strukturell), Hochfahren bei Ausfall (+50 % seiner Menge nach 2 Tagen, Preis +10 %) */
+export const SECOND = { share: 0.3, sur: 0.015, ramp: 0.5, prem: 0.1, delay: 2 };
+/** Einrichtung eines Zweitlieferanten bzw. Lieferantenwechsel (Anteil am Quartalsgewinn, aus dem Budget „Einkauf“) */
+export const SETUP_E = 0.02;
+/** Spotmarkt bei Engpass im Index: höchstens die Hälfte der Lücke (Rahmenkunden zuerst) */
+export const SPOT_CAP_X = 0.3, SPOT_CAP = 0.5;
+/** Rahmenkunden haben bei Teilausfällen Vorrang: Lücke nur zu diesem Anteil */
+export const FRAME_PRIO = 0.5;
+/** Störungen: Teilausfall liefert 50–80 % für 3–12 Tage, Totalausfall 10–30 Tage (Tage im Bezug RT_QD) */
+export const PARTIAL = { f: [0.5, 0.8], d: [3, 12] };
+export const TOTAL = { d: [10, 30] };
+/** Qualitätsmangel: Nacharbeit 0,02–0,08 Quartalsgewinne, gewichtet mit dem Einkaufsanteil des Lieferanten (× Zahl der Lieferanten) */
+export const DEFECT = [0.02, 0.08];
+/** Sonderkondition: Chance je Quartal, Nachlass (Anteil), Dauer in Quartalen. Erwarteter Nachlass steckt im Plan (SPEC_MEAN). */
+export const SPEC = { p: 0.05, d: 0.03, q: 2 };
+export const SPEC_MEAN = r6(-SPEC.d * (SPEC.p * SPEC.q) / (1 + SPEC.p * SPEC.q));
+/** Startups und Rivalen: erstes Ausfallereignis frühestens nach so vielen Berichten seit dem Anlegen (Entscheidung 9) */
+export const FIRST_EVENT_R = 2;
+/**
+ * Planquote ℓ: erwarteter Ausfallschaden (entgangener Deckungsbeitrag plus Mehrkosten für Zweitlieferant und Spotmarkt)
+ * je Quartal als Anteil am geplanten Deckungsbeitrag unter dem Autopiloten – je Kreislauf beim Bauen per Messlauf
+ * festgeschrieben (scripts/scsim.mjs --plan; Test prüft gegen eine Kurzsimulation, Entscheidung 10).
+ */
+export const PLAN_L = { voll: 0.00075, teilweise: 0.0006, lizenz: 0.0009, netz: 0.0012, eigen: 0.0014 };
+/** Planquote Nacharbeit rw (Anteil am Quartalsgewinn) aus den Qualitäten der Lieferanten beim Anlegen */
+export function planRw(sups, K = 0.3) {
+  let rw = 0;
+  for (const s of sups ?? []) rw += (1 - (s.qual ?? 72) / 100) * K * (s.w ?? 0) * ((DEFECT[0] + DEFECT[1]) / 2);
+  return r6(rw);
+}
+
+/** Lagerkosten je Quartal (Anteil am Bestandswert): Lagerart plus Finanzierungspauschale (nur vor Stufe 2) */
+export const holdRate = (store, holdK = 0.0125) => (STORES[store]?.hold ?? 0.02) + holdK;
+
+/** Rahmenvertrag: Gebühr = Satz × Quartale × gedeckter Bedarf je Quartal × Faktor Finanzvorstand */
+export const frameFee = (rate, q, covered, keyK = 1) => Math.max(0, rate * q * covered * keyK);
+
+// ---------------------------------------------------------------------- Autopilot je Entscheidungsart (Abschnitt 4.7)
+/** Vertragsende: verlängern (2 Quartale), außer Liefertreue < 80 und Angebot B ≥ 85 → wechseln */
+export function recVertragsende({ rel = 90, offer = null } = {}) {
+  return rel < 80 && (offer?.rel ?? 0) >= 85 ? 'wechsel' : 'v2';
+}
+/**
+ * Ausfall: die günstigste Möglichkeit nach erwartetem Verlust je Tag Lücke – Spotmarkt (Bedarf × Aufschlag) gegen
+ * entgangenen Deckungsbeitrag der betroffenen Produkte. Ohne Spot: Zweitlieferant (wenn vorhanden), sonst drosseln.
+ */
+export function recAusfall({ spotCost = 0, lostDb = 0, second = false } = {}) {
+  if (spotCost < lostDb) return 'spot';
+  return second ? 'zweit' : 'drossel';
+}
+/** Ersatz nach Insolvenz: höchste Punktzahl (Liefertreue + ½ Qualität − 300 × Aufschlag) */
+export function recErsatz(offers = []) {
+  let best = null;
+  for (const o of offers) if (!best || supScore(o) > supScore(best)) best = o;
+  return best?.id ?? null;
+}
+/** Warnhinweis: Zweitlieferant, wenn der Lieferant mehr als 40 % eines Vorprodukts liefert, sonst nichts tun */
+export const recWarnung = ({ maxShare = 0 } = {}) => (maxShare > 0.4 ? 'zweit' : 'nichts');
+
+/**
+ * Krise „Lieferengpass“ (firmops): Kostenfaktor aus der Deckung cover = min(1, Bestandstage/15 + Anteil Zweitlieferant).
+ * Normiert auf die Deckung unter Standardverträgen (coverStd) – eine Standardfirma zahlt dasselbe wie ohne Lieferkette,
+ * bessere Absicherung weniger, keine mehr (kein Freifahrtschein, keine Drift).
+ */
+export const crisisCover = (stockDays = 0, secondShare = 0) => clamp(stockDays / 15 + secondShare, 0, 1);
+export function crisisFactor(cover, coverStd, K = 0.6) {
+  const den = 1 - K * clamp(coverStd, 0, 1);
+  return den > 1e-9 ? clamp((1 - K * clamp(cover, 0, 1)) / den, 0, 3) : 1;
+}
+
+/** Materialteil des offenen Preisrisikos (firmrisk.openRisk): Σ Bedarf/(COST_BASE · E) · σ · (1 − Rahmenanteil) */
+export function materialRisk(need = {}, E = 1, frame = {}, costBase = 3) {
+  let u = 0;
+  for (const [i, n] of Object.entries(need)) {
+    const p = IDX[i];
+    if (!p || p.via || !(n > 0)) continue;
+    const sd = p.sd ?? (p.season ? p.season / 2 : 0);
+    u += (n / Math.max(1, costBase * E)) * sd * (1 - clamp(frame[i] ?? 0, 0, 1));
+  }
+  return u;
+}
+/** Streuung der Quartalsüberraschung (fundamentals.drawQuarter: gauss() · 0,04) – Bezug des Schwankungsbudgets */
+export const Q_NOISE_SD = 0.04;
+export const STOCK_LOW = 3;   // „Bestand knapp“ unter so vielen Tagen
+export const SUP_EVENTS = { teil: 'Teilausfall', total: 'Totalausfall', insolvenz: 'Insolvenz', mangel: 'Qualitätsmangel', sonder: 'Sonderkondition' };
+export const BUY_MODES = { spot: 'am Spotmarkt zukaufen', zweit: 'Zweitlieferant hochfahren', drossel: 'Produktion drosseln' };
