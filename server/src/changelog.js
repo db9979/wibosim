@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.235.1', date: '2026-12-19', title: 'Technik: Server-Abbild zuverlässiger gebaut', items: [
+    { type: 'fix', text: 'Der Bau des Server-Abbilds für den Raspberry Pi brach wiederholt in der Emulation ab. Die Pakete werden jetzt ohne Emulation geholt und für die Zielarchitektur ausgewählt; die Etappe 2 der Buchhaltung kann damit live gehen.' },
+  ] },
   { version: '0.235.0', date: '2026-12-19', title: 'Spielerfirmen: echte Bilanz und Kasse aus Zahlungen (Etappe 2)', items: [
     { type: 'neu', text: 'Zweite Etappe der Buchführung: Bei Spielerfirmen kommen Kasse, Schulden und Eigenkapital jetzt aus echten Zahlungen im Hauptbuch statt aus einer Formel. Die Umstellung erfolgt ohne Sprung bei Wert, Konsens, Buchwert und Rating.' },
     { type: 'neu', text: 'Neue Karten im Reiter Geld: Bilanz (Aktiva und Passiva mit Vorquartal, Anlagenspiegel) und Kapitalfluss (laufend, Investition, Finanzierung), alles in Euro.' },

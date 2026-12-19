@@ -18,6 +18,16 @@ RUN set -eu; \
     install -m 0755 rmapi /usr/local/bin/rmapi; \
     rm -f rmapi rmapi.tar.gz
 
+# Abhängigkeiten auf der Bau-Plattform holen (ohne Emulation): npm unter qemu bricht auf manchen CI-Rechnern mit
+# "Illegal instruction" ab. Plattformpakete (resvg) werden für die Zielarchitektur ausgewählt; keine Install-Skripte.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS deps
+ARG TARGETARCH
+WORKDIR /app
+COPY server/package*.json ./
+RUN set -eu; \
+    case "${TARGETARCH:-amd64}" in amd64) cpu=x64 ;; arm64) cpu=arm64 ;; *) echo "Architektur ${TARGETARCH} nicht unterstützt" >&2; exit 1 ;; esac; \
+    npm ci --omit=dev --ignore-scripts --os=linux --libc=musl --cpu="$cpu" && npm cache clean --force
+
 FROM node:22-alpine
 ARG VERSION=dev
 ARG BUILT_AT=
@@ -31,7 +41,7 @@ COPY --from=rmapi /usr/local/bin/rmapi /usr/local/bin/rmapi
 ENV RMAPI_BIN=/usr/local/bin/rmapi
 WORKDIR /app
 COPY server/package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=deps /app/node_modules ./node_modules
 COPY server/src ./src
 COPY server/public ./public
 # Infomonitor-Firmware (in der CI gebaut; ohne Bau nur die Anleitung) – siehe docs/INFOMONITOR.md
