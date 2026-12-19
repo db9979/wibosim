@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.230.0', date: '2026-12-19', title: 'Lieferkette Stufe 3: Vertrieb', items: [
+    { type: 'neu', text: 'Meine Firma, Geschäft → Vertrieb: Kundenanfragen mit Angebot (Standard, entgegenkommend oder hart) und Gegenangebot, Trichter von Anfrage bis Abschluss, neue Großkunden über die Pipeline.' },
+    { type: 'neu', text: 'Vertriebswege (direkt, Händler, online, Ausland) und Forderungsmodus: Zahlungsziele, Kreditversicherung und Factoring; Kunden zahlen auch mal zu spät oder fallen aus.' },
+    { type: 'besser', text: 'Ohne eigenes Zutun entscheidet der Autopilot mit der Empfehlung; bei zu vielen offenen Entscheidungen wird still automatisch entschieden. Abweichungen wirken nur auf die Kasse, gedeckelt wie im Einkauf.' },
+  ] },
   { version: '0.229.0', date: '2026-12-19', title: 'Lieferkette Stufe 2: Lager & Logistik', items: [
     { type: 'neu', text: 'Meine Firma, Geschäft → Lager & Logistik: Werkslager und ab dem Mittelstand weitere Lager (normal, gekühlt, Halle, Verteilzentrum, Hafen), Transportart je Strecke über Spedition oder eigene Flotte, kleine Karte der Warenwege.' },
     { type: 'neu', text: 'Lieferpünktlichkeit hängt von Wetter in der Region und Streiks ab und wirkt auf die Zufriedenheit der Großkunden; Entscheidungen mit Frist und Empfehlung wie im Einkauf.' },
