@@ -1108,7 +1108,7 @@ des Fuhrparks), `firmcall`/`firmpaket1.js` (Themen), `firminfo.js` (Coach), `fir
 
 ## 6. Stufe 3: Vertrieb
 
-**Stand: umgesetzt** (`firmScStage` Vorgabe 3 im Betrieb, 0 im Testbetrieb). Gebaut in `server/src/firmsales.js` (Spielseite,
+**Stand: umgesetzt** (`firmScStage` im Betrieb inzwischen 4, 0 im Testbetrieb). Gebaut in `server/src/firmsales.js` (Spielseite,
 meldet sich über `scstages.registerStage`/`registerKind` an) und `server/src/salesrules.js` (reine Regeln): Migration ohne
 Sprung (`pf.sc.v` 4 = `salesrules.SALES_V`; leere Pipeline, Wege nach Branchenstandard, keine Absicherung, Forderungs-
 unterschied 0), Anfragen über das Quartal mit festem Zufall (6.3), Angebote mit Expresslieferung, Gegenangebot mit
@@ -1328,6 +1328,84 @@ pauschal (ein Posten, Bonität B), `pf.sc.v` 3 → 4. Neu: `server/src/firmsales
 
 ## 7. Stufe 4: Rollen im Gründerteam, Handel zwischen Spielerfirmen
 
+**Stand: umgesetzt** (`firmScStage` Vorgabe 4 im Betrieb, 0 im Testbetrieb). Gebaut in `server/src/firmroles.js`
+(Zuständigkeiten) und `server/src/firmb2b.js` (Handel zwischen Spielerfirmen, Logistikfirmen als Spediteur), beide melden
+sich über `scstages.registerStage` an (neue Haken `resolved` nach jeder Entscheidung und `b2bIn` im Einkaufstakt).
+Berechtigung `firmsc.areaFirm(F, p, area)` (Methode `F.areaFirm`) statt `founderFirm` für alle Aktionen der Lieferkette
+(Einkauf, Logistik, Vertrieb, Entscheidungen, Autopilot): Gründer immer, Mitgründer nur im zugewiesenen Bereich, sonst
+Fehler. Migration ohne Sprung (`pf.sc.v` 4 → 5 = `firmroles.ROLES_V`, `pf.roles` mit drei leeren Bereichen; Zahlen
+unverändert). Aktionen `firmRole` und `firmScB2b`, Admin-Aktion `firmScB2bEnd`, Admin-Zeile (Zuständige, Verträge),
+Diagnose (`rollen`, `handel`), Prüfregeln „Lieferkette“ (Zuständige beteiligt, höchstens zwei Bereiche; Verträge zwischen
+aktiven Firmen, Anteil und Aufschlag im Rahmen, keine Gegenrichtung), Mein Tag (Einträge eines Bereichs beim Zuständigen,
+beim Gründer als `watch` „… entscheidet“; „Zuständigkeit zurücknehmen?“ ab drei verpassten Fristen; Vorschläge anderer
+Firmen unter `today`), Karte **Team → Zuständigkeiten**, Karte **Geschäft → Partner → Handel mit Spielerfirmen**, Kachel
+„Handel“, Bereichsseiten mit „Zuständig: …“ und Knöpfen nach Bereichsrecht, Hilfe `firmarollen`, Begriffe
+**Zuständigkeit**, **Liefervertrag**, **Kreisgeschäft**, Einstellungsgruppe „Spielerfirmen: Rollen und Handel“, Messlauf
+`scripts/scsim.mjs --stage 4`. Tests: `src/firmroles.test.js`.
+
+Rückstufung sauber: Unter Stufe 4 ruhen die Zuständigkeiten (`areaPid` liefert null, alles wieder beim Gründer; beim
+Wiedereinschalten gelten sie wieder), alle Lieferverträge enden ohne Ablöse, der Spediteur-Anteil im Logistiknetz wird
+strukturell zurückgenommen, offene Abrechnungen bucht jede Firma mit ihrem nächsten Bericht. Mitbehoben (offener Punkt aus
+Stufe 3): Bei 3 → 2 führt `firmsales.salesOff` die Pegel `chan.lvl` und `ar.lvl` per `C.level` auf neutral zurück, leert
+Pipeline und Forderungsposten und setzt den Trichter zurück.
+
+Noch nicht gebaut (bewusst zurückgestellt): angestellte Bereichsleitungen Einkauf und Logistik (7.2, 7.3: `KEY_ROLES`,
+`KEY_AREA_MAX`, getrennte Bewerberfolgen) – damit entfällt auch die Stellvertretung mit eigener Entscheidung; der
+vorhandene Vertriebsvorstand wird nur als „Stellvertretung“ angezeigt, bei verpasster Frist entscheidet wie bisher der
+Autopilot. Karriere-Baustein „Bereichsleitung“ (`career.js`). Ersatzentscheidung bei Insolvenz einer liefernden
+Spielerfirma (der Vertrag endet, der Anteil fällt an die eigenen Lieferanten zurück). Freie Kapazität der Logistikfirma
+aus ihrem Plan (7.7).
+
+Abweichungen von der Vorlage:
+
+- Handel als eigenes Modul mit eigenem Vertragstyp (`F.sc.b2b`, gespeichert mit `meta:firm`), nicht als Ausbau von
+  `firmmarket.partner`: Die bestehenden Lieferverträge (Effizienzbonus) bleiben unverändert; `PARTNER_MAX` (2) gilt für
+  die Verträge der Lieferkette getrennt.
+- Preis als Überlagerung: Der Abnehmer zahlt weiter seinen üblichen Einkaufspreis (Index, Plan in `C.level`); zwischen den
+  Firmen fließt nur der Auf- oder Abschlag (`R.SUPPLY_PRICE` −2/0/+2 %) auf das Vertragsvolumen – Nullsumme, mit dem
+  Quartalsbericht in die Kasse (Posten `b2b`). Volumen = Anteil × Bedarf, höchstens `firmScB2bVolE` (8 %) × E der
+  kleineren Firma, geteilt durch die Zahl der Verträge der beteiligten Firma mit den meisten Verträgen (alle Verträge
+  einer Firma zusammen ≤ 8 % von E; Vorteil aus dem Band ≤ 0,16 % von E je Quartal).
+- Lieferfähigkeit: Im Einkaufstakt ersetzt der Vertragsanteil φ die eigene Versorgung durch die Verfügbarkeit des
+  Lieferanten vom Vortag (schwächstes eigenes Vorprodukt ohne die von Spielerfirmen bezogenen – höchstens eine Stufe).
+  Vertragsstrafe `firmScB2bPen` (5 %) der fehlenden Menge, gedeckelt mit `netDefaultCapPct` des Eigenkapitals je Quartal.
+- Spediteur (7.7): Anteil φ der Transporte mit der Lieferquote der Logistikfirma als Zuverlässigkeit (60–98), strukturell
+  über `firmlog.setB2bCarrier` (wie ein Spediteurwechsel); fällt sie aus, fährt ein Ersatzspediteur zum Spotaufschlag. Für
+  die Logistikfirma zählt der Vertrag als Abschluss (`sales.ev.b2b`), ohne eigenen Deckungsbeitrag.
+- Zusätzliche Sperren: höchstens 30 % eines Vorprodukts insgesamt von Spielerfirmen, keine Gegenrichtung zwischen zwei
+  Firmen (gleich welche Ware) und keine Ringe über dieselbe Ware, nach jedem Vertragsende zwei Quartale Pause für das Paar,
+  vorzeitiges Ende kostet ein Quartal Aufschlag an die benachteiligte Seite, keine neuen Verträge bei unveröffentlichter
+  Insiderinformation einer notierten Firma, Handel erst ab `firmScB2bMinTier` (Mittelstand). Beide Seiten stimmen zu;
+  vorschlagen und annehmen darf auf Lieferantenseite der Vertrieb, auf Abnehmerseite der Einkauf (Fracht: Logistik) – oder
+  der Gründer.
+- Zuständigkeit: verpasste Fristen in Folge (`missed`, jede eigene Entscheidung setzt zurück) – ab 3 „Zurücknehmen?“ beim
+  Gründer, ab `firmScRoleMissMax` (6) frei. Die Ruhestellung des Autopiloten zählt nicht als verpasst. Greift der Gründer in
+  einem vergebenen Bereich selbst ein, wird der Zuständige benachrichtigt.
+
+Messung (`node scripts/scsim.mjs --stage 4 --worlds 3 --firms 30 --quarters 12 --qd 21 --seed 1|2|3`; je Firma Wirkung der
+ganzen Lieferkette – Änderung des Gewinnniveaus und alle Kassenbuchungen je Quartal in % von E – gegen dieselbe Firma unter
+dem Autopiloten mit gleichem Seed; Lieferanten = Firmen, die überwiegend liefern; Seeds 1 / 2 / 3):
+
+| Politik | alle Firmen | Lieferanten | Abnehmer | beste Firma | Lieferquote Abnehmer |
+|---|---|---|---|---|---|
+| auto (kein Handel) | 0 | 0 | 0 | 0 | 0 |
+| fair (Index ±0 %, 30 %) | +0,008 / +0,004 / +0,008 % | +0,006 / +0,002 / +0,000 % | +0,009 / +0,006 / +0,014 % | +0,07 % | 0 |
+| rand (+2 %, Lieferant gewinnt) | +0,008 / +0,004 / +0,008 % | +0,108 / +0,103 / +0,102 % | −0,074 / −0,077 / −0,069 % | +0,17 % | 0 |
+| abschlag (−2 %) | +0,008 / +0,004 / +0,008 % | −0,096 / −0,100 / −0,101 % | +0,093 / +0,089 / +0,097 % | +0,23 % | 0 |
+| spediteur (Logistikfirma, Index) | 0 | 0 | 0 | 0 | +0,55 / +0,41 / +0,35 P. |
+| kreis (Gegenrichtung, Ring) | wie fair: alle Kreisversuche gesperrt | | | | |
+| freunde (+2 % unter Freunden) | wie fair: alle +2-%-Versuche gesperrt (Börsenaufsicht), danach Index | | | | |
+
+Kein Paar gewinnt zusammen etwas: „rand“ und „abschlag“ haben dieselbe Summe wie „fair“ – der Aufschlag (0,12 % von E je
+Firma und Quartal) wandert nur von einer Seite zur anderen. Der Bandrand bringt der begünstigten Seite rund 0,1 % je
+Quartal, höchstens 0,16 % (Volumendeckel) – im Rahmen von 0,1–0,2 %, und nur, wenn eine fremde Firma zustimmt, die dabei
+genauso viel verliert. Der kleine Vorteil der Abnehmer unter „fair“ (+0,01 % im Mittel, einzelne Firmen bis 0,07 %) ist
+Streuung der Ausfälle: Ein zweiter, unabhängiger Lieferant für 30 % mildert Engpässe wie ein Zweitlieferant. Der
+Spediteur ändert nur die Lieferquote (+0,4 Punkte, über die Zufriedenheit der Großkunden rund +0,02 % je Quartal mit
+`SAT_E`). Kreisgeschäfte und Gewinnverschiebung unter Freunden scheitern an den Prüfungen; zwei eigene Firmen gibt es
+nicht (ein Spieler ist an höchstens einer Firma beteiligt), Verträge zwischen Konten vom selben Anschluss meldet die
+Prüfung an die Börsenaufsicht.
+
 ### 7.1 Ziel
 
 Mitgründer bekommen echte Aufgaben: Einkauf, Vertrieb, Logistik (später Produktion). Jede Rolle hat genau eine
@@ -1395,7 +1473,7 @@ Kalibrierung wie BALANCING 36 beim Vertriebsvorstand: erwarteter Nutzen ≈ Geha
 - Bereichsseiten zeigen oben „Zuständig: Ines (Mitgründerin) · Stellvertretung: Leitung Einkauf Lea Brenhagen“.
 - Hilfe `firmarollen`, Begriffe: **Bereichsleitung**, **Zuständigkeit**.
 
-### 7.6 Handel zwischen Spielerfirmen (B2B, später)
+### 7.6 Handel zwischen Spielerfirmen (B2B)
 
 Ausbau der bestehenden Lieferverträge (`firmmarket.partner`, `kind: 'supply'`; `firmnet.js` Lieferketten-Aufschlag):
 
@@ -1570,8 +1648,11 @@ Alle in `settings.js`, Form `name: [Vorgabe, { group, label, unit, min, max }]`.
 | `firmScInsureFee` | 0,0045 | G2 | Kreditversicherung: Gebühr je Quartal | Anteil der Forderungen | 0–0,02 |
 | `firmScRoles` | true ab Stufe 4 | G3 | Mitgründer können Einkauf, Logistik oder Vertrieb verantworten | – | – |
 | `firmScRoleMissMax` | 6 | G3 | Rolle wird frei nach so vielen verpassten Fristen in Folge | Fristen | 2–20 |
-| `firmScB2b` | false | G3 | Spielerfirmen liefern einander Vorprodukte und Transporte (Indexpreis ±2 %) | – | – |
-| `firmScB2bShare` | 0,3 | G3 | Anteil eines Vorprodukts, den eine Spielerfirma höchstens liefert | Anteil | 0–1 |
+| `firmScB2b` | true (wirkt ab Stufe 4) | G3 | Spielerfirmen liefern einander Vorprodukte und Transporte (Indexpreis ±2 %) | – | – |
+| `firmScB2bShare` | 0,3 | G3 | Anteil eines Vorprodukts, den Spielerfirmen zusammen höchstens liefern | Anteil | 0–1 |
+| `firmScB2bVolE` | 0,08 | G3 | Volumen aller Lieferverträge einer Firma je Quartal höchstens (Quartalsgewinne der kleineren Firma) | × E | 0–1 |
+| `firmScB2bPen` | 0,05 | G3 | Vertragsstrafe je fehlender Menge (gedeckelt mit `netDefaultCapPct` des Eigenkapitals) | Anteil | 0–0,5 |
+| `firmScB2bMinTier` | 1 | G3 | Handel ab dieser Firmenstufe (0 Startup, 1 Mittelstand, 2 Konzern) | Stufe | 0–2 |
 | `npcSupply` | true (Test: false) | G4 | Computerfirmen spüren Engpässe und Überangebote der Einkaufsindizes (Meldungen) | – | – |
 | `npcSupplyK` | 0,06 | G4 | Wirkung auf betroffene Computerfirmen je Indexpunkt | × | 0–0,2 |
 | `npcSupplyPerWeek` | 2 | G4 | Lieferketten-Meldungen der Computerfirmen je Woche höchstens | Meldungen | 0–10 |

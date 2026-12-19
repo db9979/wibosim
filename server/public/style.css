@@ -9955,3 +9955,8 @@ body.rmh-on .toasts { bottom: calc(max(16px, var(--safe-b)) + var(--rmh-h, 140px
 @media (max-width: 560px) {
   .sc-unit.sl-funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Lieferkette Stufe 4: Zuständigkeiten und Handel mit Spielerfirmen (public/js/firmroles.js) */
+.rl-list .rl-row p { margin: 2px 0 4px; }
+.rl-list select.rl-pick { min-width: 0; max-width: 100%; flex: 1 1 160px; }
+#firmB2b .sc-sup p { margin: 2px 0; }

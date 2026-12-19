@@ -205,6 +205,10 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       const v = typeof value === 'object' && value ? value : {};
       detail = { firm: String(v.id ?? ''), ...g.firm.adminScSalesEvent(v.id, v.kind) }; break;
     }
+    case 'firmScB2bEnd': {
+      // Lieferkette Stufe 4: Liefervertrag zwischen Spielerfirmen beenden (ohne Ablöse; firmb2b.js)
+      detail = g.firm.adminScB2bEnd(typeof value === 'object' && value ? value.id : value); break;
+    }
     case 'scIndexJump': {
       // Einkaufsindex: Sprung setzen (Testbetrieb; scindex.js), läuft wie ein Engpass bzw. Überangebot ab
       const v = typeof value === 'object' && value ? value : {};

@@ -197,6 +197,41 @@ export const logEntry = log;
 /** Haken einer Stufe abfragen (Stufe 3: dAr – Forderungen über dem Grundwert für firmlog.wcNow) */
 export const stageHook = (k, ...a) => hook(k, ...a);
 
+// ====================================================================== Stufe 4: Zuständigkeiten (Abschnitt 7.4)
+// Nur das Nachschlagen steht hier (firmroles.js meldet sich über scstages an und verwaltet pf.roles): So prüfen Einkauf,
+// Logistik und Vertrieb die Berechtigung, ohne firmroles.js zu importieren (Importkreis).
+/** Rollen aktiv: Stufe 4 und Einstellung firmScRoles */
+export const rolesOn = (F) => stage(F) >= 4 && F?.cfg?.firmScRoles !== false;
+/** zuständiger Mitgründer eines Bereichs (Spieler-ID) oder null; nur gültige Mitgründer dieser Firma zählen */
+export function areaPid(F, pf, area) {
+  if (!rolesOn(F)) return null;
+  const pid = pf?.roles?.[area]?.pid;
+  return pid && pf.holders?.[pid]?.role === 'cofounder' ? pid : null;
+}
+/** Bereiche, in denen ein Spieler entscheiden darf (Gründer: alle; Mitgründer: seine Bereiche) */
+export function areasOf(F, pf, pid) {
+  if (!pf || !pid) return [];
+  if (pf.owner === pid) return Object.keys(SR.AREAS);
+  return Object.keys(SR.AREAS).filter((a) => areaPid(F, pf, a) === pid);
+}
+/**
+ * Berechtigung für Aktionen eines Bereichs (statt F.founderFirm): Gründer immer, Mitgründer nur im zugewiesenen Bereich
+ * (Stufe 4). Wirft mit verständlicher Meldung.
+ */
+export function areaFirm(F, p, area) {
+  const pf = F.firmOf ? F.firmOf(p.id) : null;
+  if (pf && pf.owner !== p.id) {
+    if (areaPid(F, pf, area) === p.id) return pf;
+    if (rolesOn(F)) throw new Error(`Das darf nur der Gründer (Vorstand) oder wer für ${SR.AREAS[area] ?? 'diesen Bereich'} zuständig ist`);
+  }
+  return F.founderFirm(p);
+}
+/** Mein Tag: sieht dieser Spieler die Einträge eines Bereichs als Aufgabe? (zuständig, sonst der Gründer) */
+export function todoOwner(F, pf, p, area) {
+  const pid = areaPid(F, pf, area);
+  return pid ? pid === p.id : pf.owner === p.id;
+}
+
 // ====================================================================== Entscheidungen (Abschnitt 2.4, 2.5)
 const isRival = (F, pf) => !!F.g?.players?.get?.(pf.owner)?.rival;
 const weekOf = (F) => Math.floor((F.g?.day ?? 0) / 5);
@@ -243,12 +278,15 @@ function resolve(F, pf, s, d, opt, by, { quiet = false } = {}) {
   log(F, pf, d.area, d.kind, `${d.title}: ${o?.label ?? '–'}${by === 'auto' ? ' (Autopilot)' : ''}`);
   if (quiet) { x.quiet.n++; x.quiet.a = { ...(x.quiet.a ?? {}), [d.area]: (x.quiet.a?.[d.area] ?? 0) + 1 }; }
   if (x.stat) { if (by === 'auto') { x.stat.auto++; if (!quiet) x.stat.missed++; } else x.stat.player++; }
+  for (const st of STAGES) st.resolved?.(F, pf, d, by, quiet);   // Stufe 4: Zuständige (verpasste Fristen, Hinweis)
   F.touch?.();
   return d;
 }
 /** Spieler-Aktion firmScDecide {id, opt} */
 export function decide(F, p, o = {}) {
-  const pf = F.founderFirm(p);
+  const own = F.firmOf ? F.firmOf(p.id) : null;
+  const d0 = own?.sc?.dec?.find((y) => y.id === String(o.id ?? ''));
+  const pf = areaFirm(F, p, d0?.area ?? 'einkauf');   // Stufe 4: auch der Zuständige des Bereichs
   if (!C.on(F)) throw new Error('Die Lieferkette ist derzeit abgeschaltet');
   const x = ensure(F, pf);
   const d = x.dec.find((y) => y.id === String(o.id ?? ''));
@@ -260,9 +298,9 @@ export function decide(F, p, o = {}) {
 }
 /** Spieler-Aktion firmScAuto {area, mode}: Vorschlag oder Ruhe je Bereich */
 export function setAuto(F, p, o = {}) {
-  const pf = F.founderFirm(p);
-  if (!C.on(F)) throw new Error('Die Lieferkette ist derzeit abgeschaltet');
   const area = String(o.area ?? ''), mode = String(o.mode ?? '');
+  const pf = areaFirm(F, p, Object.hasOwn(SR.AREAS, area) ? area : 'einkauf');
+  if (!C.on(F)) throw new Error('Die Lieferkette ist derzeit abgeschaltet');
   if (!Object.hasOwn(SR.AREAS, area)) throw new Error('Unbekannter Bereich');
   if (!Object.hasOwn(SR.AUTO_MODES, mode)) throw new Error('Bitte „vorschlag“ oder „ruhe“ wählen');
   const x = ensure(F, pf);
@@ -680,6 +718,9 @@ export function buyDay(F, pf, s) {
       if (sup.out?.kind === 'teil' && framed(sup, i)) f = 1 - (1 - f) * SR.FRAME_PRIO;   // Rahmenkunden zuerst
       deliv += sh * f;
     }
+    // Stufe 4: Anteil einer liefernden Spielerfirma mit deren Verfügbarkeit (firmb2b.js; höchstens eine Stufe weit)
+    const bx = STAGES.length ? hook('b2bIn', F, pf, i) : null;
+    if (bx && bx.phi > 0) deliv = (1 - bx.phi) * deliv + bx.phi * clamp(bx.alpha, 0, 1);
     let gap = Math.max(0, 1 - deliv);
     const st = (x.stock[i] ??= { days: 0, tgt: 0 });
     if (gap < 1e-9) {
@@ -976,7 +1017,7 @@ function stockMaxOf(F, pf, i) {
  * {op: 'switch', sup, offer: 'o0'|'o1'}. Einmalkosten (Zweitlieferant, Wechsel) ziehen aus dem Quartalsbudget.
  */
 export function supplier(F, p, o = {}) {
-  const pf = F.founderFirm(p);
+  const pf = areaFirm(F, p, 'einkauf');
   if (!buyOn(F)) throw new Error('Der Einkauf der Lieferkette ist derzeit abgeschaltet');
   if (pf.status === 'ipo') throw new Error('Während der Zeichnung ruht der Einkauf');
   const s = F.stockOf(pf);
@@ -1129,7 +1170,7 @@ function buyView(F, pf) {
 
 // ====================================================================== Ansichten
 /** vertrauliche Ansicht (Gründergruppe) */
-export function view(F, pf) {
+export function view(F, pf, p = null) {
   if (stage(F) < 0) return null;
   const x = ensure(F, pf);
   const g = F.g;
@@ -1139,7 +1180,8 @@ export function view(F, pf) {
     log: x.log.slice(0, LOG), hist: x.hist.slice(-4),   // Produkte zeigen Einträge ohne Einkauf, der Reiter Einkauf seine
     prices: !!F.cfg.firmScPrices,
     buy: buyOn(F) ? buyView(F, pf) : null,   // Stufe 1: Einkauf
-    ...Object.assign({}, ...STAGES.map((d) => d.view?.(F, pf) ?? {})),   // Stufe 2: lg (Lager und Logistik)
+    ...Object.assign({}, ...STAGES.map((d) => d.view?.(F, pf, p) ?? {})),   // Stufe 2: lg, Stufe 3: sl, Stufe 4: roles, b2b
+    mine: p ? areasOf(F, pf, p.id) : [],   // Stufe 4: Bereiche, in denen der Betrachter entscheiden darf
   };
 }
 /** Spielleitung: Kennzahlen je Firma */
@@ -1206,12 +1248,22 @@ function buyDiag(list) {
 registerTodo('firmsc', (g, p, ctx) => {
   const F = g.firm;
   const pf = F?.firmOf?.(p.id);
-  if (!pf?.sc?.dec?.length || pf.status === 'closed' || pf.owner !== p.id) return [];
+  if (!pf?.sc?.dec?.length || pf.status === 'closed') return [];
+  // Stufe 4: Einträge eines Bereichs gehen an den Zuständigen; der Gründer sieht sie nur im Blick
+  const mine = (d) => todoOwner(F, pf, p, d.area);
+  const watchOnly = (d) => !mine(d) && pf.owner === p.id;
+  const vis = pf.sc.dec.filter((d) => mine(d) || watchOnly(d));
+  if (!vis.length) return [];
   // höchstens firmScTodoMax Einträge, auch wenn die Spielleitung den Wert gesenkt hat (wichtigste und früheste zuerst)
   const max = Math.max(1, Math.round(Number(F.cfg.firmScTodoMax ?? 3)));
-  const list = [...pf.sc.dec].sort((a, b) => SR.prioOf(a.kind) - SR.prioOf(b.kind) || a.due - b.due).slice(0, max);
+  const list = [...vis].sort((a, b) => SR.prioOf(a.kind) - SR.prioOf(b.kind) || a.due - b.due).slice(0, max);
   const out = list.map((d) => {
     const left = d.due - g.day;
+    if (watchOnly(d)) {
+      const who = pf.holders?.[areaPid(F, pf, d.area)]?.name ?? 'Die zuständige Person';
+      return { id: `firm-sc-${d.id}`, group: 'watch', icon: 'alarm', title: `${pf.name}: ${who} entscheidet`, detail: `${d.title} – ${left <= 0 ? 'Frist heute' : `bis in ${left} Handelstag${left === 1 ? '' : 'en'}`}, sonst gilt „${d.opts.find((o) => o.id === d.rec)?.label ?? 'die Empfehlung'}“. Ihr könnt als Vorstand auch selbst entscheiden.`,
+        target: { view: 'gruender', area: d.area === 'einkauf' ? 'geschaeft/einkauf' : d.area === 'logistik' ? 'geschaeft/logistik' : d.area === 'vertrieb' ? 'geschaeft/vertrieb' : 'geschaeft/produkte' } };
+    }
     // Einkauf (Stufe 1): Ausfall sofort, Vertrag und Ersatz heute, Warnhinweis im Blick
     // Logistik (Stufe 2): Unwetter und Streik heute (Abschnitt 5.12), Warnhinweis zum Spediteur im Blick
     // Vertrieb (Stufe 3): Angebot und Gegenangebot heute (Abschnitt 6.10)
@@ -1226,7 +1278,7 @@ registerTodo('firmsc', (g, p, ctx) => {
 registerTodo('firmscStock', (g, p) => {
   const F = g.firm;
   const pf = F?.firmOf?.(p.id);
-  if (!pf?.sc?.stock || pf.status === 'closed' || pf.owner !== p.id || !buyOn(F) || pf.sc.auto?.einkauf === 'ruhe') return [];
+  if (!pf?.sc?.stock || pf.status === 'closed' || !todoOwner(F, pf, p, 'einkauf') || !buyOn(F) || pf.sc.auto?.einkauf === 'ruhe') return [];
   const max = Math.max(1, Math.round(Number(F.cfg.firmScTodoMax ?? 3)));
   if ((pf.sc.dec?.length ?? 0) >= max) return [];
   const low = Object.entries(pf.sc.stock).filter(([, v]) => v.tgt >= 5 && v.days < SR.STOCK_LOW).map(([i]) => SR.INDICES[i]?.label ?? i);

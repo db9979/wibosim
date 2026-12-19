@@ -5,6 +5,7 @@
 import { esc, int, num, plural } from './util.js';
 import { icon } from './icons.js';
 import { mio } from './firmfmt.js';
+import { areaDis, areaNote } from './firmroles.js';   // Stufe 4: Zuständigkeiten im Gründerteam
 
 const STORE_ICON = { normal: 'archive', verderblich: 'hourglass', sperrig: 'cart', digital: 'chip' };
 const VIA_TXT = { energie: 'über Energie abgerechnet', makro: 'über die Konjunktur abgerechnet (Agrarpreise)' };
@@ -147,7 +148,7 @@ function buyHeadHtml(f, b, sc) {
   // Beträge mit Bezug: Anteil am Quartalsgewinn (bei kleinen Firmen sagen Tsd. € allein wenig)
   const devTxt = dev ? `${Math.abs(dev.ab) < 1 ? '<b>genau im Plan</b>' : dev.ab < 0 ? `<b class="down">${mio(-dev.ab)} über Plan</b>` : `<b class="up">${mio(dev.ab)} unter Plan</b>`}${ofE(dev.ab, b.E)}${top.length ? ` <span class="muted">(davon ${top.map((p) => `${POSTEN[p.k] ?? p.k} ${p.ab <= 0 ? '+' : '−'}${mio(Math.abs(p.ab))}`).join(', ')})</span>` : ''}` : '<span class="muted">noch keine Zahlen in diesem Quartal</span>';
   const mode = sc.auto?.einkauf ?? 'vorschlag';
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'einkauf');
   return `<div class="sc-buyhead">
       <div class="sc-amp ${cls}" role="status"><i aria-hidden="true"></i><b>${esc(short)}</b><small>${esc(b.ampText)}</small></div>
       <p class="small">Kosten des Quartals bisher: ${devTxt}. Ausgleich in der Kasse mit dem nächsten Quartalsbericht.</p>
@@ -160,7 +161,7 @@ function buyHeadHtml(f, b, sc) {
 function buyDecHtml(f, sc) {
   const list = (sc.dec ?? []).filter((d) => d.area === 'einkauf');
   if (!list.length) return '';
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'einkauf');
   return `<ul class="sc-decs">${list.map((d) => {
     const rec = d.opts.find((o) => o.id === d.rec);
     return `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)} – sonst: ${esc(rec?.label ?? '–')}</span>
@@ -170,7 +171,7 @@ function buyDecHtml(f, sc) {
 }
 /** Karte je Vorprodukt: Index, Bedarf, Lieferanten, Bestand, Zweitlieferant */
 function inputCardHtml(f, b, x) {
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'einkauf');
   const st = x.stock;
   const fill = st.tgt > 0 ? Math.max(0, Math.min(100, (st.days / st.tgt) * 100)) : 0;
   const idx = x.via ? `<small class="muted">${x.via === 'energie' ? 'Preis über Energie abgerechnet' : 'Preis über die Konjunktur abgerechnet'}</small>` : `<span class="sc-idx">${spark(x.hist, `Einkaufsindex ${x.label}, letzte 60 Handelstage`)}<b class="${x.x > 0.005 ? 'down' : x.x < -0.005 ? 'up' : ''}">${pctX(x.x)}</b><small class="muted">gegenüber üblich</small></span>`;
@@ -188,7 +189,7 @@ function inputCardHtml(f, b, x) {
 }
 /** Karte je Lieferant: Region, Liefertreue, Qualität, Auf-/Abschlag, Vertrag, Warnhinweis, Wechsel */
 function supCardHtml(f, b, y) {
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'einkauf');
   const con = y.con.kind === 'rahmen' ? `Rahmenvertrag${y.con.left != null ? `, noch ${int(Math.max(0, y.con.left))} ${plural(Math.max(0, y.con.left), 'Bericht', 'Berichte')}` : ''}` : 'Spot (Tagespreis)';
   const btns = y.con.kind === 'rahmen'
     ? `<button type="button" class="chip" data-act="firmScSup" data-op="contract" data-sup="${esc(y.id)}" data-kind="spot" data-name="${esc(y.name)}" data-exit="${esc(y.con.exit > 0 ? mio(y.con.exit) : '')}"${dis}>Auf Spot</button>`
@@ -217,7 +218,7 @@ export function einkaufTabHtml(f) {
       <h3 class="h4">Lieferanten</h3>
       <ul class="sc-ins">${b.sups.map((y) => supCardHtml(f, b, y)).join('')}</ul>
       ${logHtml((sc.log ?? []).filter((l) => l.area === 'einkauf').slice(0, 10), 'Protokoll des Einkaufs')}
-      ${f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>'}
+      ${areaNote(f, 'einkauf')}
       <details class="small"><summary>So wirkt der Einkauf</summary>
         <p>Preise der Vorprodukte schwanken um ihren üblichen Wert (Einkaufsindex). Was über dem Plan liegt, kostet Kasse, was darunter liegt, bringt Kasse – im Mittel gleicht sich das aus. Absicherung kostet etwa so viel, wie sie im Mittel erspart; sie lohnt sich, wenn ihr mehr wisst als der Durchschnitt.</p>
         <p><b>Rahmenvertrag:</b> fester Preis (der erwartete Durchschnittspreis der Laufzeit), Gebühr ${num(b.opts.frameFee * 100, 2)} % des gedeckten Einkaufs je Quartal Laufzeit (beim Abschluss bezahlt), Vorrang bei Engpässen, bessere Bonität. <b>Spot:</b> Tagespreis, keine Gebühr. <b>Zweitlieferant:</b> 30 % zu einem zweiten Lieferanten, etwas teurer, Einrichtung ${mio(b.opts.setup)} aus dem Quartalsbudget. <b>Sicherheitsbestand:</b> überbrückt Ausfälle und mildert die Krise „Lieferengpass“, kostet ${num(b.opts.holdRate * 100, 2)} % des Bestandswerts je Quartal (Lagerart ${esc(b.opts.storeLabel)}). Bei Lücken kauft der Autopilot am Spotmarkt zu (+${num(b.opts.spotPrem * 100, 0)} %), wenn das billiger ist als Produktion zu drosseln.</p></details>

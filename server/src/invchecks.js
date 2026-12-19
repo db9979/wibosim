@@ -316,6 +316,30 @@ export const CHECKS = [
           }
         }
       }
+      // Stufe 4 (Rollen und Handel): zuständig ist nur, wer beteiligt ist, höchstens zwei Bereiche je Person;
+      // Lieferverträge zwischen aktiven Firmen verschiedener Eigentümer, Anteil und Aufschlag im Rahmen, keine Gegenrichtung
+      for (const pf of g.firm?.list ?? []) {
+        if (pf.status === 'closed' || !pf.roles) continue;
+        const n = {};
+        for (const [area, r] of Object.entries(pf.roles)) {
+          if (!r?.pid) continue;
+          n[r.pid] = (n[r.pid] ?? 0) + 1;
+          assert.ok(n[r.pid] <= 2, `${where}: ${r.pid} ist für mehr als zwei Bereiche zuständig (${pf.id})`);
+          // ein Mitgründer, der eben Gründer wurde, wird am nächsten Tag freigegeben (entscheidet bis dahin nicht, areaPid)
+          assert.ok(pf.holders?.[r.pid], `${where}: Zuständigkeit ${area} (${pf.id}) bei ${r.pid}, nicht mehr beteiligt`);
+        }
+      }
+      const b2b = g.firm?.sc?.b2b ?? [];
+      const pairs = new Set();
+      for (const c of b2b) {
+        finiteDeep(c, `${where}: Liefervertrag ${c.id}`);
+        const a = g.firm.get?.(c.sup), b = g.firm.get?.(c.buy);
+        assert.ok(a && b && a.status !== 'closed' && b.status !== 'closed', `${where}: Liefervertrag ${c.id} mit geschlossener Firma`);
+        assert.ok(c.share > 0 && c.share <= Number(g.firm.cfg?.firmScB2bShare ?? 0.3) + 1e-9, `${where}: Liefervertrag ${c.id} Anteil ${c.share}`);
+        assert.ok(Math.abs(c.price) <= 0.02 + 1e-9, `${where}: Liefervertrag ${c.id} Aufschlag ${c.price} außerhalb des Bands`);
+        assert.ok(!pairs.has(`${c.buy}>${c.sup}`), `${where}: Lieferverträge ${c.sup}/${c.buy} in beide Richtungen`);
+        pairs.add(`${c.sup}>${c.buy}`);
+      }
       const ix = g.scIndex;
       if (ix) {
         finiteDeep(ix.st, `${where}: Einkaufsindizes`);

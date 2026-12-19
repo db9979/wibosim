@@ -71,5 +71,8 @@ export const GLOSSARY = {
   Vorratsreichweite: 'Vorratsreichweite: Für wie viele Tage die Vorräte (Material, Ware unterwegs, fertige Ware) reichen.',
   Forderungslaufzeit: 'Forderungslaufzeit: Wie viele Tage die Kundschaft im Schnitt bis zur Zahlung braucht.',
   Zahlungsziel: 'Zahlungsziel: Frist bis zur Bezahlung einer Rechnung. Ein längeres Ziel bei Lieferanten setzt Kapital frei, kostet aber meist einen Preisaufschlag.',
+  Zuständigkeit: 'Zuständigkeit: Der Gründer (Vorstand) gibt einem Mitgründer einen Bereich der Lieferkette – Einkauf, Lager & Logistik oder Vertrieb. Wer zuständig ist, entscheidet dort; der Vorstand kann weiter eingreifen.',
+  Liefervertrag: 'Liefervertrag (zwischen Spielerfirmen): Eine Firma liefert einer anderen einen Teil eines Vorprodukts oder ihre Transporte. Der Preis hängt am Einkaufsindex, nur ein kleiner Auf- oder Abschlag ist frei.',
+  Kreisgeschäft: 'Kreisgeschäft: Geschäfte, bei denen Ware oder Geld im Kreis zwischen denselben Firmen läuft, nur um Umsatz oder Gewinn vorzutäuschen oder zu verschieben. Hier gesperrt: keine Gegenrichtung, keine Ringe.',
   Szenario: 'Szenario: Ausgangslage und Drehbuch einer Saison (z. B. Zinswende oder Energiekrise). Es setzt Anstöße – die Kurse entstehen weiterhin im Orderbuch durch Angebot und Nachfrage.',
 };

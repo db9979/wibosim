@@ -453,8 +453,8 @@ const GAME_SCHEMA = {
   firmInvestorDay:   [true, { group: 'Spielerfirmen: Steuerung', label: 'Investorentag einmal je Saison (Aktionärsbrief, Fragen, Bericht der Börsenzeitung)' }],
   firmCtlLlm:        [true, { group: 'Spielerfirmen: Steuerung', label: 'Sprachmodell für Projektbeschreibungen und Berichte vom Investorentag (sonst Vorlagen)' }],
   // Lieferkette der Spielerfirmen (firmsc.js, scrules.js, scindex.js – docs/LIEFERKETTE.md Abschnitt 10)
-  // Ausgeliefert ist Stufe 1 (Einkauf). Tests und Messskripte (NODE_ENV=test) laufen ohne – sie schalten sie gezielt ein.
-  firmScStage:       [process.env.NODE_ENV === 'test' ? 0 : 3, { group: 'Spielerfirmen: Lieferkette', label: 'Lieferkette der Spielerfirmen: höchste aktive Stufe (0 Produkte, 1 Einkauf, 2 Lager und Logistik, 3 Vertrieb, 4 Rollen)', unit: 'Stufe', min: 0, max: 4 }],
+  // Ausgeliefert ist Stufe 4 (Rollen und Handel). Tests und Messskripte (NODE_ENV=test) laufen ohne – sie schalten sie gezielt ein.
+  firmScStage:       [process.env.NODE_ENV === 'test' ? 0 : 4, { group: 'Spielerfirmen: Lieferkette', label: 'Lieferkette der Spielerfirmen: höchste aktive Stufe (0 Produkte, 1 Einkauf, 2 Lager und Logistik, 3 Vertrieb, 4 Rollen)', unit: 'Stufe', min: 0, max: 4 }],
   firmScPrices:      [process.env.NODE_ENV !== 'test', { group: 'Spielerfirmen: Lieferkette', label: 'Einkaufsindizes bewegen sich (aus = alle Preise üblich)' }],
   firmScSuccCarry:   [0.5, { group: 'Spielerfirmen: Lieferkette', label: 'Nachfolgeprodukt übernimmt so viel des restlichen Absatzes des Vorgängers', unit: 'Anteil', min: 0, max: 1 }],
   firmScQualityK:    [0.15, { group: 'Spielerfirmen: Lieferkette', label: 'Wirkung der Produktqualität auf die Zufriedenheit der Großkunden je Punkt über 60', unit: 'Punkte', min: 0, max: 0.5 }],
@@ -488,6 +488,14 @@ const GAME_SCHEMA = {
   firmScPd60:        [0.008, { group: 'Spielerfirmen: Vertrieb', label: 'Forderungsausfall je Quartal bei 60 Tagen Zahlungsziel und Bonität B', unit: 'je Quartal', min: 0, max: 0.05 }],
   firmScFactorFee:   [0.02, { group: 'Spielerfirmen: Vertrieb', label: 'Factoring: Grundgebühr je Quartal (dazu der Zinsanteil über 5 %)', unit: 'Anteil der Forderungen', min: 0, max: 0.05 }],
   firmScInsureFee:   [0.0045, { group: 'Spielerfirmen: Vertrieb', label: 'Kreditversicherung: Gebühr je Quartal (deckt 80 % der Ausfälle)', unit: 'Anteil der Forderungen', min: 0, max: 0.02 }],
+  // Lieferkette Stufe 4 (firmroles.js, firmb2b.js – docs/LIEFERKETTE.md Abschnitt 7): Zuständigkeiten und Handel zwischen Spielerfirmen
+  firmScRoles:       [true, { group: 'Spielerfirmen: Rollen und Handel', label: 'Mitgründer können Einkauf, Lager und Logistik oder Vertrieb verantworten (ab Stufe 4)' }],
+  firmScRoleMissMax: [6, { group: 'Spielerfirmen: Rollen und Handel', label: 'Zuständigkeit wird frei nach so vielen verpassten Fristen in Folge', unit: 'Fristen', min: 2, max: 20 }],
+  firmScB2b:         [true, { group: 'Spielerfirmen: Rollen und Handel', label: 'Spielerfirmen liefern einander Vorprodukte und Transporte (Indexpreis ±2 %, ab Stufe 4)' }],
+  firmScB2bShare:    [0.3, { group: 'Spielerfirmen: Rollen und Handel', label: 'Anteil eines Vorprodukts, den Spielerfirmen höchstens liefern', unit: 'Anteil', min: 0, max: 1 }],
+  firmScB2bVolE:     [0.08, { group: 'Spielerfirmen: Rollen und Handel', label: 'Volumen eines Liefervertrags je Quartal höchstens (Quartalsgewinne der kleineren Firma)', unit: 'Quartalsgewinne', min: 0, max: 1 }],
+  firmScB2bPen:      [0.05, { group: 'Spielerfirmen: Rollen und Handel', label: 'Vertragsstrafe des Lieferanten je fehlender Menge (höchstens netDefaultCapPct des Eigenkapitals je Quartal)', unit: 'Anteil', min: 0, max: 0.5 }],
+  firmScB2bMinTier:  [1, { group: 'Spielerfirmen: Rollen und Handel', label: 'Handel zwischen Spielerfirmen ab dieser Firmenstufe (0 Startup, 1 Mittelstand, 2 Konzern)', unit: 'Stufe', min: 0, max: 2 }],
   // Spielerfirmen: Finanzierung vor dem Börsengang (firmmarket.js)
   firmPreFinance:    [true, { group: 'Spielerfirmen: Finanzierung', label: 'Vor dem Börsengang: Gewinnausschüttung an die Inhaber und Nachschuss von Einlagen' }],
   firmPreDivMax:     [0.5, { group: 'Spielerfirmen: Finanzierung', label: 'Ausschüttungsquote höchstens (Anteil des Quartalsgewinns: 0, 0,25 oder 0,5)', unit: 'Anteil', min: 0, max: 0.5 }],
