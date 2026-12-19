@@ -135,12 +135,17 @@ function rows() {
 /** farbiges Abzeichen je Art (js/badges.js); mit Wertpapier: Firmenlogo mit kleinem Abzeichen */
 function itemIcon(i, size = 28) { return itemBadge(i, size); }
 
+const groupById = new Map();
 function rowHtml(r) {
   if (r.day) return `<li class="ib-day" role="presentation">${esc(r.day)}</li>`;
   if (r.group) {
     const g = r.group, f = g.members[0], unread = g.members.some((m) => !m.read), open = openGroups.has(g.id);
-    return `<li class="ib-row ib-group${unread ? ' unread' : ''}" data-gid="${esc(g.id)}">
-      <span class="ib-chk"></span><span class="ib-star"></span>
+    groupById.set(g.id, g);
+    // Bündel wie eine Meldung: Haken wählt alle Meldungen darin, Stern markiert alle (an, wenn alle markiert sind)
+    const nPick = g.members.filter((m) => picked.has(m.id)).length, allPick = nPick === g.members.length, starAll = g.members.every((m) => m.star);
+    return `<li class="ib-row ib-group${unread ? ' unread' : ''}${allPick ? ' picked' : ''}" data-gid="${esc(g.id)}">
+      <label class="ib-chk"><input type="checkbox" data-ib="pickGroup" data-gid="${esc(g.id)}" ${allPick ? 'checked' : ''} ${nPick && !allPick ? 'data-mixed="1"' : ''} aria-label="Alle ${int(g.members.length)} Meldungen auswählen: ${esc(groupTitle(g))}"></label>
+      <button type="button" class="ib-star${starAll ? ' on' : ''}" data-ib="starGroup" data-gid="${esc(g.id)}" aria-pressed="${starAll}" aria-label="${starAll ? 'Markierung aller entfernen' : 'Alle markieren'}">${icon('star', { size: 16 })}</button>
       <span class="ib-ic">${itemIcon(f)}</span>
       <button type="button" class="ib-main" data-ib="group" data-gid="${esc(g.id)}" aria-expanded="${open}">
         <span class="ib-t">${unread ? '<i class="ib-dot" aria-label="ungelesen"></i>' : ''}${esc(groupTitle(g))}</span>
@@ -292,7 +297,7 @@ export function showInbox() {
   else if (selId === 'new') renderComposePane(pane, composeTo);
   else { pane._dmWith = null; patch(pane, paneHtml()); }
 }
-const rerender = () => { if (S.view === 'post') showInbox(); };
+const rerender = () => { if (S.view === 'post') { showInbox(); for (const x of document.querySelectorAll('#v-post [data-mixed]')) x.indeterminate = true; } };
 
 // ---------------------------------------------------------------- Aktionen
 async function act(ids, op, { quiet = false } = {}) {
@@ -367,6 +372,7 @@ export function initInbox() {
     else if (k === 'open') openItem(b.dataset.id);
     else if (k === 'group') { const g = b.dataset.gid; if (openGroups.has(g)) openGroups.delete(g); else openGroups.add(g); rerender(); }
     else if (k === 'star') { const i = byId(b.dataset.id); if (i) act([i.id], i.star ? 'unstar' : 'star', { quiet: true }); }
+    else if (k === 'starGroup') { const g = groupById.get(b.dataset.gid); if (g) act(g.members.map((m) => m.id), g.members.every((m) => m.star) ? 'unstar' : 'star', { quiet: true }); }
     else if (k === 'one') { const i = byId(selId); if (i) act([i.id], b.dataset.op); }
     else if (k === 'bulk') act([...picked], b.dataset.op).then(() => { if (b.dataset.op !== 'star') picked.clear(); rerender(); });
     else if (k === 'unpick') { picked.clear(); rerender(); }
@@ -379,6 +385,7 @@ export function initInbox() {
     const b = e.target.closest('[data-ib]');
     if (!b || !b.closest('#v-post')) return;
     if (b.dataset.ib === 'pick') { if (b.checked) picked.add(b.dataset.id); else picked.delete(b.dataset.id); rerender(); }
+    else if (b.dataset.ib === 'pickGroup') { const g = groupById.get(b.dataset.gid); if (g) { for (const m of g.members) { if (b.checked) picked.add(m.id); else picked.delete(m.id); } rerender(); } }
     else if (b.dataset.ib === 'pickAll') { const o = order(); if (b.checked) o.forEach((id) => picked.add(id)); else picked.clear(); rerender(); }
   });
   document.addEventListener('input', (e) => {
