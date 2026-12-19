@@ -32,8 +32,10 @@ const GUV = [
   ['AFA', 'Abschreibungen', 'a'], ['ebit', 'Betriebsergebnis (EBIT)', 's'], ['FIN_E', 'Zinserträge', 'e'], ['FIN_A', 'Zinsaufwand und Kupons', 'a'],
   ['ebt', 'Ergebnis vor Steuern', 's'], ['STEU', 'Ertragsteuern', 'a'], ['ni', 'Quartalsergebnis', 't'],
 ];
-const guvCell = (g, k, art) => {
-  if (!g) return '<td class="num muted">–</td>';
+// Stufe 4, Spalte „Gebucht“: Abschreibungen, Zinsen und Steuern bucht erst der Quartalsbericht
+const AFTER_EBITDA = new Set(['AFA', 'ebit', 'FIN_E', 'FIN_A', 'ebt', 'STEU', 'ni']);
+const guvCell = (g, k, art, now = false) => {
+  if (!g || (now && AFTER_EBITDA.has(k))) return '<td class="num muted">–</td>';
   const v = g[k] ?? 0;
   const shown = art === 'a' ? -v : v;
   return `<td class="num${art === 't' ? ` ${tone(v)}` : ''}">${art === 's' || art === 't' ? `<b>${mio(shown)}</b>` : mio(shown)}</td>`;
@@ -44,11 +46,15 @@ export function guvHtml(f) {
   const v = f.acc?.guv;
   if (!v) return '';
   const cols = [];
+  const s4 = v.stage4 ? v.s4 : null;
   if (v.plan) cols.push({ head: 'Plan', sub: 'laufendes Quartal', g: v.plan });
+  if (s4?.now) cols.push({ head: 'Gebucht', sub: `${s4.days} von ${s4.per} Tagen`, g: s4.now, x: { abw: s4.abw, now: true } });
   if (v.last) cols.push({ head: v.last.label ?? 'Quartal', sub: 'letztes Quartal', g: v.last.g, x: v.last });
-  if (v.prev) cols.push({ head: v.prev.label ?? 'Vorquartal', sub: 'Vorquartal', g: v.prev.g, x: v.prev });
+  if (v.prev && !s4) cols.push({ head: v.prev.label ?? 'Vorquartal', sub: 'Vorquartal', g: v.prev.g, x: v.prev });   // Stufe 4: Platz für „Gebucht“
   if (!cols.length) return '';
-  const rows = GUV.filter(([k, , art]) => art !== 'e' && art !== 'a' ? true : cols.some((c) => Math.round(c.g?.[k] ?? 0) !== 0));
+  const rows = GUV.filter(([k, , art]) => art !== 'e' && art !== 'a' ? true : cols.some((c) => Math.round(c.g?.[k] ?? 0) !== 0))
+    .map(([k, label, art]) => [k, s4 && k === 'KAL' ? 'Leerkosten (Auslastung unter Plan)' : s4 && k === 'SBA' ? 'Verwaltung und sonstige Aufwendungen' : label, art]);
+  const abwRow = s4 ? `<tr class="fg-sep"><td>davon laufende Abweichungen vom Plan</td>${cols.map((c) => `<td class="num muted">${c.x && c.x.abw != null ? sMio(c.x.abw) : '–'}</td>`).join('')}</tr>` : '';
   const extra = cols.some((c) => c.x && c.x.adj != null) ? `
     <tr class="fg-sep"><td>davon Einmaleffekte (vor Steuern)</td>${cols.map((c) => `<td class="num muted">${c.x && c.x.once != null ? sMio(c.x.once) : '–'}</td>`).join('')}</tr>
     <tr><td>Bereinigtes Ergebnis (Konsens und Bewertung)</td>${cols.map((c) => `<td class="num">${c.x && c.x.adj != null ? mio(c.x.adj) : c.x ? '–' : mio(c.g.ni)}</td>`).join('')}</tr>` : '';
@@ -56,12 +62,45 @@ export function guvHtml(f) {
   const ev = v.ev?.length ? `<details class="fb-why"><summary class="small">Entscheidungen im Plan</summary><dl class="fi-cash">${v.ev.map((e) => `<div><dt>${esc(e.what || 'Entscheidung')}${e.cost ? ` (${mio(e.cost)})` : ''}</dt><dd class="num ${tone(e.dNi)}">${sMio(e.dNi)} je Quartal</dd></div>`).join('')}</dl></details>` : '';
   const br = v.br ? `<p class="small muted">Die Überleitung der Note aus der Umstellung schmilzt ab: ${esc(String(v.br.n))} von ${esc(String(v.br.of))} Quartalen.</p>` : '';
   return card('firmGuv', 'Gewinn- und Verlustrechnung', `<div class="fg-wrap"><table class="fg-t"><thead><tr><th></th>${cols.map((c) => `<th class="num">${esc(c.head)}<small class="muted">${esc(c.sub)}</small></th>`).join('')}</tr></thead><tbody>
-      ${rows.map(([k, label, art]) => `<tr class="${art === 's' ? 'fg-sum' : art === 't' ? 'fg-tot' : ''}"><td>${esc(label)}</td>${cols.map((c) => guvCell(c.g, k, art)).join('')}</tr>`).join('')}
-      ${extra}
+      ${rows.map(([k, label, art]) => `<tr class="${art === 's' ? 'fg-sum' : art === 't' ? 'fg-tot' : ''}"><td>${esc(label)}</td>${cols.map((c) => guvCell(c.g, k, art, !!c.x?.now)).join('')}</tr>`).join('')}
+      ${abwRow}${extra}
     </tbody></table></div>
+    ${s4?.lines?.length ? `<h3 class="small">Umsatz nach Linien</h3><dl class="fi-cash fb-lines">${s4.lines.map((l) => `<div><dt>${esc(l.label)}</dt><dd class="num">${mio(l.now)} <small class="muted">von ${mio(l.plan)} im Plan${v.last ? ` · ${esc(v.last.label ?? 'Vorquartal')} ${mio(l.last)}` : ''}</small></dd></div>`).join('')}</dl>` : ''}
     ${eps}${ev}${br}
     ${v.stage3 ? '' : '<p class="small muted">Die Gewinnerwartung folgt noch dem alten Modell; die GuV verteilt den Quartalsgewinn auf die Konten.</p>'}
-    ${help(`Die GuV zeigt, wie das Quartalsergebnis entsteht: Umsatz minus Material, Personal, Energie, Logistik und übrige Kosten ergibt das EBITDA; nach Abschreibungen, Zinsen und Steuern bleibt das Quartalsergebnis.${v.stage3 ? ' Der Plan des laufenden Quartals ist die Grundlage der Gewinnerwartung (Konsens): Investitionen in Standorte, Lager, Fuhrpark und Langzeitprojekte senken ihn über die Abschreibungen, Kredite für solche Projekte über die Zinsen. Was der Markt sonst an Erwartung ändert, zeigt sich als Nachfrage.' : ''} Das bereinigte Ergebnis ohne Einmaleffekte (z. B. Krisenkosten, Förderungen, Anlagenabgänge) ist der Quartalsgewinn, an dem Analysten und Bewertung messen; berichtet wird das Ergebnis mit allen Posten und den Steuern. Einmaleffekte ändern den Wert der Aktie über die Kasse, nicht über die Gewinnerwartung. Übrige Betriebskosten sind ein Übergangsposten, bis alle Kosten einzeln in Euro geführt werden.`)}`, { cls: 'fb-card' });
+    ${s4 ? '<p class="small muted">Umsatz und Kosten werden jeden Handelstag gebucht (Spalte „Gebucht“); Abschreibungen, Zinsen und Steuern kommen mit dem Quartalsbericht, die Abweichung vom Plan geht dann als Menge ins Stammgeschäft.</p>' : ''}
+    ${help(`Die GuV zeigt, wie das Quartalsergebnis entsteht: Umsatz minus Material, Personal, Energie, Logistik und übrige Kosten ergibt das EBITDA; nach Abschreibungen, Zinsen und Steuern bleibt das Quartalsergebnis.${v.stage3 ? ' Der Plan des laufenden Quartals ist die Grundlage der Gewinnerwartung (Konsens): Investitionen in Standorte, Lager, Fuhrpark und Langzeitprojekte senken ihn über die Abschreibungen, Kredite für solche Projekte über die Zinsen. Was der Markt sonst an Erwartung ändert, zeigt sich als Nachfrage.' : ''} Das bereinigte Ergebnis ohne Einmaleffekte (z. B. Krisenkosten, Förderungen, Anlagenabgänge) ist der Quartalsgewinn, an dem Analysten und Bewertung messen; berichtet wird das Ergebnis mit allen Posten und den Steuern. Einmaleffekte ändern den Wert der Aktie über die Kasse, nicht über die Gewinnerwartung. ${s4 ? 'Laufende Abweichungen vom Plan (Einkauf, Logistik, Vertrieb, Tarif, Energie zum Tagespreis, Wechselkurse) stehen in ihrer Kostenart und wirken wie Einmaleffekte über die Kasse. Leerkosten entstehen, wenn die Nachfrage so tief fällt, dass die Fixkosten nicht mehr gedeckt sind.' : 'Übrige Betriebskosten sind ein Übergangsposten, bis alle Kosten einzeln in Euro geführt werden.'}`)}`, { cls: 'fb-card' });
+}
+
+const de = (x, d = 0) => Number(x ?? 0).toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d });
+const eur = (x) => `${de(x, Math.abs(x) < 100 ? 2 : 0)} €`;
+const ACC_LBL = { PERS: 'Personal', ENER: 'Energie', MAT: 'Material', LOG: 'Fracht', FUE: 'Forschung', MKT: 'Werbung und Vertrieb', STO: 'Standorte', SBA: 'Verwaltung', FIN_A: 'Zinsen' };
+
+/** Karte „Euro-Treiber“ (Buchhaltung Stufe 4): Linien mit Absatz und Stückpreis, Kosten je Einheit, Fixkosten in Euro */
+export function driversHtml(f) {
+  const d = f.acc?.drivers;
+  if (!d) return '';
+  const line = (l) => `<div class="fb-drv-l"><b>${esc(l.name)}</b>
+    <p class="small">${de(l.Q)} Einheiten zu ${eur(l.P)} = ${mio(l.U)} je Quartal</p>
+    <p class="small muted">je Einheit: Material ${eur(l.kmat)} · Energie ${eur(l.ken)} · Fracht ${eur(l.klog)} · Lohn ${eur(l.kpers)}</p>
+    <p class="small">Deckungsbeitrag <span class="${tone(l.cm)}">${mio(l.cm)}</span></p></div>`;
+  const fixRows = [
+    ...(d.pers.keys ? [['Führungskräfte', d.pers.keys]] : []),
+    ...d.lev.map((x) => [x.label ?? ACC_LBL[x.acc] ?? x.k, x.v]),
+    ...(d.fix.STO ? [['Standorte', d.fix.STO]] : []), ...(d.fix.MKT ? [['Werbung und Vertrieb', d.fix.MKT]] : []), ...(d.fix.FUE ? [['Forschung und Entwicklung', d.fix.FUE]] : []),
+    ...(d.fix.SBA ? [['Verwaltung und sonstige Aufwendungen', d.fix.SBA]] : []), ...(d.fix.KAL ? [['Leerkosten (Auslastung unter Plan)', d.fix.KAL]] : []),
+  ];
+  const bill = d.bill?.length ? `<p class="small muted">Material nach Stückliste: ${d.bill.map((b) => `${esc(b.label)} ${de(b.sh * 100)} %`).join(' · ')}</p>` : '';
+  const en = d.energy.cost || d.energy.usd ? `<p class="small muted">Energie zum Tagespreis in diesem Quartal bisher: Mehrkosten ${mio(d.energy.cost)}${d.energy.usd ? `, Dollar ${sMio(d.energy.usd)}` : ''} (laufende Abweichung).</p>` : '';
+  return card('firmTreiber', 'Euro-Treiber <span class="muted small">Plan des laufenden Quartals</span>', `<div class="fb-drv">${d.lines.map(line).join('')}</div>
+    ${bill}
+    <h3 class="small">Personal</h3>
+    <p class="small">${de(d.pers.N)} Beschäftigte im Stammgeschäft und in den Produkten, Lohn je Einheit zusammen ${mio(d.pers.var)} je Quartal${d.pers.wage ? ` (Jahreslohn etwa ${de(d.pers.wage)} €)` : ''}.</p>
+    <h3 class="small">Fixkosten je Quartal</h3>
+    <dl class="fi-cash">${fixRows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd class="num">${sMio(-v)}</dd></div>`).join('')}</dl>
+    ${en}
+    <p class="small muted">Nachfrage im Stammgeschäft ${de(d.d * 100)} % des Plans zu Beginn, Kostenindex ${de(d.idx, 3)} (steigt mit der Inflation).</p>
+    ${help('Umsatz und Kosten sind Treiber in Euro: Jede Linie verkauft eine Menge zu einem Stückpreis; Material, Energie, Fracht und Lohn fallen je Einheit an, die Produkte bringen ihre Stückrechnung aus der Lieferkette mit. Entscheidungen landen in ihrer Kostenart: Werbung, Standorte, Forschung, Ausrichtung und Führungskräfte als Fixkosten, Lohnrunden im Lohn je Einheit, Marke und Projekte in der Menge. Was der Markt an Erwartung ändert, zeigt sich als Nachfrage im Stammgeschäft. Jeder Handelstag bucht seinen Anteil, der Quartalsbericht rechnet ab.')}`, { cls: 'fb-card' });
 }
 
 /** Karte „Bilanz“: Aktiva und Passiva des Hauptbuchs mit Vorquartal */
@@ -103,5 +142,5 @@ export function kapitalflussHtml(f) {
 /** Karten untereinander: GuV, Bilanz in voller Breite, Kapitalfluss (leer ohne Hauptbuch) */
 export function accHtml(f) {
   if (!f?.acc) return '';
-  return `${guvHtml(f)}${bilanzHtml(f)}${kapitalflussHtml(f)}`;
+  return `${guvHtml(f)}${driversHtml(f)}${bilanzHtml(f)}${kapitalflussHtml(f)}`;
 }

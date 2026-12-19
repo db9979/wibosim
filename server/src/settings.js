@@ -453,10 +453,11 @@ const GAME_SCHEMA = {
   firmInvestorDay:   [true, { group: 'Spielerfirmen: Steuerung', label: 'Investorentag einmal je Saison (Aktionärsbrief, Fragen, Bericht der Börsenzeitung)' }],
   firmCtlLlm:        [true, { group: 'Spielerfirmen: Steuerung', label: 'Sprachmodell für Projektbeschreibungen und Berichte vom Investorentag (sonst Vorlagen)' }],
   // Buchhaltung der Spielerfirmen (accrules.js, firmacc.js – docs/FIRMA-BUCHHALTUNG.md)
-  firmAcc:           [process.env.NODE_ENV === 'test' ? 0 : 3, { group: 'Spielerfirmen: Buchhaltung', label: 'Echte Buchhaltung der Spielerfirmen: Stufe (0 aus · 1 Schattenbuchhaltung ohne Wirkung, nur Diagnose und Admin · 2 Bilanz und Kasse aus dem Hauptbuch · 3 GuV und Konsens aus der Plan-GuV · 4 Kosten in Euro je Treiber · 5 Investition, Kapazität und Liquidität)', unit: 'Stufe', min: 0, max: 5 }],
+  firmAcc:           [process.env.NODE_ENV === 'test' ? 0 : 4, { group: 'Spielerfirmen: Buchhaltung', label: 'Echte Buchhaltung der Spielerfirmen: Stufe (0 aus · 1 Schattenbuchhaltung ohne Wirkung, nur Diagnose und Admin · 2 Bilanz und Kasse aus dem Hauptbuch · 3 GuV und Konsens aus der Plan-GuV · 4 Kosten in Euro je Treiber · 5 Investition, Kapazität und Liquidität)', unit: 'Stufe', min: 0, max: 5 }],
   firmAccPersK:      [1, { group: 'Spielerfirmen: Buchhaltung', label: 'Personalanteil der Branchen (Tabelle in accrules.js) mit diesem Faktor', unit: '×', min: 0.5, max: 1.5 }],
   firmAccWageK:      [1, { group: 'Spielerfirmen: Buchhaltung', label: 'Jahreslöhne der Branchen (Tabelle in accrules.js) mit diesem Faktor', unit: '×', min: 0.5, max: 2 }],
   firmAccKalMin:     [0.08, { group: 'Spielerfirmen: Buchhaltung', label: 'Übrige Betriebskosten bei der Eröffnung mindestens dieser Anteil der Kosten vor Abschreibungen', unit: 'Anteil', min: 0.02, max: 0.3 }],
+  firmAccRevLedger:  [false, { group: 'Spielerfirmen: Buchhaltung', label: 'Stufe 4: Umsatz der Quartalsberichte aus dem Hauptbuch (Erlöse der Euro-Treiber) statt aus Gewinn und Marge – noch aus: die Erlöse liegen 15–60 % über dem bisherigen Umsatz (Firmenstufen, Börsengang)' }],
   // Lieferkette der Spielerfirmen (firmsc.js, scrules.js, scindex.js – docs/LIEFERKETTE.md Abschnitt 10)
   // Ausgeliefert ist Stufe 4 (Rollen und Handel). Tests und Messskripte (NODE_ENV=test) laufen ohne – sie schalten sie gezielt ein.
   firmScStage:       [process.env.NODE_ENV === 'test' ? 0 : 4, { group: 'Spielerfirmen: Lieferkette', label: 'Lieferkette der Spielerfirmen: höchste aktive Stufe (0 Produkte, 1 Einkauf, 2 Lager und Logistik, 3 Vertrieb, 4 Rollen)', unit: 'Stufe', min: 0, max: 4 }],
@@ -469,7 +470,7 @@ const GAME_SCHEMA = {
   firmScWeekMax:     [4, { group: 'Spielerfirmen: Lieferkette', label: 'Höchstens so viele neue sichtbare Entscheidungen je Firma und Woche (Rest: Autopilot)', unit: 'Entscheidungen', min: 1, max: 20 }],
   firmScAdhocK:      [0.05, { group: 'Spielerfirmen: Lieferkette', label: 'Ereignis gilt als Insiderinformation ab dieser Wirkung', unit: 'Anteil am Quartalsgewinn', min: 0.01, max: 0.3 }],
   // Stufe 1: Einkauf (docs/LIEFERKETTE.md Abschnitt 4 und 10)
-  firmScBuyCapE:     [0.5, { group: 'Spielerfirmen: Lieferkette', label: 'Abweichung je Bereich und Quartal höchstens', unit: 'Quartalsgewinne', min: 0.1, max: 2 }],
+  firmScBuyCapE:     [0.5, { group: 'Spielerfirmen: Lieferkette', label: 'Abweichung je Bereich und Quartal höchstens (entfällt ab Buchhaltungsstufe 4)', unit: 'Quartalsgewinne', min: 0.1, max: 2 }],
   firmScFrameFee:    [0.0015, { group: 'Spielerfirmen: Lieferkette', label: 'Gebühr eines Rahmenvertrags je Quartal Laufzeit', unit: 'Anteil am gedeckten Einkauf', min: 0, max: 0.03 }],
   firmScFailP:       [0.02, { group: 'Spielerfirmen: Lieferkette', label: 'Totalausfall eines Lieferanten je Quartal (× 4 bei Warnhinweis)', unit: 'je Quartal', min: 0, max: 0.2 }],
   firmScInsolvP:     [0.006, { group: 'Spielerfirmen: Lieferkette', label: 'Insolvenz eines erfundenen Lieferanten je Quartal', unit: 'je Quartal', min: 0, max: 0.05 }],

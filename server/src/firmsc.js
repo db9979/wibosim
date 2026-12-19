@@ -546,9 +546,9 @@ export function frameExitCost(F, pf, x, sup) {
   const cost = Math.max(0, v * (1 - (x.plan.pi ?? 0)));
   return Number.isFinite(cost) ? cost : 0;
 }
-function bookBuy(F, pf, s, v) {
+function bookBuy(F, pf, s, v, run = false) {
   if (!s?.fund || !Number.isFinite(v) || Math.abs(v) < 1) return;
-  C.mut(F, pf, s, () => C.book(F, pf, s, v), 'einkauf');
+  C.mut(F, pf, s, () => (run ? C.bookRun(F, pf, s, v) : C.book(F, pf, s, v)), 'einkauf');
   pf.sc.ledger.einkauf = Math.round((pf.sc.ledger.einkauf ?? 0) + v);
 }
 function newBuyAcc() { return { n: 0, on: 0, c: {}, lost: 0, prem: 0, rework: 0, hold: 0, inside: 0, fee: 0, age: {}, av: {}, mode: {} }; }
@@ -943,7 +943,7 @@ function buyQuarter(F, pf, s, entry) {
   if (!x.plan) return;
   const r = buyDeviation(F, pf, s, x);
   if (r) {
-    bookBuy(F, pf, s, r.ab);
+    bookBuy(F, pf, s, r.ab, true);   // laufende Abweichung (Stufe 4: Kostenart Material)
     entry.plan.einkauf = Math.round(r.plan); entry.ist.einkauf = Math.round(r.ist); entry.ab.einkauf = Math.round(r.ab); entry.capped.einkauf = Math.round(r.raw - r.ab);
     entry.posten = r.posten;
   }
@@ -999,7 +999,7 @@ export function buyDeviation(F, pf, s, x = pf.sc) {
     { k: 'gebuehr', area: 'einkauf', plan: Math.round(gPlan), ist: Math.round(b.fee ?? 0), ab: Math.round(gPlan), paid: true },
   ];
   const raw = preis + (aPlan - aIst) + (nPlan - nIst) + (lPlan - lIst) + gPlan;
-  const cap = Number(F.cfg.firmScBuyCapE ?? 0.5) * E;
+  const cap = C.scCap(F, pf, s, E);
   return { ab: clamp(raw, -cap, cap), raw, plan: aPlan + nPlan + lPlan, ist: -preis + aIst + nIst + lIst - gPlan, posten };
 }
 

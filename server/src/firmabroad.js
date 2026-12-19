@@ -200,7 +200,7 @@ export function quarter(F, pf, s) {
     const hedged = m.hedge && m.hedge.until >= pf.reports;
     const ref = hedged ? m.hedge.rate : m.ref;
     const pnl = Math.round((1 - AB.natural) * AB.revBase * revShare(m) * E * (now / ref - 1));
-    if (pnl && !hedged) { C.mut(F, pf, s, () => C.book(F, pf, s, pnl), 'ausland'); m.fxSum = Math.round((m.fxSum ?? 0) + pnl); ab.log = front(ab.log, { day: F.g.day, id: m.id, what: `Wechselkurs ${c.code}`, v: pnl }, 12); }
+    if (pnl && !hedged) { C.mut(F, pf, s, () => C.bookRun(F, pf, s, pnl), 'ausland'); m.fxSum = Math.round((m.fxSum ?? 0) + pnl); ab.log = front(ab.log, { day: F.g.day, id: m.id, what: `Wechselkurs ${c.code}`, v: pnl }, 12); }
     m.ref = now;
     if (m.hedge && m.hedge.until <= pf.reports) { m.hedge = null; F.tell(pf, `Währungsabsicherung ${c.cur} ausgelaufen`, 'Ab jetzt wirkt der Wechselkurs wieder auf den Auslandsgewinn.'); }
   }

@@ -25,7 +25,10 @@ export const LIFE_MIN = 12, LIFE_MAX = 80;
 export const CF = ['lfd', 'inv', 'fin'];
 export const CF_LABEL = { lfd: 'laufende Geschäftstätigkeit', inv: 'Investitionen', fin: 'Finanzierung' };
 /** Arten einer Buchung */
-export const KINDS = ['op', 'einmal', 'fin', 'kapital', 'abschluss', 'eroeffnung'];
+export const KINDS = ['op', 'einmal', 'fin', 'kapital', 'abschluss', 'eroeffnung', 'abw'];
+// 'abw' (Stufe 4): laufende Abweichung vom Plan in ihrer Kostenart (Abrechnung Energie, Einkauf, Logistik, Vertrieb,
+// Tarif, laufende Projektkosten, Zinsaufschlag …) – im operativen Ergebnis, aber nicht im bereinigten (wie Einmaleffekte
+// wertwirksam über die Wertbrücke)
 
 // ====================================================================== Kontenrahmen (Abschnitt 3.1)
 // grp: aktiva | passiva | ertrag | aufwand · sub: Bilanzgruppe · cf: Kapitalflussklasse der Gegenbuchung (indirekte
@@ -41,6 +44,9 @@ export const ACCOUNTS = {
   UV_VOR: A('UV', 'lfd', 'Vorräte'),
   UV_FORD: A('UV', 'lfd', 'Forderungen aus Lieferungen und Leistungen'),
   UV_SONST: A('UV', 'lfd', 'Sonstige Vermögensgegenstände'),
+  // Stufe 4: Tagesbuchungen des laufenden Quartals (Umsatz an Forderungen, Kosten an Verbindlichkeiten), mit dem
+  // Abschluss über die Kasse abgerechnet
+  UV_ABR: A('UV', 'lfd', 'Forderungen des laufenden Quartals'),
   BK_KRED: A('UV', 'lfd', 'Kredite an Kunden (Bank)'),
   KASSE: A('KASSE', null, 'Bank und Kasse'),
   EK_GEZ: P('EK', 'fin', 'Gezeichnetes Kapital'),
@@ -57,6 +63,7 @@ export const ACCOUNTS = {
   VB_LUL: P('VB', 'lfd', 'Verbindlichkeiten aus Lieferungen und Leistungen'),
   VB_SONST: P('VB', 'lfd', 'Sonstige Verbindlichkeiten (Löhne, Steuern, Zinsen)'),
   VB_DIV: P('VB', 'fin', 'Erklärte Dividende'),
+  VB_ABR: P('VB', 'lfd', 'Verbindlichkeiten des laufenden Quartals'),
   BK_EINL: P('VB', 'lfd', 'Einlagen und Refinanzierung (Bank)'),
   SBE: { grp: 'ertrag', sub: 'GUV', cf: 'lfd', label: 'Sonstige betriebliche Erträge' },
   FIN_E: { grp: 'ertrag', sub: 'GUV', cf: 'lfd', label: 'Zinserträge und Absicherungsgewinne' },
@@ -204,20 +211,37 @@ export function ebtFor(ni, lossCf = 0) {
  */
 export function planGuv(drv, { lossCf = 0 } = {}) {
   const d = Number.isFinite(drv?.d) ? drv.d : 1;
-  let U = 0, MAT = 0, ENER = 0, LOG = 0;
+  let U = 0, MAT = 0, ENER = 0, LOG = 0, PV = 0;
+  const byLine = {};
   for (const [id, l] of Object.entries(drv?.lines ?? {})) {
     const Q = (l.Q ?? 0) * (id === 'base' ? d : 1);
-    U += Q * (l.P ?? 0); MAT += Q * (l.kmat ?? 0); ENER += Q * (l.ken ?? 0); LOG += Q * (l.klog ?? 0);
+    const u = Q * (l.P ?? 0);
+    U += u; MAT += Q * (l.kmat ?? 0); ENER += Q * (l.ken ?? 0); LOG += Q * (l.klog ?? 0);
+    // Stufe 4: Lohn je Einheit (Personal folgt dem Absatz)
+    if (l.kpers) PV += Q * l.kpers;
+    byLine[id] = u;
   }
   const st = drv?.staff ?? {};
-  const PERS = ((st.N ?? 0) * (st.wage ?? 0) * (st.regionK ?? 1)) / 4;
+  let PERS = ((st.N ?? 0) * (st.wage ?? 0) * (st.regionK ?? 1)) / 4;
+  if (PV) PERS += PV;
+  if (st.keys) PERS += st.keys;
   const fix = { STO: 0, SBA: 0, MKT: 0, FUE: 0, KAL: 0, ...(drv?.fix ?? {}) };
+  // Stufe 4: Kostenarten der Hebel (€ je Quartal vor Steuern) in ihr Konto
+  let zinsLev = 0;
+  if (drv?.lev) {
+    for (const [k, v] of Object.entries(drv.lev)) {
+      if (!Number.isFinite(v) || !v) continue;
+      const acc = levAcc(k, v);
+      if (acc === 'PERS') PERS += v; else if (acc === 'ENER') ENER += v; else if (acc === 'MAT') MAT += v; else if (acc === 'LOG') LOG += v;
+      else if (acc === 'FIN_A') zinsLev += v; else fix[acc] = (fix[acc] ?? 0) + v;
+    }
+  }
   const FIX = sum(fix);
   const ebitda = U - MAT - ENER - LOG - PERS - FIX;
-  const afa = drv?.afa ?? 0, zins = drv?.zins ?? 0;
+  const afa = drv?.afa ?? 0, zins = zinsLev ? (drv?.zins ?? 0) + zinsLev : drv?.zins ?? 0;
   const ebit = ebitda - afa, ebt = ebit - zins;
   const { tax } = taxOf(ebt, lossCf);
-  return { U, MAT, ENER, LOG, PERS, ...fix, FIX, ebitda, afa, ebit, zins, ebt, tax, ni: ebt - tax };
+  return { U, MAT, ENER, LOG, PERS, ...fix, FIX, ebitda, afa, ebit, zins, ebt, tax, ni: ebt - tax, byLine, PV };
 }
 
 /**
@@ -275,7 +299,9 @@ export const planEbt = (ni) => (ni > 0 ? ni / (1 - TAX) : ni);
 /** Plan-Ergebnis zu einem Ergebnis vor Steuern ohne Verlustvortrag */
 export const planNi = (ebt) => (ebt > 0 ? ebt * (1 - TAX) : ebt);
 /** Deckungsbeitrag je Einheit Nachfrage d (Stammgeschäft): Menge × (Preis − variable Kosten) */
-export function baseCm(drv) { const l = drv?.lines?.base; return l ? (l.Q ?? 0) * ((l.P ?? 0) - (l.kmat ?? 0) - (l.ken ?? 0) - (l.klog ?? 0)) : 0; }
+export function baseCm(drv) { const l = drv?.lines?.base; return l ? (l.Q ?? 0) * unitCm(l) : 0; }
+/** Deckungsbeitrag je Einheit einer Linie (Preis minus Material, Energie, Fracht und – Stufe 4 – Lohn je Einheit) */
+export function unitCm(l) { const x = (l.P ?? 0) - (l.kmat ?? 0) - (l.ken ?? 0) - (l.klog ?? 0); return l.kpers ? x - l.kpers : x; }
 /**
  * Konsens-Absorber (Abschnitt 4): Nachfrage d so lösen, dass die Plan-GuV genau das Ergebnis ni trifft (Plan-Steuer ohne
  * Verlustvortrag). Die Plan-GuV ist im Stammgeschäft linear in d (EBT = d · A − B). Unter D_MIN bzw. ohne Deckungsbeitrag
@@ -302,12 +328,150 @@ export function solveD(drv, ni) {
 export function shiftCapacity(drv, dEbt) {
   if (!Number.isFinite(dEbt) || !dEbt) return 0;
   const l = drv?.lines?.base, d = Number.isFinite(drv.d) ? drv.d : 1;
-  const unit = l ? (l.P ?? 0) - (l.kmat ?? 0) - (l.ken ?? 0) - (l.klog ?? 0) : 0;
+  const unit = l ? unitCm(l) : 0;
   const dQ = unit > 1e-9 && d > 1e-9 ? dEbt / (unit * d) : 0;
   if (l && dQ && (l.Q ?? 0) + dQ > 0) { l.Q += dQ; return dQ; }
   drv.fix ??= {};
   drv.fix.KAL = (drv.fix.KAL ?? 0) - dEbt;
   return 0;
+}
+
+// ====================================================================== Euro-Treiber (Stufe 4, Abschnitt 16)
+/**
+ * Kostenarten der Hebel: Entscheidungen, die das Gewinnniveau ändern, werden zu Kosten in Euro je Quartal (vor Steuern)
+ * in ihrem Konto. acc: Konto bei positivem Betrag (Kosten), accNeg: Konto bei negativem Betrag (Einsparung; ohne accNeg
+ * kann der Posten nicht unter 0 fallen – der Rest einer Verbesserung geht in die Menge des Stammgeschäfts).
+ * Schlüssel, die hier fehlen, sind Ursachen der Gewinnbrücke (WHY) mit dem Aufwandskonto aus COST_ACCOUNT.
+ */
+export const LEV = {
+  forschung: { acc: 'FUE', label: 'Forschung und Investitionen' },
+  ausrichtung: { acc: 'MKT', accNeg: 'SBA', label: 'Ausrichtung: Wachstumskurs bzw. Sparprogramm' },
+  umbau: { acc: 'SBA', label: 'Umbau nach Strategiewechsel (bis zum nächsten Bericht)' },
+  werbung: { acc: 'MKT', label: 'Werbung' },
+  standorte: { acc: 'STO', label: 'Standorte (Miete, Betrieb, Lohn- und Mietniveau)' },
+  fuehrung: { acc: 'PERS', label: 'Führungskräfte' },
+};
+/** Ursachen, deren Verbesserung keine Kosten senkt, sondern die Menge hebt (Marke, Produkte, Projekte, Markt) */
+export const LEV_TO_Q = new Set(['marke', 'produkte', 'projekte', 'markt', 'staat', 'kunden', 'preiskampf', 'zukauf', 'toechter', 'ausland']);
+/** Konto einer Kostenart der Hebel (Betrag v: Vorzeichen wählt accNeg) */
+export function levAcc(k, v = 1) {
+  const L = LEV[k];
+  if (L) return v < 0 && L.accNeg ? L.accNeg : L.acc;
+  const a = COST_ACCOUNT[k] ?? 'SBA';
+  return a.startsWith('ERL') ? 'SBA' : a;
+}
+/** darf die Kostenart negativ werden (Einsparung)? */
+export const levNeg = (k) => !!LEV[k]?.accNeg;
+/** Kostenindex eines Quartals aus der Inflation (% je Jahr, begrenzt −2 … 15) */
+export const costIdxStep = (inflPct) => Math.pow(1 + Math.min(15, Math.max(-2, Number(inflPct) || 0)) / 100, 0.25);
+
+/**
+ * Produktlinie aus der Stückrechnung (scrules.calcUnit): Absatz V Einheiten je Quartal zum Stückpreis P; der
+ * Deckungsbeitrag vor Steuern ist DB/(1 − TAX) (DB: Beitrag nach Steuern wie bisher im Gewinnniveau). Variable Kosten je
+ * Einheit auf Material, Energie, Fracht und Lohn im Verhältnis der Grundlinie verteilt, Material mindestens nach dem
+ * Materialanteil der Stückliste. Gibt null, wenn das Produkt nichts beiträgt.
+ */
+export function prodLine(p, base) {
+  const V = Number(p?.V) || 0, P = Number(p?.P) || 0, DB = Number(p?.DB) || 0;
+  if (!(V > 0) || !(P > 0) || !(DB > 0)) return null;
+  const cp = DB / (1 - TAX);
+  const kv = Math.max(0, P - cp / V);
+  const r = { kmat: base?.kmat ?? 0, ken: base?.ken ?? 0, klog: base?.klog ?? 0, kpers: base?.kpers ?? 0 };
+  const tot = r.kmat + r.ken + r.klog + r.kpers;
+  const sh = tot > 0 ? Object.fromEntries(Object.entries(r).map(([k, x]) => [k, x / tot])) : { kmat: 1, ken: 0, klog: 0, kpers: 0 };
+  const line = { Q: V, P, kmat: kv * sh.kmat, ken: kv * sh.ken, klog: kv * sh.klog, kpers: kv * sh.kpers, name: String(p.name ?? '').slice(0, 40) };
+  return line;
+}
+/** Deckungsbeitrag aller Linien außer dem Stammgeschäft (vor Steuern) */
+export function prodCm(drv) {
+  let x = 0;
+  for (const [id, l] of Object.entries(drv?.lines ?? {})) if (id !== 'base') x += (l.Q ?? 0) * unitCm(l);
+  return x;
+}
+/**
+ * Produktlinien neu setzen (Liste prods: { id, name, V, P, DB }); gibt die Änderung des Deckungsbeitrags (vor Steuern)
+ * zurück. Linien, die es nicht mehr gibt, entfallen.
+ */
+export function setProdLines(drv, prods) {
+  const base = drv.lines?.base;
+  const cm0 = prodCm(drv);
+  const keep = { base };
+  for (const p of prods ?? []) {
+    const l = prodLine(p, base);
+    if (l) keep[`p_${String(p.id).replace(/[^a-z0-9_-]/gi, '').slice(0, 20)}`] = l;
+  }
+  drv.lines = keep;
+  return prodCm(drv) - cm0;
+}
+
+/**
+ * Umbau der Treiber von Stufe 3 auf Stufe 4 (rein; das Plan-Ergebnis bleibt genau gleich):
+ * 1. Personal folgt dem Absatz: die Lohnsumme wird Lohn je Einheit der Grundlinie (Mitarbeitende = Lohnsumme / Lohn);
+ * 2. Führungskräfte (o.keys, € je Quartal) als eigener Personalposten;
+ * 3. Produkte als eigene Linien (Absatz × Stückpreis aus der Stückrechnung), aus der Menge des Stammgeschäfts herausgelöst
+ *    (höchstens 60 % ihres Deckungsbeitrags);
+ * 4. „Übrige Betriebskosten“ werden Verwaltung (sonstige Aufwendungen); negative übrige Kosten gehen in die Menge;
+ * 5. laufende Kosten der Hebel (o.lev: Forschung, Ausrichtung, Werbung, Standorte; € vor Steuern) aus der Verwaltung
+ *    herausgelöst (die Verwaltung behält mindestens 25 %);
+ * 6. Rundungsrest über die Menge. Gibt { drv, ebt0, ebt, scaled } zurück.
+ */
+export function restructure4(drv0, o = {}) {
+  const drv = JSON.parse(JSON.stringify(drv0));
+  const ebt0 = planGuv(drv).ebt;
+  const d = Number.isFinite(drv.d) && drv.d > 0 ? drv.d : 1;
+  drv.lines ??= {};
+  const base = drv.lines.base;
+  drv.fix = { STO: 0, SBA: 0, MKT: 0, FUE: 0, KAL: 0, ...(drv.fix ?? {}) };
+  drv.lev = { ...(drv.lev ?? {}) };
+  const st = (drv.staff ??= {});
+  const persFix = ((st.N ?? 0) * (st.wage ?? 0) * (st.regionK ?? 1)) / 4;
+  let scaled = 1;
+  if (base && base.Q > 0) {
+    // 1. Lohnsumme als Lohn je Einheit
+    if (persFix > 0) { base.kpers = (base.kpers ?? 0) + persFix / (base.Q * d); st.N = 0; }
+    // 2. Führungskräfte aus der Lohnsumme
+    const keys = Math.max(0, Math.min(Number(o.keys) || 0, 0.5 * (base.kpers ?? 0) * base.Q * d));
+    if (keys > 0) { base.kpers -= keys / (base.Q * d); st.keys = (st.keys ?? 0) + keys; }
+    // 3. Produkte als Linien
+    const cmBase = base.Q * d * unitCm(base);
+    let add = 0;
+    const lines = [];
+    for (const p of o.prods ?? []) {
+      const l = prodLine(p, base);
+      if (!l) continue;
+      lines.push([p, l]);
+      add += l.Q * unitCm(l);
+    }
+    if (add > 0.6 * cmBase && add > 0) scaled = (0.6 * cmBase) / add;
+    let got = 0;
+    for (const [p, l] of lines) {
+      if (scaled < 1) l.Q *= scaled;
+      drv.lines[`p_${String(p.id).replace(/[^a-z0-9_-]/gi, '').slice(0, 20)}`] = l;
+      got += l.Q * unitCm(l);
+    }
+    const u = unitCm(base);
+    if (got > 0 && u > 1e-9) base.Q -= got / (u * d);
+  }
+  // 4. übrige Kosten in die Verwaltung
+  const kal = drv.fix.KAL ?? 0;
+  drv.fix.KAL = 0;
+  if (kal >= 0) drv.fix.SBA += kal;
+  else shiftCapacity(drv, -kal);
+  // 5. laufende Kosten der Hebel aus der Verwaltung
+  const want = Object.entries(o.lev ?? {}).filter(([, v]) => Number.isFinite(v) && v);
+  const pos = want.reduce((t, [, v]) => t + Math.max(0, v), 0);
+  const room = 0.75 * Math.max(0, drv.fix.SBA) + want.reduce((t, [, v]) => t + Math.max(0, -v), 0);
+  const k = pos > room && pos > 0 ? room / pos : 1;
+  for (const [key, v] of want) {
+    const x = v > 0 ? v * k : v;
+    drv.lev[key] = (drv.lev[key] ?? 0) + x;
+    drv.fix.SBA -= x;
+  }
+  drv.idx ??= 1;
+  // 6. Rundungsrest
+  const rest = ebt0 - planGuv(drv).ebt;
+  if (Math.abs(rest) > 1e-9 * Math.max(1, Math.abs(ebt0))) shiftCapacity(drv, rest);
+  return { drv, ebt0, ebt: planGuv(drv).ebt, scaled };
 }
 
 // ====================================================================== Eröffnungsbilanz (Abschnitt 8)

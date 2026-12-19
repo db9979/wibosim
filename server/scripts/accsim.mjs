@@ -14,7 +14,8 @@ import path from 'node:path';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? Number(process.argv[i + 1]) : d; };
 const QUARTERS = arg('--quartale', 8), SEED = arg('--seed', 7), SC = arg('--sc', 2), LISTED = arg('--listed', 2), STAGE = arg('--acc', 1);
 // --wechsel Q: mit Stufe --von (Vorgabe 2) gründen und nach Quartal Q auf --acc umstellen (Umstellung im laufenden Spiel);
-// --auto 1: ohne die Entscheidungen der Messung (Projekt, Anleihe) – reiner Autopilot (Konsenspfad Stufe 2 gegen 3)
+// --auto 1: ohne die Entscheidungen der Messung (Projekt, Anleihe) – reiner Autopilot (Konsenspfad Stufe 2 gegen 3);
+// --acc 4: Euro-Treiber mit täglicher Buchung (Tabelle „Stufe 4“: Linien, Umsatz Hauptbuch gegen altes Modell, Abweichungen)
 const SWITCH = arg('--wechsel', 0), FROM = arg('--von', 2), AUTO = arg('--auto', 0);
 
 function mulberry32(a) {
@@ -144,6 +145,12 @@ const per = firms.map((x) => {
     stakeX: paid > 0 ? val / paid : null, accV: !!s?.fund?.bs?.accV, p3: !!x.pf.acc?.p3, e3fail: x.pf.acc?.e3fail?.why ?? null, cons: s?.fund?.consensus ?? null,
     epsSum: (s?.fund?.quarters ?? []).slice(-QUARTERS).reduce((a, q) => a + (q.eps ?? 0), 0) * (s?.shares ?? 0), niSum: (s?.fund?.quarters ?? []).slice(-QUARTERS).reduce((a, q) => a + (Number.isFinite(q.ni) ? q.ni : 0), 0),
     once: (x.pf.acc?.hist ?? []).reduce((a, r) => a + (r.once ?? 0), 0), onceWhy: Object.entries((x.pf.acc?.hist ?? []).reduce((o, r) => { for (const [k, v] of Object.entries(r.bridge?.gv ?? {})) if (!['markt', 'abschreibung', 'zinsen', 'steuern', 'investition'].includes(k)) o[k] = (o[k] ?? 0) + v; return o; }, {})).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).slice(0, 3).map(([k, v]) => `${k} ${(v / 1e6).toFixed(1)}`).join(', '),
+    p4: !!x.pf.acc?.p4, e4fail: x.pf.acc?.e4fail?.why ?? null, lines: x.pf.acc?.p4 ? Object.keys(x.pf.acc.drv?.lines ?? {}).length : null,
+    revRatio: (() => { const qs = (s?.fund?.quarters ?? []).filter((q) => Number.isFinite(q.revLed) && (q.revOld ?? q.revenue) > 0); return qs.length ? qs.reduce((a, q) => a + q.revLed / (q.revOld ?? q.revenue), 0) / qs.length : null; })(),
+    revSeries: (s?.fund?.quarters ?? []).filter((q) => Number.isFinite(q.revLed) && (q.revOld ?? q.revenue) > 0).map((q) => Math.round((q.revLed / (q.revOld ?? q.revenue)) * 100) / 100),
+    vq: x.pf.status === 'listed' && s?.fund?.consensus > 0 ? g.econ.fv(s) / s.fund.consensus : null,
+    devMax: Math.max(0, ...(x.pf.acc?.hist ?? []).filter((r) => r.s4).map((r) => Math.abs(r.dev ?? 0))), abwSum: (x.pf.acc?.hist ?? []).reduce((a, r) => a + (r.abw ?? 0), 0),
+    lev: x.pf.acc?.drv?.lev ? Object.values(x.pf.acc.drv.lev).reduce((a, v) => a + v, 0) : null,
     d: x.pf.acc?.drv?.d ?? null, br: s?.fund?.bs?.br ?? null, brN: x.pf.acc?.p3?.brN ?? null, brDrop: x.pf.acc?.p3?.brDrop ?? null, nfpBr: s?.fund?.bs?.nfpBr ?? 0, afa: x.pf.acc?.plan?.afa ?? null, zins: x.pf.acc?.plan?.zins ?? null, U: x.pf.acc?.plan?.U ?? null, kal: x.pf.acc?.plan?.KAL ?? null, cash: s?.fund?.bs?.cash ?? null, debtNow: s?.fund?.bs?.debt ?? null, eq: s?.fund?.bs?.eq ?? null, av: x.pf.acc ? (x.pf.acc.bal.AV_SACH ?? 0) : null };
 });
 console.log('');
@@ -153,6 +160,11 @@ if (STAGE >= 3) {
   console.log('');
   console.log('Stufe 3: Firma  Plan-GuV  Nachfrage d  Plan: Umsatz / Abschreibung / Zinsen / Übrige (Mio. €)  bereinigt / berichtet (Mio. €, Summe)  Überleitung');
   for (const r of per) console.log(`         ${r.sym.padEnd(6)} ${r.p3 ? 'ja  ' : r.e3fail ? 'Rückfall' : 'nein'}   ${r.d == null ? '–' : r.d.toFixed(3).padStart(6)}      ${M(r.U)} / ${M(r.afa)} / ${M(r.zins)} / ${M(r.kal)}      ${M(r.epsSum)} / ${M(r.niSum)} (Einmal ${M(r.once)}: ${r.onceWhy || '–'})     ${r.br ? `offen (${r.brN})` : r.brN ? `abgeschmolzen (${r.brN}${r.brDrop ? `, Rest gestrichen ${M(r.brDrop.cash)} / ${M(r.brDrop.debt)}` : ''})` : '–'}`);
+}
+if (STAGE >= 4) {
+  console.log('');
+  console.log('Stufe 4: Firma  Treiber  Linien  Nachfrage d  Plan: Umsatz / Hebel / Leerkosten (Mio. €)  Umsatz Hauptbuch / alt  größte Mengenabweichung  laufende Abweichungen (Mio. €)');
+  for (const r of per) console.log(`         ${r.sym.padEnd(6)} ${r.p4 ? 'ja     ' : r.e4fail ? 'Rückfall' : 'nein   '} ${String(r.lines ?? '–').padStart(4)}    ${r.d == null ? '–' : r.d.toFixed(3).padStart(6)}      ${M(r.U)} / ${M(r.lev)} / ${M(r.kal)}          ${r.revRatio == null ? '–' : r.revRatio.toFixed(3)}                  ${(r.devMax * 100).toFixed(1).padStart(5)} %               ${M(r.abwSum)}`);
 }
 Date.now = realNow;
 console.log(JSON.stringify({ firms: firms.length, quarters: QUARTERS, issues: issues.length, eqMax, kbAvg: kb.reduce((a, x) => a + x, 0) / Math.max(1, kb.length), msDay: dayMs / Math.max(1, days), per }));

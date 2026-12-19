@@ -12,6 +12,8 @@
 import * as R from './accrules.js';
 import { baseMargin } from './margins.js';   // Nettomarge je Firma (Kalibrierung wie der Umsatz der Quartalsberichte)
 import { scoreNotch } from './credit.js';   // stetige Note für die Sprungprüfung der Umstellung (Stufe 2)
+import { INDICES } from './scrules.js';   // Bezeichnungen der Vorprodukte (Stückliste)
+import * as M from './firmmodel.js';   // Hebel (Anteile am Gewinnniveau) für die Euro-Treiber der Stufe 4
 
 export const RECENT_MAX = 40, HIST_MAX = 12, ANL_MAX = 24;
 const TOL = 1e-6;
@@ -95,7 +97,7 @@ export function post(acc, e) {
   q.n++;
   acc.seq++;
   const rec = { id: acc.seq, day: e?.day ?? null, at: e?.at ?? null, why, kind, ...(cf ? { cf } : {}), text: String(e?.text ?? '').slice(0, 120), cash: r2(cashAmt), amt: r2(abs / 2) };
-  if (kind !== 'abschluss') { acc.recent.unshift(rec); if (acc.recent.length > RECENT_MAX) acc.recent.length = RECENT_MAX; }
+  if (kind !== 'abschluss' && !e?.quiet) { acc.recent.unshift(rec); if (acc.recent.length > RECENT_MAX) acc.recent.length = RECENT_MAX; }
   return rec;
 }
 
@@ -198,6 +200,8 @@ const val = (acc, k) => R.val(k, acc.bal[k] ?? 0);
 export function result(acc) { let x = 0; for (const [k, b] of Object.entries(acc.bal)) if (R.isPL(k)) x -= b; return x; }
 /** Eigenkapital: EK-Konten plus laufendes Ergebnis */
 export function equity(acc) { let x = 0; for (const [k, b] of Object.entries(acc.bal)) if (R.isEK(k) || R.isPL(k)) x -= b; return x; }
+/** Stufe 4: Ergebnis der Tagesbuchungen des laufenden Quartals (Forderungen minus Verbindlichkeiten des Quartals) */
+export function clearNet(acc) { return (acc?.bal?.UV_ABR ?? 0) + (acc?.bal?.VB_ABR ?? 0); }
 /** Wertbrücke: Nettofinanzposition minus Bezugswert (nur wertrelevante Buchungen, Abschnitt 4) */
 export function nfpBridge(acc) { return (acc.bal.KASSE ?? 0) - finDebt(acc) - (acc.nfpRef ?? 0); }
 /** Finanzschulden (Bank, Linie, Anleihen, Investitionskredite) */
@@ -361,7 +365,8 @@ export function check(acc, { rcfMax = Infinity, eqRef = null, tol = 1 } = {}) {
   const cf = cashFlow(acc);
   for (const c of R.CF) if (Math.abs(cf.direct[c] - cf.indirect[c]) > t) out.push(`Kapitalfluss ${c}: direkt ${r2(cf.direct[c])} ≠ indirekt ${r2(cf.indirect[c])}`);
   if (Math.abs(cf.sumDirect - cf.dKasse) > t) out.push(`Kapitalfluss ${r2(cf.sumDirect)} ≠ Änderung der Kasse ${r2(cf.dKasse)}`);
-  if (eqRef !== null && Number.isFinite(eqRef) && Math.abs(bal.eq - eqRef) > Math.max(tol, 1e-6 * Math.max(1, Math.abs(eqRef)))) out.push(`Eigenkapital ${r2(bal.eq)} ≠ Bilanz ${r2(eqRef)}`);
+  // Stufe 4: das Ergebnis der Tagesbuchungen steht bis zum Abschluss nur im Hauptbuch (Bilanz der Aktie: zuletzt berichtet)
+  if (eqRef !== null && Number.isFinite(eqRef) && Math.abs(bal.eq - clearNet(acc) - eqRef) > Math.max(tol, 1e-6 * Math.max(1, Math.abs(eqRef)))) out.push(`Eigenkapital ${r2(bal.eq - clearNet(acc))} ≠ Bilanz ${r2(eqRef)}`);
   return out;
 }
 
@@ -387,11 +392,15 @@ export function openFrom(acc, bal, { life = 40, day = null, at, text = 'Eröffnu
 // Schulden und Anlagen zeigen, wie die Firma mit echter Buchführung dastünde (Messung Schatten gegenüber heute).
 
 /** Zusammenhang der laufenden Buchung (gesetzt von firminfo.track und firmops.book, synchron) */
-let CUR = { why: null, src: null, konto: null };
+let CUR = { why: null, src: null, konto: null, run: false, lev: null };
 /** Ursache für die Dauer von fn (Gewinnbrücke, firminfo.track) */
 export function withWhy(why, fn) { const p = CUR; CUR = { ...CUR, why }; try { return fn(); } finally { CUR = p; } }
 /** Buchung der Steuerung (firmops.book): Kosten und Erträge statt Ausschüttung und Einlage; o: { why, konto } */
 export function asBook(fn, o = {}) { const p = CUR; CUR = { ...CUR, src: 'book', ...o }; try { return fn(); } finally { CUR = p; } }
+/** Stufe 4: laufender Posten (Quartals- bzw. Tagesabrechnung) – Buchung der Steuerung als Abweichung in ihrer Kostenart */
+export function asRun(fn, o = {}) { const p = CUR; CUR = { ...CUR, run: true, ...o }; try { return fn(); } finally { CUR = p; } }
+/** Stufe 4: Änderung des Gewinnniveaus einer bestimmten Kostenart der Hebel zuordnen (z. B. Werbung statt Marke) */
+export function withLev(lev, fn) { const p = CUR; CUR = { ...CUR, lev }; try { return fn(); } finally { CUR = p; } }
 
 /** eingestellte Stufe (0 aus, 1 Schatten …) */
 export function stage(F) { const v = Math.floor(Number(F?.cfg?.firmAcc) || 0); return Math.max(0, Math.min(5, v)); }
@@ -489,6 +498,11 @@ export function onCredit(F, kind, s, amount, extra = {}) {
           const af0 = afaPlan(a);
           capex(a, { what: c.what ?? kd.label, cost: amount, life: c.life ?? kd.life, why: whyOk(CUR.why), fin, pool: c.pool ?? null, day });
           if (planOf(F, pf, s)) planEvent(F, pf, s, { afa: afaPlan(a) - af0, zins: fin === 'FK_INV' ? (Math.max(0, s.fund.bs.kd ?? 0.04) * amount) / 4 : 0, what: c.what ?? kd.label, cost: amount });
+        } else if (CUR.src === 'book' && CUR.run && plan4Of(F, pf, s)) {
+          // Stufe 4: laufender Posten als Abweichung in seiner Kostenart (wertwirksam wie ein Einmalposten)
+          const k = runAcc(CUR.why, -1, CUR.konto);
+          const valNfp = pf.status === 'listed' ? -amount : 0;
+          post(a, { why: whyOk(CUR.why), kind: 'abw', cf: 'lfd', day, text: `${R.account(k).label} (Abweichung vom Plan)`, lines: [['KASSE', -amount], [k, amount]], valNfp, quiet: !!CUR.quiet });
         } else if (CUR.src === 'book') {
           // Stufe 3: Einmalaufwand wirkt über die Wertbrücke (Kasse 1 : 1, notierte Firmen) statt über den Konsens
           const k = CUR.konto ?? R.costAccount(CUR.why);
@@ -499,7 +513,11 @@ export function onCredit(F, kind, s, amount, extra = {}) {
       }
       case 'capital': {
         if (!(amount > 0)) return;
-        if (CUR.src === 'book') {
+        if (CUR.src === 'book' && CUR.run && plan4Of(F, pf, s)) {
+          const k = runAcc(CUR.why, 1, CUR.konto);
+          const valNfp = pf.status === 'listed' ? amount : 0;
+          post(a, { why: whyOk(CUR.why), kind: 'abw', cf: 'lfd', day, text: `${R.account(k).label} (Abweichung vom Plan)`, lines: [['KASSE', amount], [k, -amount]], valNfp, quiet: !!CUR.quiet });
+        } else if (CUR.src === 'book') {
           const k = CUR.konto ?? R.incomeAccount(CUR.why);
           const valNfp = planOf(F, pf, s) && pf.status === 'listed' ? amount : 0;
           post(a, { why: whyOk(CUR.why), kind: 'einmal', cf: 'lfd', day, text: R.account(k).label, lines: [['KASSE', amount], [k, -amount]], valNfp });
@@ -574,6 +592,7 @@ function expectedNi(q, ni) {
  * Ergebnisverwendung, Dividende, Treasury und der Abgleich mit der heutigen Bilanz.
  */
 function closeShadow(F, pf, s, ni, extra) {
+  if (plan4Of(F, pf, s)) return close4(F, pf, s, ni, extra);
   if (planOf(F, pf, s)) return close3(F, pf, s, ni, extra);
   const a = pf.acc, g = F.g, day = g.day ?? null, f = s.fund, b = f.bs, q = extra?.ev?.quarter ?? f.quarters?.at(-1);
   const bank = !!b.bank;
@@ -686,7 +705,13 @@ export function onBond(F, pf, op, amount) {
 export function onLevel(pf, why, lv) {
   if (!live(pf) || !Number.isFinite(lv)) return;
   const k = whyOk(why), p3 = pf.acc.p3;
-  if (p3) {
+  if (p3 && pf.acc.p4) {
+    // Stufe 4: Kostenart der Hebel (Werbung, Standorte, Lohn …) statt „Übrige Betriebskosten“
+    const x = lv - (p3.inTrack ?? 0);
+    p3.inTrack = 0;
+    const key = CUR.lev ?? levKey(k);
+    if (Math.abs(x) > 1e-9) pf.acc.p4.lv[key] = (pf.acc.p4.lv[key] ?? 0) + x;
+  } else if (p3) {
     // Stufe 3: Änderung des Gewinnniveaus aus einer Entscheidung (ohne den Teil, den die Plan-GuV schon kennt, z. B.
     // Abschreibung einer Investition) – der Absorber ordnet sie den „Übrigen Betriebskosten“ zu
     const x = lv - (p3.inTrack ?? 0);
@@ -715,7 +740,8 @@ export function mirror(pf, s) {
   const a = pf?.acc, b = s?.fund?.bs;
   if (!a || !b || b.bank) return false;
   const bl = balance(a);
-  b.eq = bl.eq; b.cash = bl.cash; b.debt = bl.debt; b.nd = bl.debt - bl.cash;
+  // Stufe 4: Eigenkapital wie zuletzt berichtet plus Zahlungen – das Tagesergebnis kommt mit dem Abschluss dazu
+  b.eq = bl.eq - clearNet(a); b.cash = bl.cash; b.debt = bl.debt; b.nd = bl.debt - bl.cash;
   b.nfpBr = nfpBridge(a);
   if (Math.abs(b.nfpBr) < 1e-6) b.nfpBr = 0;
   return true;
@@ -735,8 +761,11 @@ function switchStage(F, pf) {
   if (stage(F) >= 2 && !s.fund.bs.accV && !pf.acc?.e2fail) activate(F, pf, s);
   else if (stage(F) < 2 && s.fund.bs.accV) deactivate(F, pf, s);
   // Stufe 3: Konsens aus der Plan-GuV (umgestellte Firmen ohne Rückfall)
+  if (stage(F) < 4 && pf.acc?.p4) deactivate4(F, pf);
   if (stage(F) >= 3 && ledgerOf(F, pf, s) && !pf.acc.p3 && !pf.acc.e3fail) activate3(F, pf, s);
   else if (stage(F) < 3 && pf.acc?.p3) deactivate3(F, pf);
+  // Stufe 4: Euro-Treiber mit täglicher Buchung (Firmen auf Stufe 3 ohne Rückfall)
+  if (stage(F) >= 4 && planOf(F, pf, s) && !pf.acc.p4 && !pf.acc.e4fail) activate4(F, pf, s);
 }
 
 /** Sachanlagen des Bestands (Eröffnung als Saldo) auf Anlagenarten mit eigener Nutzungsdauer verteilen */
@@ -1133,7 +1162,10 @@ function planEvent(F, pf, s, { afa = 0, zins = 0, what = '', cost = 0 }) {
 /** Tageslauf (firm.newDay, nach den Fundamentaldaten des Tages): Plan-GuV abgleichen */
 export function daily3(F, pf) {
   const s = F.stockOf(pf);
-  if (planOf(F, pf, s)) sync3(F, pf, s);
+  if (plan4Of(F, pf, s)) {
+    // Stufe 4: Treiber abgleichen, Anteil des Tages buchen
+    if (sync4(F, pf, s)) { try { daily4(F, pf, s); } catch (e) { pf.acc.err = (pf.acc.err ?? 0) + 1; console.warn('[buchhaltung/tag]', pf.id, e.message); } }
+  } else if (planOf(F, pf, s)) sync3(F, pf, s);
 }
 
 /**
@@ -1154,7 +1186,7 @@ function close3(F, pf, s, ni, extra) {
   for (const [key, x] of Object.entries(a.q.rows)) {
     const [k, , kind] = key.split('|');
     if (!R.isPL(k) || kind === 'abschluss') continue;
-    if (kind === 'einmal') once -= x; else rec -= x;
+    if (kind === 'einmal' || kind === 'abw') once -= x; else rec -= x;
   }
   const afa = depreciate(a, { day });
   const kd = Math.max(0, b.kd ?? 0.04);
@@ -1262,6 +1294,349 @@ export function phaseBr(F, pf, s, day) {
   return out;
 }
 
+// ====================================================================== Stufe 4: Euro-Treiber, täglich gebucht (Abschnitt 16 E4a)
+// Ab firmAcc ≥ 4 sind Umsatz und Kosten Treiber in Euro: Linien mit Absatz × Stückpreis (Stammgeschäft und Produkte aus
+// der Stückrechnung der Lieferkette), Material, Energie, Fracht und Lohn je Einheit, Führungskräfte, Kostenarten der Hebel
+// (Forschung, Ausrichtung, Werbung, Standorte …) und Verwaltung in Euro mit Kostenindex. Jeder Handelstag bucht seinen
+// Anteil der Plan-GuV ins Hauptbuch (Umsatz an Forderungen, Kosten an Verbindlichkeiten des Quartals); der Abschluss
+// rechnet sie über die Kasse ab (Zahlungen wie auf Stufe 3) und bucht das Markt-Residuum als Mengenabweichung. Die Bilanz
+// der Aktie zeigt das Eigenkapital wie zuletzt berichtet (ohne das noch nicht abgeschlossene Tagesergebnis), damit Wert
+// und Note genau dem Pfad der Stufe 3 folgen. Laufende Posten der Steuerung (Abweichungsrechnung der Lieferkette, Tarif,
+// Projekte, Spreads, Wechselkurse, Energie zum Tagespreis) sind Abweichungen vom Plan in ihrer Kostenart (Buchungsart
+// 'abw'), wirken über die Wertbrücke wie auf Stufe 3 und zählen nicht zum bereinigten Ergebnis.
+
+/** Plan-GuV in Euro-Treibern mit täglicher Buchung (Stufe 4, umgestellt) */
+export function plan4Of(F, pf, s = F?.stockOf?.(pf)) { return stage(F) >= 4 && !!pf?.acc?.p4 && planOf(F, pf, s); }
+/** Handelstage des laufenden Quartals (vom letzten Bericht bis zum nächsten), wie die Tageszahlen */
+export function perOf(F, pf, s = F?.stockOf?.(pf)) {
+  const day = F?.g?.day ?? 0;
+  const start = Number.isFinite(pf?.lastReportDay) ? pf.lastReportDay : Number.isFinite(pf?.foundedDay) ? pf.foundedDay : day;
+  return Math.max(1, (s?.fund?.nextEarningsDay ?? start + 1) - start);
+}
+function startOf(F, pf) {
+  const day = F?.g?.day ?? 0;
+  return Number.isFinite(pf?.lastReportDay) ? pf.lastReportDay : Number.isFinite(pf?.foundedDay) ? pf.foundedDay : day;
+}
+
+/** Kostenart eines laufenden Postens (Kosten bzw. Ertrag) */
+const RUN_COST = { energie: 'ENER', einkauf: 'MAT', logistik: 'LOG', tarif: 'PERS', personal: 'PERS', projekte: 'FUE', zinsen: 'FIN_A', ausland: 'FIN_A', partner: 'MAT', vertrieb: 'MKT', absicherung: 'FIN_A' };
+const RUN_INC = { energie: 'ENER', einkauf: 'MAT', logistik: 'LOG', tarif: 'PERS', personal: 'PERS', projekte: 'FUE', zinsen: 'FIN_E', ausland: 'FIN_E', partner: 'ERL.b2b', vertrieb: 'ERL.base', absicherung: 'FIN_E' };
+function runAcc(why, sign, konto) {
+  if (konto && R.isAccount(konto)) return konto;
+  return (sign < 0 ? RUN_COST : RUN_INC)[why] ?? (sign < 0 ? R.costAccount(why) : R.incomeAccount(why));
+}
+/** Schlüssel der Treiber für eine Änderung des Gewinnniveaus je Ursache (Stufe 4) */
+const LEV_KEY = { personal: 'lohn', tarif: 'lohn', verguetung: 'lohn', energie: 'energie', fuehrung: 'fuehrung', standorte: 'standorte', marke: 'q', produkte: 'produkte' };
+function levKey(why) { return LEV_KEY[why] ?? (R.LEV_TO_Q.has(why) ? 'q' : why); }
+/** Bezeichnung eines Schlüssels der Treiber (Anzeige) */
+const LEV_LABEL = { q: 'Menge im Stammgeschäft', lohn: 'Lohn je Einheit', energie: 'Energie je Einheit', produkte: 'Produkte' };
+
+/**
+ * Entscheidung des Vorstands (firm.js, Vorstandssitzung) mit Wirkung aufs Gewinnniveau, die nicht über firminfo.track
+ * läuft: Änderung des erwarteten Quartalsgewinns (nach Steuern) je Kostenart (forschung, ausrichtung, umbau). Nur Stufe 4.
+ */
+export function onBoard(F, pf, s, parts) {
+  if (!plan4Of(F, pf, s)) return;
+  const p4 = pf.acc.p4;
+  for (const [k, v] of Object.entries(parts ?? {})) if (Number.isFinite(v) && Math.abs(v) > 1e-9) p4.lv[k] = (p4.lv[k] ?? 0) + v;
+}
+/** Kurzhilfe: erwarteter Quartalsgewinn in € (wie im Abgleich) */
+export function expEOf(s) { return expE(s); }
+
+/** Produkte als Linien: Absatz, Stückpreis, Deckungsbeitrag (scrules.calcUnit; Faktor k aus dem Umbau) */
+function prodsOf(pf, k = 1) {
+  const out = [];
+  for (const p of pf?.products ?? []) {
+    if (!p?.u || !(p.V > 0) || !(p.DB > 0) || !(p.u.P > 0)) continue;
+    out.push({ id: p.id ?? p.name, name: p.name ?? 'Produkt', V: p.V * k, P: p.u.P, DB: p.DB * k });
+  }
+  return out;
+}
+/** laufende Kosten der Hebel beim Umstellen (€ je Quartal vor Steuern, aus den Anteilen am Gewinnniveau) */
+function lev0Of(pf, s) {
+  const E = Math.max(0, expE(s)), pre = 1 / (1 - R.TAX);
+  const share = (c) => (Number.isFinite(c) && c < 1 ? c / (1 - c) : 0);
+  const l = pf.levers ?? {};
+  const out = {
+    forschung: share(M.INVEST[l.invest]?.cost ?? 0) * E * pre,
+    ausrichtung: share(M.FOCUS[l.focus]?.cost ?? 0) * E * pre,
+    werbung: share(pf.run?.ads ?? 0) * E * pre,
+    standorte: share(pf.run?.sites ?? 0) * E * pre,
+  };
+  for (const k of Object.keys(out)) if (!out[k]) delete out[k];
+  return out;
+}
+/** Führungskräfte (€ je Quartal vor Steuern): Gehälter als Anteil am Quartalsgewinn (firmrules.KEYS) */
+function keysOf(pf, s) {
+  const f = s?.fund;
+  const qE = f ? Math.max(Math.max(0, f.consensus) * s.shares, 0.004 * Math.max(0, f.bs?.eq ?? 0), 1) : 0;
+  return (pf.keys ?? []).reduce((t, k) => t + (Number(k.sal) || 0), 0) * qE / (1 - R.TAX);
+}
+/** Änderung des Plan-Ergebnisses vor Steuern (dE > 0 besser) einer Kostenart zuordnen */
+function applyLv(drv, key, dE) {
+  if (!Number.isFinite(dE) || !dE) return;
+  if (key === 'q' || key === 'produkte') { R.shiftCapacity(drv, dE); return; }
+  if (key === 'lohn' || key === 'energie') {
+    const fld = key === 'lohn' ? 'kpers' : 'ken', d = Number.isFinite(drv.d) ? drv.d : 1;
+    let tot = 0;
+    for (const [id, l] of Object.entries(drv.lines ?? {})) tot += (l.Q ?? 0) * (id === 'base' ? d : 1) * (l[fld] ?? 0);
+    if (tot > 1e-9) {
+      const k = Math.max(0, 1 - dE / tot);
+      for (const l of Object.values(drv.lines)) if (l[fld]) l[fld] *= k;
+      const rest = dE - tot * (1 - k);
+      if (Math.abs(rest) > 1e-9) R.shiftCapacity(drv, rest);
+    } else R.shiftCapacity(drv, dE);
+    return;
+  }
+  drv.lev ??= {};
+  let nx = (drv.lev[key] ?? 0) - dE;
+  if (nx < 0 && !R.levNeg(key)) { R.shiftCapacity(drv, -nx); nx = 0; }
+  if (Math.abs(nx) > 1e-9) drv.lev[key] = nx; else delete drv.lev[key];
+}
+
+/**
+ * Abgleich der Treiber (täglich und nach dem Abschluss): Abschreibungen und Zinsen wie Stufe 3; Produktlinien aus der
+ * Stückrechnung (Änderungen, die keine Entscheidung erklärt, gleicht die Menge aus); Entscheidungen seit dem letzten
+ * Abgleich in ihre Kostenart (Lohn je Einheit, Energie, Werbung, Standorte, Forschung …, Marke und Projekte in die
+ * Menge); der Rest der Konsensänderung in die Nachfrage d (darunter Leerkosten). Danach Plan-Ergebnis = Konsens.
+ */
+export function sync4(F, pf, s = F.stockOf(pf)) {
+  if (!plan4Of(F, pf, s)) return null;
+  const a = pf.acc, p3 = a.p3, p4 = a.p4, drv = a.drv;
+  try {
+    const afa = afaPlan(a), zins = zinsPlan(pf, s, a);
+    const dCost = (afa - (drv.afa ?? 0)) + (zins - (drv.zins ?? 0));
+    drv.afa = afa; drv.zins = zins;
+    if (Math.abs(dCost) > 1e-9) R.shiftCapacity(drv, dCost);
+    const target = expE(s);
+    const ni0 = R.planGuv(drv).ni;
+    const lv = p4.lv ?? {};
+    p4.lv = {}; p3.lv = {}; p3.inTrack = 0;
+    const dProd = R.setProdLines(drv, prodsOf(pf, p4.prodK ?? 1));
+    const lvP = lv.produkte ?? 0;
+    delete lv.produkte;
+    const dEp = lvP ? R.planEbt(ni0 + lvP) - R.planEbt(ni0) : 0;
+    if (Math.abs(dEp - dProd) > 1e-9) R.shiftCapacity(drv, dEp - dProd);
+    for (const [key, x] of Object.entries(lv)) {
+      if (!Number.isFinite(x) || Math.abs(x) < 1e-9) continue;
+      const n1 = R.planGuv(drv).ni;
+      applyLv(drv, key, R.planEbt(n1 + x) - R.planEbt(n1));
+      if (key !== 'q') p4.seen = { ...(p4.seen ?? {}), [key]: F.g.day ?? null };
+    }
+    R.solveD(drv, target);
+    const p = replan(a, F.g.day ?? null);
+    p3.gap = p.ni - target;
+    p3.at = F.g.day ?? null;
+    return p;
+  } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/treiber]', pf.id, e.message); return null; }
+}
+
+/** Buchungszeilen der Plan-GuV (Anteil k eines Quartals): Umsatz je Linie, Kosten je Konto (ohne Abschreibungen) */
+function planLines(drv, p, k) {
+  const d = Number.isFinite(drv.d) ? drv.d : 1;
+  const rev = [], cost = [];
+  for (const [id, l] of Object.entries(drv.lines ?? {})) {
+    const u = (l.Q ?? 0) * (id === 'base' ? d : 1) * (l.P ?? 0) * k;
+    if (u) rev.push([`ERL.${id}`, -u]);
+  }
+  for (const kk of ['MAT', 'ENER', 'LOG', 'PERS', 'FUE', 'MKT', 'STO', 'SBA', 'KAL']) if (p[kk]) cost.push([kk, p[kk] * k]);
+  const zl = (p.zins ?? 0) - (drv.zins ?? 0);
+  if (zl) cost.push(['FIN_A', zl * k]);
+  return { rev, cost };
+}
+/** Tagesbuchung bzw. anteilige Nachbuchung: Umsatz an Forderungen, Kosten an Verbindlichkeiten des Quartals */
+function postPlan(a, k, day, text) {
+  const p = R.planGuv(a.drv);
+  const { rev, cost } = planLines(a.drv, p, k);
+  const U = -rev.reduce((t, l) => t + l[1], 0), C = cost.reduce((t, l) => t + l[1], 0);
+  post(a, { why: 'markt', kind: 'op', day, text, lines: [...rev, ...cost, ['UV_ABR', U], ['VB_ABR', -C]], quiet: true });
+  return { p, U, C };
+}
+
+/** Tageslauf (nach dem Abgleich): Anteil des Tages an der Plan-GuV buchen, für die Tageszahlen merken */
+function daily4(F, pf, s) {
+  const a = pf.acc, p4 = a.p4, day = F.g.day ?? 0;
+  if (p4.lastDay === day) return;
+  const per = perOf(F, pf, s);
+  const { p, U } = postPlan(a, 1 / per, day, 'Tagesgeschäft');
+  const d = Number.isFinite(a.drv.d) ? a.drv.d : 1;
+  const lines = {};
+  for (const [id, l] of Object.entries(a.drv.lines ?? {})) lines[id] = Math.round(((l.Q ?? 0) * (id === 'base' ? d : 1) * (l.P ?? 0)) / per);
+  const cost = {};
+  for (const kk of ['MAT', 'PERS', 'ENER', 'LOG', 'FUE', 'MKT', 'STO', 'SBA', 'KAL']) if (p[kk]) cost[kk] = Math.round(p[kk] / per);
+  p4.today = { day, per, U: Math.round(U), lines, cost, afa: Math.round(p.afa / per), zins: Math.round(p.zins / per), tax: Math.round(p.tax / per), ni: Math.round(p.ni / per), ebitda: Math.round(p.ebitda / per) };
+  p4.lastDay = day;
+  p4.days = (p4.days ?? 0) + 1;
+}
+
+/**
+ * Umstellen auf Stufe 4 (Stufe 3 aktiv): Treiber in Euro umbauen (accrules.restructure4, Plan-Ergebnis bleibt genau),
+ * Produkte als Linien, laufende Kosten der Hebel als eigene Kostenarten. Gebucht wird beim Umstellen nichts; die Tage des
+ * Quartals vor der Umstellung bucht der Abschluss anteilig nach. Sprungprüfung wie Stufe 3; sonst bleibt die Firma auf
+ * Stufe 3 (acc.e4fail) mit Meldung an die Spielleitung.
+ */
+export function activate4(F, pf, s = F.stockOf(pf)) {
+  if (!planOf(F, pf, s) || pf.acc.p4) return false;
+  const a = pf.acc, g = F.g, day = g.day ?? 0;
+  const pre = jumpProbe(g, s);
+  const snap = JSON.stringify({ drv: a.drv, plan: a.plan, p3: a.p3 });
+  try {
+    if (Math.abs(clearNet(a)) > 1e-6) throw new Error('offene Tagesbuchungen');
+    sync3(F, pf, s);
+    const E = expE(s);
+    const r = R.restructure4(a.drv, { keys: keysOf(pf, s), prods: prodsOf(pf, 1), lev: lev0Of(pf, s) });
+    if (Math.abs(r.ebt - r.ebt0) > 1e-6 * Math.max(1, Math.abs(r.ebt0))) throw new Error(`Umbau verfehlt das Ergebnis um ${Math.round(r.ebt - r.ebt0)} €`);
+    a.drv = r.drv;
+    const per = perOf(F, pf, s);
+    a.p4 = { day, lv: {}, prodK: r.scaled, part: Math.min(1, Math.max(0, (day - startOf(F, pf)) / per)), lastDay: null, today: null, en: { cost: 0, usd: 0 }, days: 0, qn: 0 };
+    R.solveD(a.drv, E);
+    const p = replan(a, day);
+    a.p3.gap = p.ni - E;
+    const why = jumpWhy(pre, jumpProbe(g, s)) ?? (Math.abs(a.p3.gap) > 1e-6 * Math.max(1, Math.abs(E)) ? `Plan-Ergebnis ${Math.round(p.ni)} ≠ Konsens ${Math.round(E)}` : null);
+    if (why) throw new Error(why);
+  } catch (e) {
+    const o = JSON.parse(snap);
+    a.drv = o.drv; a.plan = o.plan; a.p3 = o.p3;
+    delete a.p4;
+    a.e4fail = { day, why: e.message };
+    F.adminNote?.(`Buchhaltung Stufe 4: ${pf.name} bleibt auf Stufe 3 (${e.message})`, pf.id);
+    return false;
+  }
+  const nl = Object.keys(a.drv.lines ?? {}).length;
+  a.e4 = { day, E: Math.round(expE(s)), U: Math.round(a.plan.U), lines: nl, prodK: Math.round(a.p4.prodK * 1000) / 1000, part: Math.round(a.p4.part * 1000) / 1000 };
+  F.adminNote?.(`Buchhaltung Stufe 4: ${pf.name} umgestellt – Umsatz und Kosten als Euro-Treiber, täglich gebucht (${nl} Umsatzlinie${nl === 1 ? '' : 'n'}, Quartalsumsatz ${(a.plan.U / 1e6).toFixed(1)} Mio. €); Wert und Note unverändert`, pf.id);
+  return true;
+}
+/** Zurück auf Stufe 3: Tagesbuchungen des laufenden Quartals zurücknehmen (der Abschluss bucht wieder das Quartal) */
+export function deactivate4(F, pf) {
+  const a = pf?.acc;
+  if (!a?.p4) return false;
+  const day = F.g.day ?? null;
+  try {
+    const lines = [];
+    for (const [key, x] of Object.entries(a.q.rows)) {
+      const [k, why, kind] = key.split('|');
+      if (why === 'markt' && kind === 'op' && R.isPL(k) && Math.abs(x) > 1e-9) lines.push([k, -x]);
+    }
+    for (const k of ['UV_ABR', 'VB_ABR']) if (a.bal[k]) lines.push([k, -a.bal[k]]);
+    if (lines.length) post(a, { why: 'markt', kind: 'op', day, text: 'Rücknahme der Tagesbuchungen (zurück auf Stufe 3)', lines, quiet: true });
+  } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/stufe4]', pf.id, e.message); }
+  a.e4 = { ...(a.e4 ?? {}), back: day };
+  delete a.p4;
+  if (planOf(F, pf)) sync3(F, pf);
+  return true;
+}
+
+/**
+ * Quartalsabschluss auf Stufe 4 (credit.onEarnings): wie Stufe 3, aber das laufende Geschäft ist schon täglich gebucht.
+ * Tage vor der Umstellung anteilig nachbuchen, Forderungen und Verbindlichkeiten des Quartals über die Kasse abrechnen,
+ * das Markt-Residuum (Überraschung, Planänderungen im Quartal) als Mengenabweichung im Stammgeschäft; laufende
+ * Abweichungen ('abw') und Einmalposten zählen nicht zum bereinigten Ergebnis. Danach Kostenindex und Abgleich.
+ */
+function close4(F, pf, s, ni, extra) {
+  const a = pf.acc, p4 = a.p4, g = F.g, day = g.day ?? null, f = s.fund, b = f.bs, q = extra?.ev?.quarter ?? f.quarters?.at(-1);
+  const vb = -(a.bal.VB_SONST ?? 0);
+  if (vb > 0) cash(a, 'VB_SONST', -vb, { why: 'steuern', kind: 'op', day, text: 'Steuern des Vorquartals gezahlt' });
+  payDividend(a, Infinity, { day });
+  keepCash(a, day);
+  if (p4.part > 0) { postPlan(a, p4.part, day, 'Geschäft des Quartals vor der Umstellung (anteilig)'); p4.part = 0; }
+  // Tagesbuchungen über die Kasse abrechnen
+  const ua = a.bal.UV_ABR ?? 0, va = a.bal.VB_ABR ?? 0;
+  if (ua || va) post(a, { why: 'markt', kind: 'op', cf: 'lfd', day, text: 'Umsatz und Kosten des Quartals abgerechnet', lines: [['UV_ABR', -ua], ['VB_ABR', -va], ['KASSE', ua + va]] });
+  // schon gebuchte Posten: Tagesgeschäft, laufende (Kupons), Abweichungen und Einmaleffekte
+  let rec = 0, once = 0, abw = 0, dly = 0, Ub = 0;
+  for (const [key, x] of Object.entries(a.q.rows)) {
+    const [k, why, kind] = key.split('|');
+    if (!R.isPL(k) || kind === 'abschluss') continue;
+    if (why === 'markt' && kind === 'op') { dly -= x; if (k === 'ERL.base') Ub -= x; } else if (kind === 'abw') { abw -= x; once -= x; } else if (kind === 'einmal') once -= x; else rec -= x;
+  }
+  const afa = depreciate(a, { day });
+  const kd = Math.max(0, b.kd ?? 0.04);
+  const zins = (kd * (finDebt(a) - val(a, 'FK_ANL'))) / 4;
+  if (zins > 0) cash(a, 'FIN_A', -zins, { why: 'zinsen', kind: 'op', day, text: 'Zinsen auf Finanzschulden' });
+  // Markt-Residuum als Mengenabweichung im Stammgeschäft (höchstens −80 % seines Umsatzes, Rest Leerkosten)
+  const p = R.planGuv(a.drv);
+  const r = R.planEbt(ni) + afa + zins - rec - dly;
+  const l = a.drv.lines?.base ?? { P: 1 };
+  const uc = Math.max(0.05 * (l.P || 1), R.unitCm(l));
+  let dQ = r / uc;
+  if (dQ * (l.P || 1) < -0.8 * Math.max(0, Ub)) dQ = -0.8 * Math.max(0, Ub) / (l.P || 1);
+  const dl = [['ERL.base', -dQ * (l.P ?? 0)], ['MAT', dQ * (l.kmat ?? 0)], ['ENER', dQ * (l.ken ?? 0)], ['LOG', dQ * (l.klog ?? 0)], ['PERS', dQ * (l.kpers ?? 0)]];
+  const kal = dQ * R.unitCm(l) - r;   // Rest (Deckel, sehr kleiner Deckungsbeitrag) in die Leerkosten
+  if (Math.abs(kal) > 1e-6) dl.push(['KAL', kal]);
+  const net = dl.reduce((t, x) => t + x[1], 0);
+  post(a, { why: 'markt', kind: 'op', cf: 'lfd', day, text: `Abweichung vom Plan ${q?.label ?? ''} (Menge im Stammgeschäft)`.trim(), lines: [...dl, ['KASSE', -net]] });
+  const g0 = guvOf(a.q.rows);
+  // Ersatzinvestitionen (Abschreibungen plus Wachstum)
+  const capexAmt = afa * (1 + Math.max(0, f.g ?? 0) / 4);
+  if (capexAmt > 0) capex(a, { what: 'Ersatz- und Erweiterungsinvestitionen', cost: capexAmt, life: R.ANL_KINDS.ausstattung.life, why: 'investition', pool: 'ersatz', day });
+  if (a.wcMode === 'tage') {
+    const d = paramsOf(F, pf).days;
+    const MAT = g0.MAT ?? 0, ENER = g0.ENER ?? 0, LOG = g0.LOG ?? 0, U = g0.ERL ?? 0;
+    const tgt = { UV_VOR: (MAT * d.dio) / 91, UV_FORD: (U * d.dso) / 91, VB_LUL: -((MAT + ENER + LOG) * d.dpo) / 91 };
+    const wl = [];
+    let tot = 0;
+    for (const [kk, v] of Object.entries(tgt)) { const dd = v - (a.bal[kk] ?? 0); if (Math.abs(dd) > 1e-6) { wl.push([kk, dd]); tot += dd; } }
+    if (wl.length) post(a, { why: 'umlauf', kind: 'op', cf: 'lfd', day, text: 'Umlaufvermögen (Tage)', lines: [...wl, ['KASSE', -tot]] });
+  }
+  keepCash(a, day);
+  treasury3(F, pf, s, { e: extra?.e ?? 0, day });
+  // Umsatz je Linie (für Bericht und Anzeige)
+  const erl = {};
+  for (const [key, x] of Object.entries(a.q.rows)) { const [k, , kind] = key.split('|'); if (k.startsWith('ERL.') && kind !== 'abschluss') erl[k.slice(4)] = (erl[k.slice(4)] ?? 0) - x; }
+  const rep = closeQuarter(a, { day, at: null, label: q?.label ?? null });
+  const shares = Math.max(1, s.shares ?? 1);
+  rep.adj = r2(ni); rep.once = r2(once); rep.abw = r2(abw); rep.dev = r2((dQ * (l.P ?? 0)) / Math.max(1, Ub)); rep.plan = roundObj(p); rep.erl = roundObj(erl); rep.s4 = true;
+  if (q) {
+    q.ni = Math.round(rep.guv.ni); q.epsRep = r2(rep.guv.ni / shares);
+    // Umsatz des Berichts aus dem Hauptbuch (Mio. €, 0,1); der Wert nach dem alten Modell bleibt zum Vergleich
+    const led = Math.round((rep.guv.ERL ?? 0) / 1e5) / 10;
+    q.revLed = led;
+    if (F.cfg?.firmAccRevLedger === true && Number.isFinite(led) && led > 0) { if (Number.isFinite(q.revenue)) q.revOld = q.revenue; q.revenue = led; }
+  }
+  const div = Number(extra?.div) || 0;
+  if (div > 0) declareDividend(a, div, { day });
+  a.rcfMax = rcfMaxOf(a);
+  rep.cmp = compare(a, b);
+  rep.ni = Math.round(ni); rep.target = Math.round(ni);
+  // Kostenindex: Fixkosten, Kostenarten der Hebel und Führungskräfte steigen mit der Inflation (d gleicht im Abgleich aus)
+  const st = R.costIdxStep(g.macro?.inflation ?? 2);
+  const drv = a.drv;
+  drv.idx = (drv.idx ?? 1) * st;
+  for (const kk of ['STO', 'SBA', 'MKT', 'FUE']) if (drv.fix?.[kk]) drv.fix[kk] *= st;
+  for (const kk of Object.keys(drv.lev ?? {})) drv.lev[kk] *= st;
+  if (drv.staff?.keys) drv.staff.keys *= st;
+  p4.qn = (p4.qn ?? 0) + 1;
+  p4.days = 0;
+  sync4(F, pf, s);
+  return rep;
+}
+
+/** Euro-Treiber für die Anzeige (Reiter Geld, Karte „Euro-Treiber“; nur Stufe 4) */
+function drivers4(F, pf, s) {
+  if (!plan4Of(F, pf, s)) return null;
+  const a = pf.acc, drv = a.drv, p = R.planGuv(drv), d = Number.isFinite(drv.d) ? drv.d : 1;
+  const rnd = (x) => Math.round(x * 100) / 100;
+  const lines = Object.entries(drv.lines ?? {}).map(([id, l]) => {
+    const Q = (l.Q ?? 0) * (id === 'base' ? d : 1);
+    return { id, name: id === 'base' ? 'Stammgeschäft' : l.name || 'Produkt', Q: Math.round(Q), P: rnd(l.P ?? 0), kmat: rnd(l.kmat ?? 0), ken: rnd(l.ken ?? 0), klog: rnd(l.klog ?? 0), kpers: rnd(l.kpers ?? 0), U: Math.round(Q * (l.P ?? 0)), cm: Math.round(Q * R.unitCm(l)) };
+  }).sort((x, y) => (x.id === 'base' ? -1 : y.id === 'base' ? 1 : y.U - x.U));
+  const bill = {};
+  for (const pr of pf.products ?? []) for (const b of pr.bill ?? []) bill[b.in] = (bill[b.in] ?? 0) + (b.share ?? 0) * (pr.DB ?? 0);
+  const bt = Object.values(bill).reduce((t, x) => t + x, 0);
+  const lev = Object.entries(drv.lev ?? {}).filter(([, v]) => Math.abs(v) >= 1).map(([k, v]) => ({ k, label: R.LEV[k]?.label ?? null, acc: R.levAcc(k, v), v: Math.round(v) })).sort((x, y) => Math.abs(y.v) - Math.abs(x.v));
+  const fix = {};
+  for (const kk of ['STO', 'SBA', 'MKT', 'FUE', 'KAL']) if (drv.fix?.[kk]) fix[kk] = Math.round(drv.fix[kk]);
+  const en = pf.acc.p4.en ?? { cost: 0, usd: 0 };
+  return {
+    d: Math.round(d * 1000) / 1000, idx: Math.round((drv.idx ?? 1) * 10000) / 10000, U: Math.round(p.U), ebitda: Math.round(p.ebitda),
+    lines, bill: bt > 0 ? Object.entries(bill).map(([k, v]) => ({ k, label: INDICES[k]?.label ?? k, sh: Math.round((v / bt) * 1000) / 1000 })).sort((x, y) => y.sh - x.sh).slice(0, 6) : [],
+    pers: { var: Math.round(p.PV ?? 0), keys: Math.round(drv.staff?.keys ?? 0), N: Math.round(((p.PV ?? 0) * 4) / Math.max(1, (drv.staff?.wage ?? 60_000) * (drv.staff?.regionK ?? 1))), wage: Math.round((drv.staff?.wage ?? 0) * (drv.staff?.regionK ?? 1)) },
+    lev, fix, energy: { cost: Math.round(en.cost), usd: Math.round(en.usd) }, prodK: Math.round((a.p4.prodK ?? 1) * 1000) / 1000,
+    seen: a.p4.seen ?? {}, labels: LEV_LABEL,
+  };
+}
+
 /** Karten „Bilanz“ und „Kapitalfluss“ im Reiter Geld (Gründergruppe): Aktiva und Passiva mit Vorquartal, Kapitalfluss */
 export function view(F, pf, s = F.stockOf(pf)) {
   const a = pf?.acc;
@@ -1294,6 +1669,7 @@ export function view(F, pf, s = F.stockOf(pf)) {
     br: led && s.fund.bs.br ? { cash: Math.round(s.fund.bs.br.cash ?? 0), debt: Math.round(s.fund.bs.br.debt ?? 0) } : null,
     nfpBr: led ? Math.round(s.fund.bs.nfpBr ?? 0) : 0,
     guv: guvView(F, pf, s),
+    drivers: drivers4(F, pf, s),
   };
 }
 /** Posten der GuV in einheitlicher Form (Bericht aus dem Journal bzw. Plan-GuV aus den Treibern), gerundet auf € */
@@ -1312,14 +1688,30 @@ const planAsGuv = (p) => ({ ERL: p.U, MAT: p.MAT, PERS: p.PERS, ENER: p.ENER, LO
  */
 function guvView(F, pf, s) {
   const a = pf.acc, shares = Math.max(1, s.shares ?? 1);
-  const col = (r) => (r ? { label: r.label ?? null, g: guvRows(r.guv), adj: Number.isFinite(r.adj) ? Math.round(r.adj) : null, once: Number.isFinite(r.once) ? Math.round(r.once) : null, dev: Number.isFinite(r.dev) ? r.dev : null } : null);
+  const col = (r) => (r ? { label: r.label ?? null, g: guvRows(r.guv), adj: Number.isFinite(r.adj) ? Math.round(r.adj) : null, once: Number.isFinite(r.once) ? Math.round(r.once) : null, abw: Number.isFinite(r.abw) ? Math.round(r.abw) : null, dev: Number.isFinite(r.dev) ? r.dev : null } : null);
   const last = col(a.hist.at(-1)), prev = col(a.hist.at(-2));
   const on = planOf(F, pf, s);
   const plan = on ? guvRows(planAsGuv(R.planGuv(a.drv))) : null;
   if (!last && !plan) return null;
   const q = s.fund.quarters?.at(-1);
+  const on4 = plan4Of(F, pf, s);
+  // Stufe 4: Umsatz je Linie (Plan, laufendes Quartal bis heute, letzter Abschluss) und laufende Abweichungen
+  const s4 = on4 ? (() => {
+    const g4 = guvOf(a.q.rows), names = a.drv.lines ?? {};
+    const lineName = (id) => (id === 'base' ? 'Stammgeschäft' : names[id]?.name ? `Produkt ${names[id].name}` : id === 'b2b' ? 'Lieferungen an Partner' : id);
+    const pl = R.planGuv(a.drv).byLine;
+    const erlNow = {};
+    for (const [key, x] of Object.entries(a.q.rows)) { const [k, , kind] = key.split('|'); if (k.startsWith('ERL.') && kind !== 'abschluss') erlNow[k.slice(4)] = (erlNow[k.slice(4)] ?? 0) - x; }
+    const lastErl = a.hist.at(-1)?.erl ?? {};
+    const ids = [...new Set([...Object.keys(pl), ...Object.keys(erlNow), ...Object.keys(lastErl)])];
+    const abw = Object.entries(a.q.rows).reduce((t, [key, x]) => { const [k, , kind] = key.split('|'); return kind === 'abw' && R.isPL(k) ? t - x : t; }, 0);
+    return {
+      lines: ids.map((id) => ({ id, label: lineName(id), plan: Math.round(pl[id] ?? 0), now: Math.round(erlNow[id] ?? 0), last: Math.round(lastErl[id] ?? 0) })).filter((x) => x.plan || x.now || x.last).sort((x, y) => (x.id === 'base' ? -1 : y.id === 'base' ? 1 : y.plan - x.plan)),
+      now: guvRows(g4), days: a.p4.days ?? 0, per: perOf(F, pf, s), abw: Math.round(abw), lastAbw: Number.isFinite(a.hist.at(-1)?.abw) ? Math.round(a.hist.at(-1).abw) : null,
+    };
+  })() : null;
   return {
-    stage3: on, plan, last, prev, d: on ? Math.round((a.drv.d ?? 1) * 1000) / 1000 : null,
+    stage3: on, stage4: on4, s4, plan, last, prev, d: on ? Math.round((a.drv.d ?? 1) * 1000) / 1000 : null,
     eps: q && Number.isFinite(q.ni) ? { label: q.label, adj: q.eps, rep: q.epsRep ?? Math.round((q.ni / shares) * 100) / 100 } : null,
     ev: on ? (a.p3.ev ?? []).slice(0, 4) : [],
     br: on && s.fund.bs.br ? { n: a.p3.brN ?? 0, of: BR_Q } : null,
@@ -1343,6 +1735,8 @@ export function checkFirm(pf, s) {
     if (Math.abs(b.debt - b.cash - b.nd) > t(b.nd)) out.push('Spiegel Nettoschulden ≠ Schulden − Kasse');
     if (Math.abs((b.nfpBr ?? 0) - nfpBridge(pf.acc)) > t(b.nfpBr ?? 0)) out.push('Spiegel Wertbrücke ≠ Hauptbuch');
   }
+  // Stufe 4: offene Tagesbuchungen nur mit Euro-Treibern
+  if (!pf.acc.p4 && Math.abs(clearNet(pf.acc)) > 1e-6) out.push(`Tagesbuchungen ohne Stufe 4 (${r2(clearNet(pf.acc))} €)`);
   const p3 = pf.acc.p3;
   if (p3) {
     // Stufe 3: nach dem letzten Abgleich trifft die Plan-GuV den erwarteten Quartalsgewinn; Nachfrage im Rahmen

@@ -641,3 +641,180 @@ Quartal 12), Stufe 2 gegen Stufe 3, mit Entscheidungen der Simulation (neu: `--a
 7. Erweiterungsinvestitionen aus Treasury und Abschmelzen sind groß und erhöhen die Kapazität nur über den Ausgleich in Q.
 8. Holding (Budgetanteil in Töchter) liegt in firmsim auf Stufe 2 und 3 über „Ehrlich verkaufen“; Ertrag der Töchter
    kalibrieren (unabhängig von der Buchhaltung).
+
+## 16. Umsetzung E4a – Umsatz und Kosten als Euro-Treiber, täglich gebucht
+
+Einstellung `firmAcc` 4 (Betrieb ab jetzt Stufe 4; Tests 0, `soak-run` und `cryptovol` 4). Firmen auf Stufe 3 ohne
+Rückfall werden beim nächsten `ensureAll` umgestellt (`firmacc.activate4`); `firmAcc` < 4 nimmt die Tagesbuchungen des
+laufenden Quartals zurück (`deactivate4`), die Firma läuft auf Stufe 3 weiter. Computerfirmen und Spielerbanken bleiben
+unberührt.
+
+### Treiber in Euro (`accrules.restructure4`, rein)
+
+Der Umbau beim Umstellen hält das Plan-Ergebnis auf den Cent (Test):
+
+1. **Personal folgt dem Absatz:** Die Lohnsumme der Eröffnung wird Lohn je Einheit der Linien (`kpers`); Beschäftigte
+   werden aus dem Lohn je Einheit zurückgerechnet (Anzeige). Lohnrunden und Tarif (`personal`, `tarif`) skalieren den
+   Lohn je Einheit.
+2. **Führungskräfte** (Gehälter der Schlüsselpersonen, `pf.keys`) als eigener Personalposten `staff.keys`.
+3. **Produkte als Linien:** Absatz × Stückpreis aus der Stückrechnung der Lieferkette (`p.V`, `p.u.P`, Deckungsbeitrag
+   `p.DB`); variable Kosten je Einheit im Verhältnis der Grundlinie auf Material, Energie, Fracht und Lohn verteilt. Die
+   Linien werden aus der Menge des Stammgeschäfts herausgelöst (höchstens 60 % seines Deckungsbeitrags, sonst mit Faktor
+   `p4.prodK`) und an jedem Tag aus der Stückrechnung neu gesetzt (`setProdLines`).
+4. **Kostenarten der Hebel** (`drv.lev`, € je Quartal vor Steuern, Konto über `levAcc`): Forschung (Hebel Investieren,
+   FUE), Ausrichtung (Wachstum MKT, Sparprogramm als negative SBA), Umbau nach Strategiewechsel bis zum nächsten Bericht
+   (SBA), Werbung (MKT), Standorte (STO), Führungskräfte (PERS) und je Ursache der Gewinnbrücke ihr Aufwandskonto.
+   Startwerte aus den Anteilen am Gewinnniveau wie in den Tageszahlen (Anteil c kostet c/(1 − c) des Gewinns).
+5. **„Übrige Betriebskosten“ (KAL) aufgelöst:** Der Rest wird Verwaltung (SBA), negative übrige Kosten gehen in die Menge.
+   KAL bleibt nur als **Leerkosten**: Rest, wenn die Nachfrage unter d = 0,2 fiele (in allen Messläufen 0).
+6. Fixkosten in Euro mit **Kostenindex** `drv.idx`: je Abschluss steigen Verwaltung, Standorte, Werbung, Forschung, die
+   Kostenarten der Hebel und die Führungskräfte mit der Inflation (`costIdxStep`, 1/4 der Jahresrate, begrenzt −2 … 15 %).
+
+### Abgleich (`sync4`, täglich und nach dem Abschluss)
+
+Abschreibungen und Zinsen wie Stufe 3 (Kapazität). Entscheidungen über das Gewinnniveau (`firminfo.track` →
+`onLevel`) landen nicht mehr in KAL, sondern in ihrer Kostenart (`p4.lv` je Schlüssel): Werbung und Standorte
+(`syncRun` über `withLev`), Lohn je Einheit (`personal`, `tarif`), Energie je Einheit, Führung, Marke und Projekte und
+die übrigen Ursachen mit Mengenwirkung (`LEV_TO_Q`) in die Menge, Produkte in die Produktlinien (was die neue
+Stückrechnung nicht erklärt, gleicht die Menge aus), sonst als Kostenart nach `COST_ACCOUNT`. Vorstandsbeschlüsse, die
+den Konsens direkt ändern (Investieren, Ausrichtung, Umbaukosten, Streik, Expansion; Rücknahme der Umbaukosten im
+Bericht), meldet `firm.js` über `onBoard`. Eine Kostenart ohne Einsparkonto fällt nicht unter 0, der Rest geht in die
+Menge. Der Rest der Konsensänderung (Markt) bleibt Nachfrage d (`solveD`). Danach Plan-Ergebnis = Konsens (Invariante).
+
+### Tagesbuchung (`daily4`) und Abschluss (`close4`)
+
+- Jeder Handelstag bucht 1/Tage des Quartals der Plan-GuV: Umsatz je Linie (`ERL.base`, `ERL.p_<Produkt>`) an
+  **Forderungen des laufenden Quartals** (`UV_ABR`), Kosten je Konto an **Verbindlichkeiten des laufenden Quartals**
+  (`VB_ABR`), Buchungsart `op`, Ursache `markt`, ohne Kasse und ohne Eintrag in der Liste der letzten Buchungen.
+- **Bilanz der Aktie** (`mirror`): Eigenkapital = Hauptbuch − offenes Tagesergebnis (`clearNet`). Das noch nicht
+  abgeschlossene Quartal wirkt so weder auf den Buchwert-Anker der Bewertung noch auf die Note – Wert- und Notenpfad
+  sind die der Stufe 3. `check`/`checkFirm` vergleichen entsprechend; offene Tagesbuchungen ohne Stufe 4 sind ein Befund.
+- Abschluss: Steuern und Dividende des Vorquartals, die Tage vor der Umstellung anteilig (`p4.part`), Abrechnung der
+  Forderungen und Verbindlichkeiten über die Kasse (Zahlungen wie Stufe 3), echte Abschreibungen und Zinsen, dann das
+  **Markt-Residuum** (Überraschung, Planänderungen im Quartal) als Mengenabweichung im Stammgeschäft zu dessen
+  Stückwerten (höchstens −80 % seines Quartalsumsatzes, Rest Leerkosten). Das bereinigte Ergebnis trifft wie auf Stufe 3
+  genau `q.eps × Aktien`; berichtet wird `q.ni`. Bericht mit `rep.erl` (Umsatz je Linie), `rep.abw`, `rep.dev`, `rep.s4`.
+
+### Laufende Posten als Kostenarten (offener Punkt 1)
+
+Wiederkehrende Buchungen der Steuerung laufen über `firmops.bookRun` (`firmacc.asRun`): Abweichungsrechnung Einkauf
+(MAT), Logistik (LOG; Zahlungsziel MAT), Vertrieb (MKT bzw. Erlöse), Fluktuation (`tarif`, PERS), laufende Kosten der
+Langzeitprojekte (FUE), Lieferverträge (MAT bzw. `ERL.b2b`), Zinsaufschlag der Bank (FIN_A), Wechselkurse (FIN_E/FIN_A)
+und Energie. Auf Stufe 4 sind sie Buchungsart `abw` („laufende Abweichung vom Plan“) in ihrer Kostenart statt
+Einmalposten in SBA. Sie wirken wie auf Stufe 3 über die Wertbrücke (notierte Firmen 1 : 1), zählen nicht zum
+bereinigten Ergebnis (auch `close3` behandelt `abw` wie `einmal`) und ändern den Plan nicht. Entscheidung: Würde der
+Plan sie vorwegnehmen, wären sie im Konsens doppelt (Konsens = Gewinnerwartung ohne Abweichungen); ihr Erwartungswert
+ist bei den Abweichungsrechnungen 0.
+
+**Energie zum Tagespreis:** Mehr- oder Minderkosten (`energyOutlook`) und Dollarwirkung werden auf Stufe 4 täglich
+gebucht (1/Tage des Quartals); `quarterEnergy` bucht dann nichts mehr und zeigt nur die Summe des Quartals
+(`pf.energyQ.daily`).
+
+**Deckel entfällt:** `firmScBuyCapE` (±0,5 Quartalsgewinne je Bereich) begrenzt die Abweichungsrechnung von Einkauf,
+Logistik und Vertrieb nur noch bis Stufe 3 (`firmops.scCap`); auf Stufe 4 sind die Abweichungen echte Kosten in Euro.
+
+### Umsatz der Berichte (offener Punkt 3)
+
+Gemessen, nicht umgestellt: Die Erlöse des Hauptbuchs stehen als `q.revLed` am Quartal. Sie liegen im ersten Quartal
+bei 0,86–1,05 des bisherigen Umsatzes und nach acht Quartalen bei 1,1–1,6 (accsim Seed 7, Tabelle unten): Die Nachfrage
+d trägt jeden Gewinnzuwachs gegen feste Kosten, und Erweiterungen erhöhen über die Kapazität die Menge, während der
+alte Umsatz Gewinn/Marge bleibt. Mit diesen Erlösen erreichten Firmen die Stufen „Mittelstand“/„Konzern“ (12/30 Mio. €
+Jahresumsatz) und die Umsatzschwelle des Börsengangs deutlich früher. Der Schalter `firmAccRevLedger` (Vorgabe aus)
+stellt `q.revenue` auf die Erlöse um (alter Wert in `q.revOld`); vorher sind die Schwellen neu zu kalibrieren (E4b).
+Die Tageszahlen nehmen auf Stufe 4 trotzdem die Erlöse des Hauptbuchs: Der Abschluss gleicht die Tage auf `rep.guv.ERL`
+ab, nicht auf den gerundeten Umsatz des Berichts.
+
+### Umstellung ohne Sprung
+
+`activate4`: `sync3`, Umbau, `solveD`; Sprungprüfung wie Stufe 3 (innerer Wert ±1e-6, Konsens gleich, Buchwert je
+Aktie, stetige Note) und Plan-Ergebnis = Konsens; offene Tagesbuchungen oder ein Umbau, der das Ergebnis verfehlt,
+verhindern die Umstellung. Sonst bleibt die Firma auf Stufe 3 (`acc.e4fail`) mit Meldung „Buchhaltung Stufe 4: … bleibt
+auf Stufe 3 (…)“; Erfolg meldet Linien und Quartalsumsatz. `invchecks` verlangt ab Stufe 4 `p4` oder `e4fail`.
+
+### Anzeige
+
+- Reiter Geld, **GuV**: Spalten Plan, „Gebucht“ (Tage bis heute, nur bis EBITDA – Abschreibungen, Zinsen und Steuern
+  kommen mit dem Bericht) und letztes Quartal; Zeile „davon laufende Abweichungen vom Plan“; KAL heißt
+  „Leerkosten (Auslastung unter Plan)“, SBA „Verwaltung und sonstige Aufwendungen“; „Umsatz nach Linien“ (gebucht, Plan,
+  Vorquartal).
+- Neue Karte **Euro-Treiber**: je Linie Menge × Stückpreis, Kosten je Einheit (Material, Energie, Fracht, Lohn),
+  Deckungsbeitrag; Material nach Stückliste; Personal; Fixkosten je Quartal (Führungskräfte, Kostenarten der Hebel,
+  Verwaltung, Leerkosten); Energie zum Tagespreis; Nachfrage und Kostenindex.
+- **Tageszahlen**: Umsatz und operatives Ergebnis des Tages aus der Tagesbuchung (`firmdaily.fromLedger`), Umsatz nach
+  Linien, Kosten nach Kostenart (Material, Personal, Energie, Fracht, Forschung, Werbung, Standorte, Verwaltung,
+  Leerkosten, Abschreibungen, Zinsen, Steuern; Summe = Umsatz − operatives Ergebnis), Energie in der Hochrechnung nur
+  für die restlichen Tage. „Wo gegensteuern?“ mit „Zum Hebel“ unverändert (Energiehinweis nennt die tägliche Buchung).
+- Bilder vorher (main, Stufe 3) und nachher: `wibosim-bilder/e4a/` (Desktop 1280 px und iPhone 13, Faktor 2; am Handy
+  einzelne Karten und Abschnitte; kein Querscrollen).
+
+### Tests
+
+`firmacc4.test.js`: Umbau rein (Ergebnis gleich, Produktlinie, Lohn je Einheit, Hebel); Umschalten 3 → 4 mitten im
+Quartal ohne Sprung, Anteil der Tage vor der Umstellung, Tagesbuchung an Forderungen/Verbindlichkeiten, Tageszahlen aus
+dem Hauptbuch (Summen exakt), vier Quartale mit Invarianten an jedem Tag (Plan = Konsens, Eigenkapital der Aktie ohne
+offenes Tagesergebnis), Abschlüsse rechnen ab, bereinigt = `q.eps × Aktien`, Summe der Tage = Erlöse, Ansicht,
+Rückweg 4 → 3 ohne Sprung; Computerfirmen bitgleich (Stufe 0 gegen 4); Werbung und Forschung als Kostenart, laufender
+Posten als `abw` im Material (Konsens gleich, Wertbrücke −Betrag), Deckel entfällt, Schalter `firmAccRevLedger`;
+Rückfall mit Meldung.
+
+### Messung E4a
+
+**accsim** (`node scripts/accsim.mjs --quarters 8 --seed 7 --sc 4 --acc 3` bzw. `--acc 4`; 8 Firmen, 8 Quartale à 8
+Tage, 2 notiert): Stufe 3 und 4 haben dieselben Noten, Insolvenzen (SAND, WEID) und Gründerwerte (KIES 1,06, LIND 1,33,
+MOOR 1,18, TANN 1,21, ULME 1,14, ERLE 1,12 – Wert- und Notenpfad unverändert), 0 Fehler in Haken, 0 Befunde der
+Invarianten, Tagestakt 251 / 244 ms. Stufe 4:
+
+| Firma | Linien | Nachfrage d | Plan-Umsatz (Mio. €/Q) | Umsatz Hauptbuch / alt (Q1 … Q8) | größte Mengenabw. | laufende Abw. (Mio. €) |
+|-------|-------:|------------:|-----------------------:|----------------------------------|------------------:|-----------------------:|
+| KIES  | 1 | 1,50 | 32,7 | 0,93 … 1,56 | 9 % | −0,2 |
+| LIND  | 2 | 1,46 | 19,5 | 1,05 … 1,63 | 16 % | −0,1 |
+| MOOR  | 1 | 1,31 | 77,7 | 0,86 … 1,28 | 3 % | −1,0 |
+| SAND  | 2 | 1,15 | 55,7 | insolvent   | 9 % | −1,4 |
+| TANN  | 2 | 1,25 | 70,1 | 0,96 … 1,52 | 6 % | −0,0 |
+| ULME  | 1 | 1,26 | 13,6 | 0,98 … 1,51 | 10 % | −0,1 |
+| WEID  | 4 | 1,16 | 43,2 | insolvent   | 9 % | −1,2 |
+| ERLE  | 2 | 1,08 | 24,3 | 0,97 … 1,44 | 8 % | −0,1 |
+
+Alle Firmen auf Stufe 4 (kein Rückfall), Leerkosten 0.
+
+**firmsim** (`node scripts/firmsim.mjs --years 1 --per 2 --seeds 8 --seed0 1` und `--seed0 9`, je `--set
+'{"firmAcc":3}'` bzw. 4; 16 Seeds, je Strategie 32 Firmen, keine Pleite). Rendite des Gründers, Median (Quartile):
+
+| Strategie | Stufe 3 | Stufe 4 |
+|-----------|--------:|--------:|
+| Vorsichtig | +3,2 % (−8,7 / +17,4) | −8,2 % (−15,8 / +8,9) |
+| Gierig | +19,4 % (+1,3 / +49,0) | +17,4 % (+4,3 / +37,5) |
+| Anleihe+Pleite | −2,3 % (−7,7 / +19,5) | +7,2 % (−10,8 / +34,2) |
+| Pump | +4,9 % (−16,6 / +24,8) | +1,9 % (−11,5 / +39,8) |
+| Holding | +11,2 % (−7,7 / +28,0) | −1,5 % (−16,9 / +11,5) |
+| Ehrlich verkaufen | +0,8 % (−17,7 / +15,9) | +1,5 % (−14,9 / +18,1) |
+
+Lesart: Die Streuung je Seed (Quartilsabstand 25–45 Punkte) ist größer als jeder Unterschied zwischen den Stufen. Der
+gepaarte Abstand „Anleihe+Pleite minus Ehrlich“ je Seed ist auf beiden Stufen gleich (Median +6,3 / +6,4 Punkte,
+9 bzw. 10 von 16 Seeds positiv); in einem Jahr fällt keine Anleihe aus – Stufe 4 schafft keinen neuen Vorteil. Der
+Vorsprung von „Gierig“ besteht schon auf Stufe 3 (E3-Messung) und ist auf Stufe 4 kleiner.
+
+**Holding (offener Punkt 8):** Auf Stufe 4 liegt Holding im Median unter „Ehrlich verkaufen“ (−1,5 gegen +1,5 %,
+Mittel 2,0 gegen 1,9 %). Die Holding-Strategie kauft in Ein-Jahres-Läufen keine einzige Tochter (`subsN` 0 in allen 64
+Firmen beider Stufen); ihr Vorsprung auf Stufe 3 kommt nicht aus den Töchtern. `firmsubs.quarter` und `SUB.payMean`
+bleiben daher unverändert – eine Kalibrierung ohne messbare Wirkung wäre geraten. Für E4b: mehrjährige Läufe, in denen
+Töchter tatsächlich gekauft werden.
+
+### Offene Punkte für E4b
+
+1. **Umsatz der Berichte:** `firmAccRevLedger` einschalten, sobald die Firmenstufen (12/30 Mio. € Jahresumsatz), die
+   Umsatzschwelle des Börsengangs und die Umsatzkennzahlen (Kurs-Umsatz, Leistungsprämien) auf die Erlöse des
+   Hauptbuchs kalibriert sind; dazu das Wachstum der Erlöse über d begrenzen (Preis statt Menge, siehe 2).
+2. **Nachfrage d als Absorber:** d trägt jede Gewinnänderung des Marktes über die Menge (d bis 1,5 nach acht
+   Quartalen). Besser aufteilen in Preis- und Mengenwirkung (Preisindex der Branche) und Kapazitätsgrenze (Leerkosten
+   und Überstunden statt unbegrenzter Menge).
+3. **Holding und Töchter** (offener Punkt 8 aus E3): mit mehrjährigen Läufen kalibrieren (`firmsubs.quarter`,
+   `SUB.payMean`), Töchter als eigene Linie oder Beteiligungsergebnis.
+4. **Investitionen:** Erweiterungen erhöhen die Kapazität und damit die Menge sofort; Anlaufkurve und
+   Auslastung pro Linie.
+5. **Produkte:** Linien tragen oft nur einen kleinen Teil des Umsatzes; Absatz der Produkte aus Marktanteil und Preis
+   statt aus der Stückrechnung der Lieferkette.
+6. **Kostenindex gegen Preise:** Fixkosten steigen mit der Inflation, Stückpreise nicht – Preisanpassung der Linien
+   (Hebel Preis) und Weitergabe an Kunden.
+7. Spielerbanken weiter außerhalb (eigenes Buch); Computerfirmen unberührt.
+8. Gierig führt auf beiden Stufen (vor E4a vorhanden); mit dem Umsatz aus dem Hauptbuch erneut messen.

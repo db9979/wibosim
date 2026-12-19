@@ -614,9 +614,9 @@ function quarterSupply(F, pf, s) {
     const q = F.get(c.partner);
     if (c.price && q) {
       const t = c.vol * c.price;
-      C.mut(F, pf, s, () => C.book(F, pf, s, t), 'partner');
+      C.mut(F, pf, s, () => C.bookRun(F, pf, s, t), 'partner');
       const qs = F.stockOf(q);
-      if (qs?.fund) C.mut(F, q, qs, () => C.book(F, q, qs, -t), 'partner');
+      if (qs?.fund) C.mut(F, q, qs, () => C.bookRun(F, q, qs, -t), 'partner');
       // Auf-/Abschlag zwischen den Firmen (Spielerkonto): für Spielleitung und Simulation
       pf.supplyNet = r2((pf.supplyNet ?? 0) + t / pf.scale);
       q.supplyNet = r2((q.supplyNet ?? 0) - t / q.scale);

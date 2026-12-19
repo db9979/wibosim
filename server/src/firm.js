@@ -611,8 +611,11 @@ export class Firms {
       if (next.price !== prev.price || next.focus !== prev.focus) tmp *= 1 - M.SWITCH_COST;
       if (next.focus === 'effizienz' && prev.focus !== 'effizienz' && Math.random() < M.STRIKE_P) { tmp *= 1 - M.STRIKE_COST; notes.push('Streik gegen das Sparprogramm verursacht einmalige Kosten'); }
       if (expand) { tmp *= 1 - M.EXPAND_COST; pf.expanded = expand; pf.expandDue = pf.reports + 2; pf.expandX = r2(0.04 * (Math.random() * 2 - 1) + 0.04 * (Math.random() - 0.5)); }
+      const E0 = ACC.expEOf(s), li = (1 - (M.INVEST[next.invest]?.cost ?? 0)) / (1 - (M.INVEST[prev.invest]?.cost ?? 0));
       f.consensus = Math.max(0.01, f.consensus * lvl * tmp);
       pf.tmpF = (pf.tmpF ?? 1) * tmp;
+      // Buchhaltung Stufe 4: Hebel als Kostenarten (Forschung, Ausrichtung, Umbau bis zum nächsten Bericht)
+      ACC.onBoard(this, pf, s, { forschung: E0 * (li - 1), ausrichtung: E0 * li * (lvl / li - 1), umbau: E0 * lvl * (tmp - 1) });
       // Prognose: Abstand des Konsens zur wahren Erwartung (nur nach dem Börsengang)
       if (listed && next.guidance !== prev.guidance) this.#setBias(pf, f, M.biasOf(next.guidance, pf.trust));
       // Wachstum, Empfindlichkeiten, Volatilität, Ausschüttung, Verschuldungsziel
@@ -772,7 +775,7 @@ export class Firms {
     pf.reports++;
     pf.lastReportDay = this.g.day;
     // vorübergehende Kosten des Quartals laufen aus
-    if (pf.tmpF && pf.tmpF !== 1) { f.consensus = Math.max(0.01, f.consensus / pf.tmpF); pf.tmpF = 1; }
+    if (pf.tmpF && pf.tmpF !== 1) { const E0 = ACC.expEOf(s); f.consensus = Math.max(0.01, f.consensus / pf.tmpF); ACC.onBoard(this, pf, s, { umbau: E0 * (1 / pf.tmpF - 1) }); pf.tmpF = 1; }
     // Forschung: fällige Ergebnisse bestimmen den Forschungserfolg, neue Projekte starten
     const due = pf.pipe.filter((x) => x.due <= pf.reports);
     pf.pipe = pf.pipe.filter((x) => x.due > pf.reports);
@@ -910,7 +913,10 @@ export class Firms {
     try { LEG.dayAll(this); } catch (e) { console.warn('[firma/vermaechtnis]', e.message); }   // [Vermächtnis] Raten, Zinsvorteil
     try { NET.dayAll(this); } catch (e) { console.warn('[firma/netz]', e.message); }   // Lieferketten-Aufschlag, Mentoring
     try { RK.dayAll(this); } catch (e) { console.warn('[firma/risiko]', e.message); }   // Preisschocks, Frist des Bankgesprächs
-    for (const pf of this.active()) ACC.daily3(this, pf);   // Buchhaltung Stufe 3: Plan-GuV auf den Konsens des Tages abgleichen (fängt Fehler selbst)
+    for (const pf of this.active()) {
+      ACC.daily3(this, pf);   // Buchhaltung Stufe 3: Plan-GuV auf den Konsens des Tages abgleichen (fängt Fehler selbst); Stufe 4: Tag buchen
+      if (pf.acc?.p4?.today) { try { DL.fromLedger(this, pf); } catch (e) { console.warn('[firma/tageszahlen]', pf.id, e.message); } }
+    }
     this.pushRev();
   }
   /** Gründergruppen benachrichtigen: „Meine Firma“ hat sich geändert (die Oberfläche lädt dann neu statt im Takt zu fragen) */
@@ -1689,7 +1695,7 @@ export class Firms {
       nextReportIn: f ? f.nextEarningsDay - g.day : null, reports: pf.reports,
       quarters, balance: m ? { equity: m.eq, cash: m.cash ?? null, debt: m.debt, netDebt: m.nd ?? null, lev: Number.isFinite(m.lev) ? m.lev : null, ebitda: m.ebitda ?? null, ledger: !!f.bs.accV } : null,
       // Buchhaltung (firmacc.js): Bilanz mit Vorquartal und Kapitalfluss aus dem Hauptbuch (nur Gründergruppe)
-      acc: me && s ? (() => { try { const v = ACC.view(this, pf, s); for (const r of v?.kf?.last?.rows ?? []) r.label = I.ledgerLabel(r.k); return v; } catch (e) { console.warn('[buchhaltung/ansicht]', e.message); return null; } })() : null,
+      acc: me && s ? (() => { try { const v = ACC.view(this, pf, s); for (const r of v?.kf?.last?.rows ?? []) r.label = I.ledgerLabel(r.k); for (const l of v?.drivers?.lev ?? []) l.label ??= I.ledgerLabel(l.k); return v; } catch (e) { console.warn('[buchhaltung/ansicht]', e.message); return null; } })() : null,
       rating: f?.cr ? RATINGS[f.cr.n] : null, outlook: f?.cr?.outlook ?? null, growth: f?.g ?? null, rd: pf.rd, shares: s?.shares ?? 0,
       employees: s?.employees ?? null, consensus: f?.consensus ?? null, streak: f ? streakText(f) : '',
       // Gewinnniveau in € je Quartal (erwarteter Quartalsgewinn): Bezugsgröße, um Wirkungen „in % des Gewinnniveaus“ als € zu zeigen
