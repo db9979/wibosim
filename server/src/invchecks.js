@@ -290,6 +290,18 @@ export const CHECKS = [
           for (const y of pf.sc.sup) if (y.npc && g.stocks.get(y.npc)?.delisted) assert.ok(y.out, `${where}: Lieferant ${y.npc} (${pf.id}) eingestellt ohne Störung`);
         }
         for (const d of pf.sc?.dec ?? []) assert.ok(d.due >= g.day - 1, `${where}: Entscheidung ${d.id} (${pf.id}) mit Frist ${d.due} nicht umgesetzt (Tag ${g.day})`);
+        // Stufe 2 (Lager und Logistik): Werkslager vorhanden, Lieferquote 0–100, Kapitalbindung endlich und nicht negativ;
+        // die Kapitalbindung gegenüber der Branche steckt in den Nettoschulden (delta endlich), Kasse und Schulden ≥ 0
+        if (pf.sc?.lplan) {
+          assert.ok(pf.sc.wh?.some((h) => h.kind === 'werk'), `${where}: Werkslager fehlt (${pf.id})`);
+          assert.ok(pf.sc.otif?.q >= 0 && pf.sc.otif.q <= 100, `${where}: Lieferquote ${pf.id} = ${pf.sc.otif?.q}`);
+          const b = g.firm.stockOf?.(pf)?.fund?.bs;
+          if (b?.wc) {
+            finiteDeep(b.wc, `${where}: Kapitalbindung ${pf.id}`);
+            for (const k of ['inv', 'ar', 'ap']) assert.ok(b.wc[k] >= 0, `${where}: ${k} ${pf.id} = ${b.wc[k]}`);
+            assert.ok(Number.isFinite(b.nd) && b.cash >= 0 && b.debt >= 0, `${where}: Bilanz ${pf.id} (nd ${b.nd}, Kasse ${b.cash}, Schulden ${b.debt})`);
+          }
+        }
       }
       const ix = g.scIndex;
       if (ix) {

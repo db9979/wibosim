@@ -145,6 +145,8 @@ export function balanceSnap(s, f = s.fund, { day, label, q = null } = {}) {
     de: m.bank ? null : fin(m.de, 2), eqRatio: m.bank ? fin(m.eqRatio, 4) : fin(m.eq / Math.max(1, m.eq + m.debt), 4), roe: fin(m.roe, 4),
     bvps: fin(bv, 2), eps: q ? q.eps : null, revenue: q ? q.revenue ?? null : null, surprise: q ? fin(q.surprise ?? 0, 4) : null,
     notch: c?.n ?? null, rating: c ? RATINGS[c.n] : null, outlook: c?.outlook ?? null,
+    // Umlaufvermögen (Lieferkette Stufe 2): Vorräte, Forderungen, Verbindlichkeiten, Kapitalumschlagsdauer
+    ...(f.bs.wc && !m.bank ? { inv: Math.round(f.bs.wc.inv ?? 0), ar: Math.round(f.bs.wc.ar ?? 0), ap: Math.round(f.bs.wc.ap ?? 0), ccc: fin(f.bs.wc.ccc ?? null, 1) } : {}),
   };
 }
 
@@ -183,9 +185,12 @@ export function metrics(s, f = s.fund) {
   }
   const ebitda = ttm(b.ebitdaQ) + (b.acqEbitda ?? 0);
   const interest = b.debt * b.kd;
+  // Umlaufvermögen (Lieferkette Stufe 2): frei gewordenes Kapital (gestreckte Zahlungsziele, leere Lager) verbessert die
+  // Verschuldung für Note und Kreditauflagen nicht – nur gebundenes Kapital zählt (sonst ließen sich Auflagen umgehen)
+  const wcFree = b.wc && b.wc.delta < 0 ? -b.wc.delta : 0;
   return {
     bank: false, eq: b.eq, debt: b.debt, cash: b.cash, nd: b.nd, ebitda, interest, ni,
-    lev: ebitda > 0 ? b.nd / ebitda : Infinity,
+    lev: ebitda > 0 ? (b.nd + wcFree) / ebitda : Infinity,
     icr: interest > 1 ? ebitda / interest : Infinity,
     de: b.eq > 0 ? b.debt / b.eq : Infinity,
     roe: ni / Math.max(1, b.eq),
@@ -325,6 +330,11 @@ export class Credit {
       b.ebitdaQ = [...(b.ebitdaQ ?? []), ebitda].slice(-4);
       const e = ttm(b.ebitdaQ) + (b.acqEbitda ?? 0);
       const target = b.levT * Math.max(0, e);
+      // Spielerfirmen mit Umlaufvermögen (Lieferkette Stufe 2, docs/LIEFERKETTE.md 5.9): Die Zielverschuldung steuert nur den
+      // Kern der Nettoschulden (ohne die Kapitalbindung aus Entscheidungen) – sonst würde gebundenes Kapital binnen zweier
+      // Berichte „wegfinanziert“ und bliebe folgenlos. Ohne Umlaufvermögen ist wd 0 und alles bitgleich wie bisher.
+      const wd = s.firm && b.wc && Number.isFinite(b.wc.delta) ? b.wc.delta : 0;
+      if (wd) b.nd -= wd;
       if (b.nd > target) {
         // Über dem Ziel (nach Rückkauf, Übernahme, Verlusten): Tilgung aus dem freien Cashflow – einbehaltener Gewinn nach
         // Dividende (schwache Noten schütten weniger aus, siehe fundamentals.payoutNow) plus der Teil der Abschreibungen,
@@ -338,6 +348,7 @@ export class Credit {
         b.nd += (target - b.nd) * (s.firm ? 0.5 : 0.14);
       }
       if (ni < 0) b.nd += -ni * 0.5;                           // Verluste verbrennen Kasse
+      if (wd) b.nd += wd;
       if (b.acqEbitda) b.acqEbitda *= 1 + G_STAR / 4;
       b.cash = Math.max(b.cashK * Math.max(0, e), -b.nd + 0.05 * Math.max(0, e), 0);
       b.debt = Math.max(0, b.nd + b.cash);
@@ -365,6 +376,25 @@ export class Credit {
     const use = Math.min(cost, Math.max(0, b.cash - b.cashK * Math.max(0, ttm(b.ebitdaQ))));
     b.cash -= use;
     b.debt = Math.max(0, b.nd + b.cash);
+  }
+  /**
+   * Umlaufvermögen ändert sich (Lieferkette Stufe 2, docs/LIEFERKETTE.md 5.9): Mehr gebundenes Kapital (Vorräte, Forderungen
+   * minus Verbindlichkeiten) erhöht die Nettoschulden, frei werdendes senkt sie; das Eigenkapital bleibt (Tausch Kasse gegen
+   * Vorräte). Kasse und Schulden wie beim Rückkauf. Nur Spielerfirmen ohne Bankbilanz. Gibt die Änderung der Kasse zurück.
+   */
+  onWorkingCapital(s, dNWC, parts = null) {
+    const b = s.fund?.bs;
+    if (!b || b.bank || !Number.isFinite(dNWC)) return 0;
+    b.wc ??= { inv: 0, ar: 0, ap: 0, base: 0, delta: 0 };
+    if (parts) for (const k of ['inv', 'ar', 'ap', 'base']) if (Number.isFinite(parts[k])) b.wc[k] = Math.round(parts[k]);
+    if (!dNWC) return 0;
+    const cash0 = b.cash;
+    b.nd += dNWC;
+    b.wc.delta = Math.round((b.wc.delta + dNWC) * 100) / 100;
+    if (dNWC > 0) b.cash -= Math.min(dNWC, Math.max(0, b.cash - b.cashK * Math.max(0, ttm(b.ebitdaQ))));
+    b.cash = Math.max(b.cash, -b.nd, 0);
+    b.debt = Math.max(0, b.nd + b.cash);
+    return b.cash - cash0;
   }
   /** Sonderdividende: Eigenkapital sinkt, bezahlt aus Kasse bzw. Schulden */
   onPayout(s, amount) {
@@ -702,6 +732,7 @@ export class Credit {
       qhist: quarterHistory(s), day: this.g.day,
       pe: eps > 0 ? s.last / eps : null,
       bonds: this.bonds(s.symbol).map((b) => ({ symbol: b.symbol, name: b.name, last: b.last, coupon: b.coupon, maturity: b.maturity, yield: this.g.assets.info(b).yield, spread: this.spread(b) })),
+      wc: !m.bank && f.bs.wc ? { inv: f.bs.wc.inv, ar: f.bs.wc.ar, ap: f.bs.wc.ap, base: f.bs.wc.base, delta: f.bs.wc.delta, ccc: f.bs.wc.ccc ?? null, ref: f.bs.wc.ref ?? null } : null,
       streak: { yoy: f.streak?.yoy ?? 0, beat: f.streak?.beat ?? 0, len: streakLen(f), text: streakText(f), premium: streakPremium(f), hit: f.streak?.hit ?? 0, last: f.streak?.last ?? null },
     };
   }

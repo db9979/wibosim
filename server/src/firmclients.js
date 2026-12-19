@@ -81,9 +81,10 @@ export function keepP(sat, choice = 'halten', premium = false) {
   return clamp(b + (choice === 'rabatt' ? CL.rabatt.p : choice === 'service' ? CL.service.p : 0), 0, CL.keep.max);   // nie sicher
 }
 /** Ziel der Zufriedenheit aus den Unternehmenszahlen */
-export function satTarget({ brand = 50, mood = 60, price = 'masse', crises = 0, war = false, launch = false, quality = 0 } = {}) {
+export function satTarget({ brand = 50, mood = 60, price = 'masse', crises = 0, war = false, launch = false, quality = 0, otif = 0 } = {}) {
   // quality: Produktqualität (Lieferkette Stufe 0, scrules.qualityInput) – im Mittel 0, gekappt ±6
-  return clamp(62 + 0.35 * (brand - 50) + 0.25 * (mood - 60) + (price === 'premium' ? -3 : 2) - 12 * crises + (war ? 5 : 0) + (launch ? 6 : 0) + (Number(quality) || 0), 5, 95);
+  // otif: Lieferquote gegen den Branchenbezug (Lieferkette Stufe 2, scrules.otifInput) – im Mittel 0, gekappt ±8
+  return clamp(62 + 0.35 * (brand - 50) + 0.25 * (mood - 60) + (price === 'premium' ? -3 : 2) - 12 * crises + (war ? 5 : 0) + (launch ? 6 : 0) + (Number(quality) || 0) + (Number(otif) || 0), 5, 95);
 }
 /** Chance auf einen Neukunden im Quartal */
 export function newP(n, { brand = 50, tender = false, sales = false } = {}) {
@@ -137,7 +138,9 @@ export function quarter(F, pf, s) {
   const war = pf.lastWar === pf.reports - 1;
   const launch = (pf.products ?? []).some((p) => g.day - p.day <= qd && !p.jv);
   const quality = SR.qualityInput(pf.products ?? [], Number(F.cfg.firmScQualityK ?? 0.15));   // Lieferkette: Produktqualität
-  const tgt = satTarget({ brand: pf.brand?.value ?? 50, mood: pf.staff?.mood ?? 60, price: pf.levers?.price, crises, war, launch, quality });
+  // Lieferkette Stufe 2: Lieferquote gegen Branchenbezug (nur mit angelegter Logistik)
+  const otif = Number(F.cfg.firmScStage ?? 0) >= 2 && pf.sc?.otif ? SR.otifInput(pf.sc.otif.q, pf.sc.otif.ref, Number(F.cfg.firmScOtifK ?? 0.4)) : 0;
+  const tgt = satTarget({ brand: pf.brand?.value ?? 50, mood: pf.staff?.mood ?? 60, price: pf.levers?.price, crises, war, launch, quality, otif });
   for (const c of x.list) c.sat = Math.round(clamp(c.sat + 0.5 * (tgt - c.sat) + (Math.random() - 0.5) * 10, 0, 100));
   // sehr unzufrieden: Kündigung auch während der Laufzeit
   for (const c of [...x.list]) if (!c.renew && c.sat < CL.churn.sat && Math.random() < CL.churn.p) lose(F, pf, s, c, 'kündigt vorzeitig (sehr unzufrieden)');

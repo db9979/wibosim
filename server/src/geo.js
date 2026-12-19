@@ -54,7 +54,9 @@ export function geoFirms(g) {
     const main = sites.find((x) => x.main)?.region ?? regionOfLabel(pf.region) ?? regionOfHq(pf.hq, pf.sector);
     firms.push({ sym: pf.symbol, name: pf.name, sector: pf.sector, mcap: Math.round(mcap || 0), region: main, hq: pf.hq ?? null, sites,
       stage: firmStage(F, pf, s), crisis: !!pf.crisis, build: (pf.projects?.length ?? 0) > 0 || (pf.growth?.long ?? []).some((x) => x.status === 'laeuft'),
-      player: true, status: pf.status, mark: safe(() => g.marks?.of?.(pf.symbol)) ?? pf.mark ?? null });
+      player: true, status: pf.status, mark: safe(() => g.marks?.of?.(pf.symbol)) ?? pf.mark ?? null,
+      // Lieferkette Stufe 2: Werk und Lager sind öffentlich (Art und Region), Verträge und Bestände nicht
+      ...(Number(F.cfg?.firmScStage ?? 0) >= 2 && pf.sc?.wh?.length ? { wh: pf.sc.wh.filter((h) => SITE_REGIONS[h.region]).map((h) => ({ kind: h.kind, region: h.region })) } : {}) });
   }
   return firms;
 }

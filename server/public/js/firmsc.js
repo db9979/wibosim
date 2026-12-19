@@ -102,14 +102,16 @@ export function scDecHtml(f) {
   const sc = f.depth?.sc;
   if (!sc) return '';
   const buyN = (sc.dec ?? []).filter((d) => d.area === 'einkauf').length;
-  const own = (sc.dec ?? []).filter((d) => d.area !== 'einkauf');
-  const logs = (sc.log ?? []).filter((l) => l.area !== 'einkauf').slice(0, 10);
-  if (!own.length && !logs.length && !buyN) return '';
+  const logN = (sc.dec ?? []).filter((d) => d.area === 'logistik').length;   // Stufe 2: Reiter Lager & Logistik
+  const own = (sc.dec ?? []).filter((d) => d.area !== 'einkauf' && d.area !== 'logistik');
+  const logs = (sc.log ?? []).filter((l) => l.area !== 'einkauf' && l.area !== 'logistik').slice(0, 10);
+  if (!own.length && !logs.length && !buyN && !logN) return '';
   const dis = f.isFounder ? '' : ' disabled';
   const dec = own.map((d) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">${esc(d.areaLabel)} · ${d.left <= 0 ? 'Frist heute' : `noch ${int(d.left)} ${plural(d.left, 'Handelstag', 'Handelstage')}`}</span>
       ${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}
       <div class="firm-opts">${d.opts.map((o) => `<button type="button" class="firm-opt${o.id === d.rec ? ' rec' : ''}" data-act="firmScDecide" data-id="${esc(d.id)}" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis}><b>${esc(o.label)}</b>${o.short ? `<span>${esc(o.short)}</span>` : ''}${o.id === d.rec ? '<small>Empfehlung – gilt nach Ablauf der Frist</small>' : ''}</button>`).join('')}</div></li>`).join('');
-  return `${dec ? `<h3 class="h4">Entscheidungen der Lieferkette</h3><ul class="sc-decs">${dec}</ul>` : ''}${buyN ? buyHint(buyN) : ''}${logHtml(logs, 'Protokoll der Lieferkette')}`;
+  const logHint = logN ? `<p class="small sc-buyhint">${icon('alarm', { size: 14 })} ${int(logN)} ${plural(logN, 'Entscheidung', 'Entscheidungen')} in der Logistik offen – <button type="button" class="link-btn" data-act="firmTab" data-tab="geschaeft/logistik">zum Reiter Lager &amp; Logistik</button></p>` : '';
+  return `${dec ? `<h3 class="h4">Entscheidungen der Lieferkette</h3><ul class="sc-decs">${dec}</ul>` : ''}${buyN ? buyHint(buyN) : ''}${logHint}${logHtml(logs, 'Protokoll der Lieferkette')}`;
 }
 function logHtml(list, title) {
   return list.length ? `<details><summary class="small">${esc(title)} (${int(list.length)})</summary><ul class="small firm-dec">${list.map((l) => `<li>Tag ${int(l.day)}: ${esc(l.text)}</li>`).join('')}</ul></details>` : '';

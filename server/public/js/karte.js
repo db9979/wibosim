@@ -119,7 +119,7 @@ const geoFirm = (sym) => geo?.firms?.find((f) => f.sym === sym) ?? null;
 export function locatorHtml({ sym = '', region = null, sites = [] } = {}) {
   const f = sym ? geoFirm(sym) : null;
   const regs = [...new Set([...(f?.sites ?? []).map((x) => x.region), ...sites.map(regionOfLabel).filter(Boolean), f?.region ?? region].filter((x) => REGIONS[x]))];
-  return wiboMapSvg(geo ?? { firms: f ? [f] : [] }, { id: `loc${String(sym).replace(/\W/g, '')}`, compact: true, focus: f ? sym : null, sites: regs });
+  return wiboMapSvg(geo ?? { firms: f ? [f] : [] }, { id: `loc${String(sym).replace(/\W/g, '')}`, compact: true, focus: f ? sym : null, sites: regs, wh: f?.wh ?? [] });
 }
 /**
  * Foto des Firmensitzes vom Bildmodell (imagegen.js, Art „Firmensitze“): f.himg {day} gehört zum Zustand der Firma in den

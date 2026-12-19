@@ -21,6 +21,7 @@ import * as C from './firmops.js';
 import * as A from './firmai.js';
 import { startInstitutional } from './bots.js';
 import { clamp, r2 } from './util.js';
+import * as SR from './scrules.js';   // Lieferkette Stufe 2: Transport-CO₂
 import { VQ_REF, on as onK, founderOnly, spend, news, mio, front, budgetFree } from './firmstrat.js';
 
 const KEY = 'firmEsg', LABEL = 'Das Verantwortungs-Rating';
@@ -87,7 +88,10 @@ export function target(F, pf) {
     { k: 'personal', label: 'Belegschaft', v: r2(staff) },
     { k: 'krisen', label: 'Krisen, Tarifrunde, Glaubwürdigkeit', v: r2(pen) },
   ];
-  return { total: clamp(50 + energy + staff + pen, 0, 100), parts };
+  // Lieferkette Stufe 2: Transport-CO₂ gegenüber den Standardwegen der Branche (nur mit angelegter Logistik)
+  const tr = Number(F?.cfg?.firmScStage ?? 0) >= 2 && pf.sc?.lplan?.co2Ratio != null && (pf.sc.lplan.w?.out ?? 0) > 0 ? r2(SR.esgTransport(pf.sc.lplan.co2Ratio, Number(F.cfg.firmScEsgK ?? 6))) : 0;
+  if (tr) parts.push({ k: 'transport', label: 'Transport (CO₂ der Wege)', v: tr });
+  return { total: clamp(50 + energy + staff + pen + tr, 0, 100), parts };
 }
 /** Strafpunkte bzw. Pluspunkte (klingen je Quartal ab) */
 export function addPen(pf, v) { ensure(pf); pf.esg.pen = r2(clamp((pf.esg.pen ?? 0) + v, -40, 20)); }

@@ -144,6 +144,12 @@ function cityLabels() {
  * Die große Karte ist zoombar (Klasse zoomable): Städte, Beschriftungen, Firmen und Werte stehen in Gruppen (mk), die
  * beim Zoomen gegen die Vergrößerung gehalten werden; Landstraßen, weitere Orte und Dörfer erscheinen erst ab Stufe 2 bzw. 3.
  */
+/** Lager einer Spielerfirma (öffentlich, Lieferkette Stufe 2) für den Kartentitel */
+const WH_LBL = { werk: 'Werkslager', lager: 'Lager', kuehl: 'Kühllager', halle: 'Halle', verteil: 'Verteilzentrum', hafen: 'Hafenlager' };
+function whTxt(f) {
+  const extra = (f.wh ?? []).filter((h) => h.kind !== 'werk');
+  return extra.length ? `; ${extra.map((h) => `${WH_LBL[h.kind] ?? 'Lager'} ${REGIONS[h.region]?.label ?? h.region}`).join(', ')}` : '';
+}
 export function wiboMapSvg(data, opts = {}) {
   const d = data ?? {};
   const id = String(opts.id ?? 'map').replace(/[^\w-]/g, '');
@@ -180,7 +186,7 @@ export function wiboMapSvg(data, opts = {}) {
     const max = Math.max(1, ...placed.map((f) => f.mcap ?? 0));
     for (const f of placed) {
       const r = 5 + 13 * Math.sqrt((f.mcap ?? 0) / max), c = SECTOR_HUE[f.sector] ?? '#6b7280';
-      o.push(`<g class="map-firm mk${f.player ? ' pl' : ''}" ${mk(f.x, f.y)} ${firmAttr(f)}><title>${esc(`${f.name} (${SECTOR_NAME[f.sector] ?? f.sector}${f.mcap ? `, ${bn(f.mcap)}` : ''})`)}</title>`
+      o.push(`<g class="map-firm mk${f.player ? ' pl' : ''}" ${mk(f.x, f.y)} ${firmAttr(f)}><title>${esc(`${f.name} (${SECTOR_NAME[f.sector] ?? f.sector}${f.mcap ? `, ${bn(f.mcap)}` : ''})${whTxt(f)}`)}</title>`
         + `<circle cx="${f.x}" cy="${f.y}" r="${r.toFixed(1)}" fill="${c}" fill-opacity=".85" stroke="#fff" stroke-width="${f.player ? 2.6 : 1.4}"/>${f.player ? `<circle cx="${f.x}" cy="${f.y}" r="${(r + 4).toFixed(1)}" fill="none" stroke="${c}" stroke-width="1.6" stroke-dasharray="3 2"/>` : ''}</g>`);
     }
   }
@@ -229,6 +235,29 @@ export function wiboMapSvg(data, opts = {}) {
     const pins = focus ? [focus] : [];
     if (compact && !focus) for (const s of sites) pins.push({ x: LABEL_AT[s][0], y: LABEL_AT[s][1], sym: '' });
     for (const p of pins) o.push(`<g class="map-pin${compact ? '' : ' mk'}" ${compact ? '' : mk(p.x, p.y)} aria-hidden="true"><path d="M${p.x} ${p.y}c-9-14-16-20-16-30a16 16 0 0 1 32 0c0 10-7 16-16 30z" fill="#b8323b" stroke="#fff" stroke-width="3" transform="translate(0 -2)"/><circle cx="${p.x}" cy="${p.y - 32}" r="6" fill="#fff"/></g>`);
+  }
+  // Lieferkette Stufe 2 (kompakt): Warenströme als Linien zwischen den Regionen (Breite nach Anteil, Ausland zum Rand) und
+  // Lager als kleine Quadrate neben dem Regionsnamen (Werk dunkel, weitere Lager hell)
+  if (compact && Array.isArray(opts.flows) && opts.flows.length) {
+    const MODE_DASH = { strasse: '', schiene: '10 5', schiff: '3 6', luft: '1 7' };
+    for (const fl of opts.flows) {
+      const a = LABEL_AT[fl.a];
+      const b = fl.b ? LABEL_AT[fl.b] : [VIEW[0] - 30, VIEW[1] - 120];
+      if (!a || !b || (fl.a === fl.b)) continue;
+      const wd = Math.max(1.5, Math.min(9, 40 * (Number(fl.w) || 0)));
+      const mx = (a[0] + b[0]) / 2 + (b[1] - a[1]) * 0.12, my = (a[1] + b[1]) / 2 - (b[0] - a[0]) * 0.12;
+      o.push(`<path class="map-flow ${fl.leg === 'in' ? 'in' : 'out'}" d="M${a[0]} ${a[1]}Q${mx.toFixed(0)} ${my.toFixed(0)} ${b[0]} ${b[1]}" fill="none" stroke="${fl.leg === 'in' ? '#6b7f95' : '#b8323b'}" stroke-opacity=".7" stroke-width="${wd.toFixed(1)}" stroke-linecap="round"${MODE_DASH[fl.mode] ? ` stroke-dasharray="${MODE_DASH[fl.mode]}"` : ''}/>`);
+    }
+  }
+  if (compact && Array.isArray(opts.wh) && opts.wh.length) {
+    const seen = {};
+    for (const h of opts.wh) {
+      const at = LABEL_AT[h.region];
+      if (!at) continue;
+      const n = (seen[h.region] = (seen[h.region] ?? 0) + 1) - 1;
+      const x = at[0] + 22 + n * 26, y = at[1] - 30;
+      o.push(`<rect class="map-wh" x="${x}" y="${y}" width="20" height="20" rx="3" fill="${h.kind === 'werk' ? '#2d3b48' : '#fff'}" stroke="#2d3b48" stroke-width="3"/>`);
+    }
   }
   const title = opts.title ?? (compact ? `Lage in Wiborien${sites.size ? `: ${[...sites].map((s) => REGIONS[s]?.label).filter(Boolean).join(', ')}` : ''}` : `Karte von Wiborien – ${LAYERS[layer]}`);
   return `<svg class="map-svg${compact ? ' compact' : ` zoomable${lodCls(view.z)}`}" viewBox="${compact ? `0 0 ${VIEW[0]} ${VIEW[1]}` : viewBoxOf(view)}"${compact ? '' : ` style="--iz:${Math.round(1000 / view.z) / 1000};--izd:${Math.round(1000 * view.z ** -0.65) / 1000}"`} role="${compact ? 'img' : 'group'}" aria-label="${esc(title)}" preserveAspectRatio="xMidYMid meet">${o.join('')}</svg>`;

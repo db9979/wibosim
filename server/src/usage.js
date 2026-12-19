@@ -36,7 +36,7 @@ export const isSkipped = (name) => SKIP.has(name);
 export const FEATURE_GROUPS = [
   ['Meine Firma', ['firmView', 'firmCatalog', 'firmInfo', 'firmFound', 'firmInvite', 'firmJoin', 'firmDecline', 'firmDecide', 'firmIpo', 'firmDeal', 'firmDesc', 'firmDissolve',
     'firmRanking', 'firmLeague', 'firmAdhoc', 'firmAgm', 'firmOffer', 'firmWithdraw', 'firmLobby', 'firmProject', 'firmCrisis', 'firmStaff', 'firmSite', 'firmHedge', 'firmBrand',
-    'firmIday', 'firmQuestion', 'firmAnswer', 'firmSubsidy', 'firmBid', 'firmBond', 'firmPartner', 'firmPreDiv', 'firmTopUp', 'firmBonds', 'firmTenders', 'firmProduct', 'firmScDecide', 'firmScAuto', 'firmScSupplier', 'scIndexView', 'firmKey',
+    'firmIday', 'firmQuestion', 'firmAnswer', 'firmSubsidy', 'firmBid', 'firmBond', 'firmPartner', 'firmPreDiv', 'firmTopUp', 'firmBonds', 'firmTenders', 'firmProduct', 'firmScDecide', 'firmScAuto', 'firmScSupplier', 'firmScLogistics', 'scIndexView', 'firmKey',
     'firmBuy', 'firmPress', 'firmPressDraft', 'firmPressReport', 'firmPatent', 'firmClient', 'firmActivist', 'firmActStatement', 'firmCallAnswer', 'firmEsg', 'firmAbroad', 'firmSubs',
     'firmLabor', 'firmGrowth', 'firmLegacy', 'firmNet', 'firmCouncilPropose', 'firmMentor', 'firmBank', 'firmAnlass']],
   ['Handel', ['order', 'cancel', 'cancelAll', 'tender', 'squeezeOut', 'ipoSubscribe', 'watch', 'alertAdd', 'alertEdit', 'alertDel', 'plan']],

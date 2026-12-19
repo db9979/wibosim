@@ -1042,9 +1042,28 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   `{op: 'second', in, on, over?}` (Einrichtung aus dem Quartalsbudget), `{op: 'stock', in, days: 0|5|10|20}` (höchstens nach
   Lagerart), `{op: 'switch', sup, offer, over?}` (Angebot aus `sups[].offers`, Kosten aus dem Quartalsbudget). Öffentlich:
   `firm.depth.suppliers[] {name, npc, share, warn}` (drei größte Lieferanten) im Firmenporträt.
+- Lieferkette Stufe 2, Lager und Logistik (`firmScStage` ≥ 2, `src/firmlog.js`): `firm.depth.sc.lg` mit `flows` (Branche mit
+  eigenen Transporten), `werk`, `store`, `storeLabel`, `promise` (zugesagte Lieferzeit in Tagen), `otif {q, ref, now, exp, best,
+  hist[{r, q, ref}], sat}` (Lieferquote in %, Branchenbezug, laufendes Quartal, Wirkung auf die Zufriedenheit in Punkten),
+  `dev {ab, posten[{k: 'fracht'|'stoerung'|'verderb'|'kapital', area, plan, ist, ab}]}`, `E`, `plan {fr, stoer, verderb, ratio, co2,
+  esg}`, `modes[] {leg: 'in'|'out'|'export', label, mode, std, lead, w, opts[]}`, `flowsMap[] {leg, a, b, w, mode}`, `carrier {id,
+  name, npc, rel, sur, warn, out, offers[{id, name, npc, rel, sur, short}]}` oder `fleet {day, std}`, `wh[] {id, kind, label, region,
+  regionLabel, cap, own}`, `cap`, `stockMax`, `whOpts[] {kind, label, note, open, run, region}`, `tierOk`, `whMax`, `fleetCost`,
+  `setup`, `sites[]`, `regions[]`, `wx {region: {today, tomorrow}}`, `strike {until}`, `wc {inv, ar, ap, nwc, delta, dio, dso, dpo,
+  ccc, ref {dio, dso, dpo, ccc}, kc, costQ, hist[]}`, `pay[] {id, name, pay}`, `payOpts`, `ledger`. Entscheidungsarten `unwetter`,
+  `streik`, `spedersatz`, `spedwarn` (Bereich `logistik`) laufen über `firmScDecide`. `buy.opts.stock` umfasst mit Lagerkapazität
+  auch 30 und 40 Tage.
+  `firmScLogistics {op, ...}` (nur der Gründer): `{op: 'mode', leg, mode: 'strasse'|'schiene'|'schiff'|'luft'}` (nur Wege aus
+  `modes[].opts`), `{op: 'carrier', offer, over?}` (Wechsel, Kosten aus dem Quartalsbudget), `{op: 'fleet', on, over?}` (eigener
+  Fuhrpark ab Mittelstand), `{op: 'wh', kind: 'lager'|'kuehl'|'halle'|'verteil'|'hafen', region, over?}` (ab Mittelstand, höchstens
+  `firmScWhMax` zusätzliche), `{op: 'whClose', id}`, `{op: 'pay', sup, days: 30|60|90}` (Zahlungsziel an einen Lieferanten).
+  Bilanz (`credit.companyView`, `balanceSnap`): `wc {inv, ar, ap, base, delta, ccc, dio, dso, dpo, ref, hist}` – Vorräte,
+  Forderungen, Verbindlichkeiten, Kapitalbindungsdauer; `delta` (Kapitalbindung gegenüber der Branche) steckt in den
+  Nettoschulden. Öffentlich: die Aktion `geo` (Karte) trägt bei Spielerfirmen `wh[] {kind, region}` (Werk und Lager, ohne Verträge).
 - Admin (Testbetrieb und Spielleitung): `firmScEvent {value: {id, sup?, kind: 'teil'|'total'|'insolvenz'|'mangel'}}` löst eine
-  Störung bei einem Lieferanten aus; `scIndexJump {value: {i, jump}}` setzt einen Sprung im Einkaufsindex `i`. Beide ohne
-  Knopf in der Oberfläche (nur über die Admin-Schnittstelle).
+  Störung bei einem Lieferanten aus; `firmScLogEvent {value: {id, kind: 'streik'|'spedinsolvenz'|'brand'}}` eine Störung der
+  Logistik (Stufe 2); `scIndexJump {value: {i, jump}}` setzt einen Sprung im Einkaufsindex `i`. Alle ohne Knopf in der
+  Oberfläche (nur über die Admin-Schnittstelle).
 - `firmKey {op: 'hire', id, over?}` (Bewerbung aus `firm.depth.cands`: je Rolle `depth.candsN` Personen mit `trait {id, label, pro, con}`,
   `fee`, `salary`, `net`, `pow`, `hired`, `talked`, `wb`/`wbLabel` erst nach dem Gespräch; das Antrittsgeld zieht aus dem
   Quartalsbudget, `over: true` überzieht mit Aufschlag), `{op: 'talk', id, over?}` (Gespräch: Kosten `depth.talkCost`, deckt die
