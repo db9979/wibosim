@@ -119,6 +119,8 @@ test('Produkte: Markteinführung wird Produkt, Kurve über die Quartale, Relaunc
   for (let i = 0; i < R.PROD_MAX; i++) D.launch(g.firm, pf, s, { name: `Neu${i}`, kind: 'std', size: 'klein' }, 0.02);
   assert.equal(pf.products.length, R.PROD_MAX);
   assert.ok(!pf.products.includes(x) && pf.prodOld.some((y) => y.name === 'Wärmepilot'));
+  // verdrängt: fällt auf die Restwirkung, behält nicht seine volle Wirkung
+  assert.ok(Math.abs(x.cur - 0.1 * R.PROD_RESIDUAL) < 1e-6, `Restwirkung statt voller Wirkung (${x.cur})`);
   // Ansicht und öffentlich
   const v = g.firm.view(p).firm;
   assert.equal(v.depth.products.length, R.PROD_MAX);

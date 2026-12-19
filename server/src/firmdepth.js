@@ -112,8 +112,13 @@ export function launch(F, pf, s, x, rel, { succOf = null } = {}) {
     retire(F, pf, pred, `abgelöst durch ${p.name}`);
   }
   step(F, pf, s, p, R.prodCurve(0).w);
-  // Höchstzahl: das älteste Produkt läuft aus (seine Restwirkung bleibt)
-  while (pf.products.length > R.PROD_MAX) retire(F, pf, pf.products.reduce((a, y) => (y.r0 < a.r0 ? y : a), pf.products[0]), 'vom Markt genommen (Platz für neue Produkte)');
+  // Höchstzahl: das älteste Produkt läuft aus und fällt wie jedes auslaufende Produkt auf seine Restwirkung
+  // (vorher blieb seine volle Wirkung für immer stehen: häufige Neueinführungen stapelten so Gewinnniveau)
+  while (pf.products.length > R.PROD_MAX) {
+    const old = pf.products.reduce((a, y) => (y.r0 < a.r0 ? y : a), pf.products[0]);
+    if (old.cur > R.PROD_RESIDUAL * old.peak) step(F, pf, s, old, R.PROD_RESIDUAL);
+    retire(F, pf, old, 'vom Markt genommen (Platz für neue Produkte)');
+  }
   return p;
 }
 function retire(F, pf, x, how) {

@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.225.0', date: '2026-12-19', title: 'Lieferkette Stufe 0: Produkte mit Stückrechnung', items: [
+    { type: 'neu', text: 'Meine Firma, Produkte: Jedes Produkt zeigt Absatz je Quartal, Preis und Stückkosten, Marge, Deckungsbeitrag, Lagerart und eine aufklappbare Stückliste mit den Vorprodukten.' },
+    { type: 'neu', text: 'Preisklasse günstig, mittel oder hochwertig: Wahl an der letzten Projektstufe oder beim Relaunch. Sie verteilt den Beitrag anders auf Menge und Marge, der erwartete Gewinn bleibt gleich.' },
+    { type: 'neu', text: 'Qualität von 0 bis 100 aus der Projektführung; liegt sie unter dem Anspruch der Preisklasse, sinkt die Zufriedenheit der Großkunden.' },
+    { type: 'neu', text: 'Nachfolgeprodukte: Ein Projekt kann ein bestehendes Produkt ablösen, übernimmt Erfahrung, Qualität und für eine Weile einen Teil der Kundschaft.' },
+    { type: 'besser', text: 'Bestehende Produkte wirken genau wie vorher; ihre Qualität zählt nicht.' },
+    { type: 'fix', text: 'Wird bei mehr als 4 Produkten das älteste vom Markt genommen, fällt es auf seine Restwirkung, statt seine volle Wirkung zu behalten.' },
+  ] },
   { version: '0.224.0', date: '2026-12-18', title: 'Nutzungsstatistik verständlicher', items: [
     { type: 'besser', text: 'Admin, Daten → Nutzung: neuer Bereich „Meine Firma“ für alle Aktionen der Spielerfirma; weitere Aktionen (Markttexte, Karte, Aktionärskampagnen, Karriere, Saisonziele, Leserbriefe) ihren Bereichen zugeordnet. „Sonstiges“ ist damit leer.' },
     { type: 'besser', text: 'Funktionen und Reiter in Klartext statt interner Namen (z. B. „Meine Firma › Übersicht“ statt „gruender › firmtab“).' },
