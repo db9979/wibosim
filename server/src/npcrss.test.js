@@ -200,6 +200,9 @@ test('Firmenmeldungen: zweite Stufe – wartet nie, entscheidet später mit dens
   const g = setup();
   const old = { ...settings.game };
   Object.assign(settings.game, { npcRssEvents: true, npcRssLlm: true, npcRssLlmVerify: true, npcRssLlmPerHour: 20, npcRssPerDay: 20, npcRssCoolFirmH: 0, npcRssCoolKindH: 0, newsBudget: false });
+  // kein zweiter Versuch: ob er kommt, hängt von der Länge der Warteschlange im Moment der Ablehnung ab (wackelte in CI)
+  const oldRetry = settings.news.llmRetry;
+  settings.news.llmRetry = false;
   try {
     const H1 = 'Neuer Chef erbt eine gefährliche Baustelle beim Autobauer';        // unsicher, Modell: ja (Chefwechsel)
     const H2 = 'Streamingdienst streicht 400 Stellen';                              // sicher, Modell: sehr sicher nein → Veto
@@ -266,5 +269,5 @@ test('Firmenmeldungen: zweite Stufe – wartet nie, entscheidet später mit dens
     assert.equal(R2.state.log[0].decision, 'verworfen');
     assert.match(R2.state.log[0].why, /Neustart/);
     await g.npcRss.settle();
-  } finally { g.llm.setBackend(null); Object.assign(settings.game, old); }
+  } finally { g.llm.setBackend(null); Object.assign(settings.game, old); settings.news.llmRetry = oldRetry; }
 });
