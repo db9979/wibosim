@@ -278,6 +278,17 @@ export const CHECKS = [
           assert.ok(Math.abs(sh - 1) < 1e-6, `${where}: Stückliste ${pf.id}/${p.id} summiert sich zu ${sh}`);
           assert.ok(p.q >= 0 && p.q <= 100, `${where}: Qualität ${pf.id}/${p.id} = ${p.q}`);
         }
+        // Stufe 1 (Einkauf): Anteile je Vorprodukt summieren sich zu 1, Bestände im Rahmen, keine Verweise auf eingestellte
+        // Aktien ohne laufende Störung
+        if (pf.sc?.sup && pf.sc.plan) {
+          for (const [i, n] of Object.entries(pf.sc.plan.need ?? {})) {
+            if (!(n > 0)) continue;
+            const sh = pf.sc.sup.reduce((a, y) => a + (y.ins?.[i] ?? 0), 0);
+            assert.ok(Math.abs(sh - 1) < 1e-6, `${where}: Lieferantenanteile ${pf.id}/${i} summieren sich zu ${sh}`);
+          }
+          for (const [i, v] of Object.entries(pf.sc.stock ?? {})) assert.ok(v.days >= 0 && v.days <= v.tgt * 1.0001 + 1e-6, `${where}: Bestand ${pf.id}/${i} = ${v.days} Tage (Ziel ${v.tgt})`);
+          for (const y of pf.sc.sup) if (y.npc && g.stocks.get(y.npc)?.delisted) assert.ok(y.out, `${where}: Lieferant ${y.npc} (${pf.id}) eingestellt ohne Störung`);
+        }
         for (const d of pf.sc?.dec ?? []) assert.ok(d.due >= g.day - 1, `${where}: Entscheidung ${d.id} (${pf.id}) mit Frist ${d.due} nicht umgesetzt (Tag ${g.day})`);
       }
       const ix = g.scIndex;

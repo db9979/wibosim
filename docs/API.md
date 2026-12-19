@@ -1025,6 +1025,20 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   Entscheidung, `firmScAuto {area, mode}` stellt den Autopiloten eines Bereichs (`einkauf`, `logistik`, `vertrieb`;
   Modi aus dem Katalog `sc`). `scIndexView` (jeder Spieler) → `{scIndex}`: Einkaufsindizes (in Stufe 0 alle bei 0, solange
   `firmScPrices` aus ist).
+- Lieferkette Stufe 1, Einkauf (`firmScStage` ≥ 1): `firm.depth.sc.buy` mit `amp` (`gruen`|`gelb`|`rot`), `ampText`,
+  `dev {ab, posten[{k: 'preis'|'ausfall'|'nacharbeit'|'lager'|'gebuehr', area, plan, ist, ab, paid?}]}` (Abweichung des laufenden Quartals, positiv =
+  unter Plan), `E`, `inputs[] {id, label, via, need, x, hist[], sups[{id, name, share, frame, out}], stock {days, tgt, max, std},
+  second, avail, mode}`, `sups[] {id, name, npc, region, regionLabel, rel, qual, sur, ins[{in, label, share}], w, con {kind, end,
+  left, fee}, warn, spec, out {kind, label, f, until, left}, offers[{id, name, npc, rel, qual, sur, short}]}`, `plan`, `ledger`,
+  `risk {m, d}`, `opts {stock, frameFee, setup, holdRate, spotPrem, store, storeLabel}`. Entscheidungsarten `ausfall`, `ersatz`,
+  `vertragsende`, `warnung` (Bereich `einkauf`) laufen über `firmScDecide`.
+  `firmScSupplier {op, ...}` (nur der Gründer): `{op: 'contract', sup, kind: 'rahmen'|'spot', q: 2|4}`,
+  `{op: 'second', in, on, over?}` (Einrichtung aus dem Quartalsbudget), `{op: 'stock', in, days: 0|5|10|20}` (höchstens nach
+  Lagerart), `{op: 'switch', sup, offer, over?}` (Angebot aus `sups[].offers`, Kosten aus dem Quartalsbudget). Öffentlich:
+  `firm.depth.suppliers[] {name, npc, share, warn}` (drei größte Lieferanten) im Firmenporträt.
+- Admin (Testbetrieb und Spielleitung): `firmScEvent {value: {id, sup?, kind: 'teil'|'total'|'insolvenz'|'mangel'}}` löst eine
+  Störung bei einem Lieferanten aus; `scIndexJump {value: {i, jump}}` setzt einen Sprung im Einkaufsindex `i`. Beide ohne
+  Knopf in der Oberfläche (nur über die Admin-Schnittstelle).
 - `firmKey {op: 'hire', id, over?}` (Bewerbung aus `firm.depth.cands`: je Rolle `depth.candsN` Personen mit `trait {id, label, pro, con}`,
   `fee`, `salary`, `net`, `pow`, `hired`, `talked`, `wb`/`wbLabel` erst nach dem Gespräch; das Antrittsgeld zieht aus dem
   Quartalsbudget, `over: true` überzieht mit Aufschlag), `{op: 'talk', id, over?}` (Gespräch: Kosten `depth.talkCost`, deckt die

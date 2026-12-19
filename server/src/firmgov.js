@@ -11,6 +11,7 @@
 //    Ende immer über Firms.end (→ #close: Auszahlung, Rangliste, Meldung).
 //  – Analysten (Börsenzeitung, Rivalen) mit Kursziel; Unternehmer-Rangliste und Ruhmeshalle.
 import * as M from './firmmodel.js';
+import * as SC from './firmsc.js';   // Lieferkette: Lieferant im Text der Insiderinformation „Lieferproblem“
 import { milePoints } from './firmrules.js';
 import { SECTORS } from './world.js';
 import { RATINGS } from './ratings.js';
@@ -162,9 +163,11 @@ export function insiderDay(F, pf, s) {
     // Großauftrag – gleiches Vorzeichen, gleiche Größe, das Mittel bleibt null)
     if (e.kind === 'produkt' && !(pf.projects ?? []).some((x) => !x.jv || x.jv.lead)) e.kind = 'grossauftrag';
     f.gbias = (1 + (f.gbias ?? 0)) / (1 + e.x) - 1;      // nur die Wahrheit ändert sich, der Konsens nicht
-    pf.inside = [...(pf.inside ?? []), { id: uid(3), day: g.day, report: pf.reports, kind: e.kind, x: e.x, published: false }].slice(-6);
+    // Lieferkette Stufe 1: „Lieferproblem“ nennt einen echten Lieferanten der Firma (gleicher Betrag, kein Zusatzereignis)
+    const txt = e.kind === 'lieferproblem' ? SC.insideText(F, pf) : null;
+    pf.inside = [...(pf.inside ?? []), { id: uid(3), day: g.day, report: pf.reports, kind: e.kind, x: e.x, published: false, ...(txt ? { text: txt } : {}) }].slice(-6);
     const I = M.INSIDE[e.kind];
-    F.tell(pf, `Vertraulich: Insiderinformation ${pf.name}`, `${I.text} – Auswirkung etwa ${pct(e.x, 0)} auf das Quartalsergebnis. Eigengeschäfte sind gesperrt, bis ihr das per Ad-hoc-Meldung veröffentlicht (Vorschlag: „${M.ADHOC[I.adhoc].label}“, ${sizeWord(M.sizeFor(e.x))}).`);
+    F.tell(pf, `Vertraulich: Insiderinformation ${pf.name}`, `${txt ?? I.text} – Auswirkung etwa ${pct(e.x, 0)} auf das Quartalsergebnis. Eigengeschäfte sind gesperrt, bis ihr das per Ad-hoc-Meldung veröffentlicht (Vorschlag: „${M.ADHOC[I.adhoc].label}“, ${sizeWord(M.sizeFor(e.x))}).`);
     F.touch();
   }
 }

@@ -671,7 +671,7 @@ export function publicView(F, pf) {
   let share = null;
   try { const x = shareNow(F, pf); share = { now: x.share, rank: x.rank, n: x.n, hist: pf.shareHist.map((h) => ({ day: h.day, share: h.share })) }; } catch { share = null; }
   return {
-    products: pf.products.map((x) => ({ name: x.name, phase: R.PHASES[x.phase] ?? x.phase, ...SC.productPublic(x) })), prodOld: pf.prodOld.slice(0, 4).map((x) => ({ name: x.name, how: x.how })),
+    products: pf.products.map((x) => ({ name: x.name, phase: R.PHASES[x.phase] ?? x.phase, ...SC.productPublic(x) })), ...(SC.supPublic(F, pf) ? { suppliers: SC.supPublic(F, pf) } : {}), prodOld: pf.prodOld.slice(0, 4).map((x) => ({ name: x.name, how: x.how })),
     share, keys: pf.keys.map((k) => ({ title: R.KEY_ROLES[k.role]?.title ?? k.role, name: k.name, str: k.str })),
     miles: R.MILESTONES.filter((m) => pf.miles[m.id]).map((m) => ({ id: m.id, label: m.label, art: m.art, pts: m.pts, day: pf.miles[m.id].day })), milePts: R.milePoints(pf.miles),
   };

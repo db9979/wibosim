@@ -1308,6 +1308,15 @@ export class Firms {
   product(p, o) { return D.product(this, p, o); }
   scDecide(p, o) { return SC.decide(this, p, o); }   // Lieferkette: Entscheidung (firmsc.js)
   scAuto(p, o) { return SC.setAuto(this, p, o); }
+  scSupplier(p, o) { return SC.supplier(this, p, o); }   // Lieferkette Stufe 1: Einkauf (Vertrag, Zweitlieferant, Bestand, Wechsel)
+  /** Spielleitung: Störung eines Lieferanten auslösen (Lieferkette Stufe 1, Testbetrieb) */
+  adminScEvent(id, sup, kind) {
+    const pf = this.get(id);
+    if (!pf || pf.status === 'closed' || pf.status === 'ipo') throw new Error('Unbekannte oder nicht aktive Firma');
+    const r = SC.adminEvent(this, pf, sup, String(kind ?? ''));
+    this.#note(`Spielleitung: ${r.kind === 'mangel' ? 'Qualitätsmangel' : r.kind === 'teil' ? 'Teilausfall' : r.kind === 'total' ? 'Totalausfall' : 'Insolvenz'} bei ${r.name} (Lieferant von ${pf.name}) ausgelöst`, pf.id);
+    return r;
+  }
   keyPerson(p, o) { return D.key(this, p, o); }
   buyFirm(p, o) { return BUY.buy(this, p, o); }
   adminBuyStop(id) { const r = BUY.adminStop(this, id); this.#note(`Spielleitung: ${r.label} gestoppt`, id); return r; }
@@ -1762,6 +1771,7 @@ export function firmActions(game, need) {
     // Lieferkette (firmsc.js): Entscheidungen, Autopilot je Bereich, Einkaufsindizes (lesend)
     firmScDecide: (p, m) => ({ firm: game.firm.scDecide(need(p), { id: m.id, opt: m.opt }) }),
     firmScAuto: (p, m) => ({ firm: game.firm.scAuto(need(p), { area: m.area, mode: m.mode }) }),
+    firmScSupplier: (p, m) => ({ firm: game.firm.scSupplier(need(p), { op: m.op, sup: m.sup, kind: m.kind, q: m.q, in: m.in, on: m.on, days: m.days, offer: m.offer, over: m.over === true }) }),
     scIndexView: () => ({ scIndex: game.scIndex?.view() ?? null }),
     firmKey: (p, m) => ({ firm: game.firm.keyPerson(need(p), { op: m.op, id: m.id, to: m.to, role: m.role, over: m.over === true }) }),
     firmBuy: (p, m) => ({ firm: game.firm.buyFirm(need(p), { op: m.op, target: m.target, prem: m.prem, asSub: m.asSub === true }) }),

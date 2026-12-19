@@ -41,6 +41,7 @@ export function soakSettings() {
     spinoffNoticeDays: 2, mergerDays: 3, mergerFailProb: 0.3,
     // Nachrichten zwischen Schluss und Eröffnung wie im Betrieb (in Tests sonst ohne Dämpfung und Deckel): Prüfung der Eröffnungslücke
     closedNewsImpact: 0.5, closedNewsCap: 0.03, openGapNewsCap: 0.06, newsBudget: true,
+    firmScStage: 1, firmScPrices: true,   // Lieferkette Stufe 1 (Einkauf) wie im Betrieb: Invarianten „Lieferkette“
   });
   settings.news.enabled = false;
 }

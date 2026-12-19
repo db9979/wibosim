@@ -319,7 +319,11 @@ function drawQuarter(s, macro) {
   const drift = quarterDrift(s, macro);
   // verborgene Schieflage (npcshort.js: zutreffende Leerverkäufer-Studie): die nächsten Quartale enttäuschen um tilt.v
   const tilt = Number.isFinite(s.fund?.tilt?.v) ? s.fund.tilt.v : 0;
-  return { surprise: clamp(gauss() * 0.04 + drift + 0.005 + tilt, -0.4, 0.4), drift, cutF: 1 };
+  // Schwankungsbudget der Lieferkette (firmsc.js, docs/LIEFERKETTE.md 2.7): Spielerfirmen mit aktivem Einkauf – die
+  // Abweichungen der Lieferkette ersetzen diesen Anteil der Streuung. Nur die Höhe des Zugs ändert sich, nicht die Zahl.
+  const sv = s.fund?.scVar;
+  const k = Number.isFinite(sv) && sv > 0 ? Math.sqrt(1 - Math.min(0.6, sv)) : 1;
+  return { surprise: clamp(gauss() * 0.04 * k + drift + 0.005 + tilt, -0.4, 0.4), drift, cutF: 1 };
 }
 
 /**

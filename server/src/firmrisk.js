@@ -64,7 +64,11 @@ export function coverOf(pf, inst) {
 }
 /** offenes Preisrisiko: Treffer eines einfachen Schocks auf alle Instrumente als Anteil am Quartalsgewinn */
 export function openRisk(pf) {
-  return INSTS.reduce((a, k) => a + SHOCK.k * shareOf(pf.sector, k) * (1 - coverOf(pf, k)), 0);
+  const e = INSTS.reduce((a, k) => a + SHOCK.k * shareOf(pf.sector, k) * (1 - coverOf(pf, k)), 0);
+  // Lieferkette Stufe 1 (firmsc.js syncRisk): Materialteil gegenüber Standardverträgen – mit Standardverträgen 0 (gleiche
+  // Note, gleicher Multiple wie ohne Lieferkette), mehr Rahmenverträge senken, weniger erhöhen das offene Risiko
+  const m = pf.sc?.risk?.d;
+  return Number.isFinite(m) && m ? Math.max(0, e + m) : e;
 }
 /** Schwankung des Quartalsgewinns (Standardabweichung der Veränderungen, letzte sechs Quartale) */
 export function earnVol(s) {

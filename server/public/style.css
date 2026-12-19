@@ -5203,8 +5203,48 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
 .sc-decs { list-style: none; margin: 0 0 10px; padding: 0; }
 .sc-dec { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .firm-opt.rec { border-color: var(--accent); }
+/* Lieferkette Stufe 1: Reiter Einkauf */
+.sc-buyhead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
+.sc-buyhead p { margin: 0; }
+.sc-amp { display: grid; grid-template-columns: 14px auto; grid-template-rows: auto auto; column-gap: 6px; align-items: center; padding: 6px 10px; border-radius: 10px; background: var(--panel2); min-width: 0; }
+.sc-amp i { grid-row: 1 / span 2; width: 12px; height: 12px; border-radius: 50%; background: var(--up); }
+.sc-amp.warn i { background: var(--gold); }
+.sc-amp.bad i { background: var(--down); }
+.sc-amp small { font-size: 11px; color: var(--muted); }
+.sc-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.sc-auto small { margin-right: 2px; }
+.sc-buy button.chip, .sc-chips button.chip { border: 1px solid var(--line); min-height: 30px; padding: 3px 11px; font: inherit; font-size: 12px; cursor: pointer; color: var(--text); }
+.sc-buy button.chip.on { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
+.sc-buy button.chip:disabled { cursor: default; opacity: .6; }
+.sc-ins { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.sc-in, .sc-sup { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); min-width: 0; }
+.sc-in.bad, .sc-sup.out { border-color: color-mix(in srgb, var(--down) 60%, var(--line)); }
+.sc-in p, .sc-sup p { margin: 4px 0; }
+.sc-in-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.sc-in-h > b { margin-right: auto; overflow-wrap: anywhere; }
+.sc-idx { display: inline-flex; align-items: center; gap: 6px; }
+.sc-idx small { font-size: 11px; }
+.sc-spark { width: 96px; height: 26px; flex: none; }
+.sc-spark path { fill: none; stroke-width: 1.5; }
+.sc-spark .sc-spark-l { stroke: var(--accent); }
+.sc-spark .sc-spark-0, .sc-spark.empty path { stroke: var(--line); stroke-dasharray: 3 3; }
+.sc-supmini { list-style: none; margin: 4px 0; padding: 0; }
+.sc-supmini li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; font-size: 13px; padding: 2px 0; border-bottom: 1px dotted var(--line); }
+.sc-supmini li span { overflow-wrap: anywhere; }
+.sc-stock { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.sc-stock small { font-size: 12px; }
+.sc-stockbar { display: block; height: 8px; border-radius: 999px; background: var(--panel3); overflow: hidden; }
+.sc-stockbar i { display: block; height: 100%; background: var(--up); border-radius: 999px; }
+.sc-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.sc-offers ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.sc-offers li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px dotted var(--line); }
+.sc-offers li span { display: flex; flex-direction: column; min-width: 0; }
+.sc-offers li small { font-size: 11px; }
 @media (max-width: 560px) {
   .sc-unit { grid-template-columns: minmax(0, 1fr); }
+  .sc-buyhead { grid-template-columns: minmax(0, 1fr); }
+  .sc-ins { grid-template-columns: minmax(0, 1fr); }
+  .sc-sup .sc-unit { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /* ---------- Meine Firma: Überblick & Kommunikation (D1) */
 .fi-grid { margin-bottom: 14px; }
