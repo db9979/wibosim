@@ -197,6 +197,7 @@ test('Vorkaufsvorsprung: Teilangebot bis unter 30 %, anteilig, Sitz und Stimme; 
   day(g, 3);
   Bd.s.fund.cr.n = 4;
   settings.game.firmBuyMaxPct = 200;
+  if (g.corp) g.corp.offers = [];   // zufällige Übernahmeangebote der Computerfirmen aus den drei Tagen stören die Prüfung nicht
   assert.throws(() => g.firm.league.bid(H, { prem: 2 }), /Mindestaufschlag/);
   // Abwehr 1: Kapitalerhöhung mit Bezugsrecht – knapper Anspruch fällt unter die Schwelle, die Gründergruppe wächst
   const sh0 = T2.s.shares, grp0 = g.firm.groupShares(T2.pf) / sh0, cash0 = T2.p.cash;

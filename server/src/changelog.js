@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.236.1', date: '2026-12-19', title: 'Technik: Etappe 3 nachgebessert', items: [
+    { type: 'fix', text: 'Die Firmenansicht schreibt keine Warnung mehr ins Protokoll, wenn die Buchhaltung für eine Firma noch keine Zahlen hat. Ein Test hing von zufälligen Übernahmeangeboten ab und ist jetzt stabil.' },
+  ] },
   { version: '0.236.0', date: '2026-12-19', title: 'Spielerfirmen: echte Gewinn- und Verlustrechnung (Etappe 3)', items: [
     { type: 'neu', text: 'Dritte Etappe der Buchführung: Die Konsensprognose einer Spielerfirma kommt jetzt aus einer Plan-Gewinn- und Verlustrechnung. Abschreibungen der Anlagen, Zinsen auf echte Kredite und Anleihekupons stehen darin mit ihren echten Beträgen.' },
     { type: 'neu', text: 'Neue Karte „Gewinn- und Verlustrechnung“ im Reiter Geld: Plan für das laufende Quartal, letztes und vorletztes Quartal, Einmaleffekte, bereinigtes und berichtetes Ergebnis je Aktie, alles in Euro.' },

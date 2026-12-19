@@ -1689,7 +1689,7 @@ export class Firms {
       nextReportIn: f ? f.nextEarningsDay - g.day : null, reports: pf.reports,
       quarters, balance: m ? { equity: m.eq, cash: m.cash ?? null, debt: m.debt, netDebt: m.nd ?? null, lev: Number.isFinite(m.lev) ? m.lev : null, ebitda: m.ebitda ?? null, ledger: !!f.bs.accV } : null,
       // Buchhaltung (firmacc.js): Bilanz mit Vorquartal und Kapitalfluss aus dem Hauptbuch (nur Gründergruppe)
-      acc: me && s ? (() => { try { const v = ACC.view(this, pf, s); for (const r of v.kf.last?.rows ?? []) r.label = I.ledgerLabel(r.k); return v; } catch (e) { console.warn('[buchhaltung/ansicht]', e.message); return null; } })() : null,
+      acc: me && s ? (() => { try { const v = ACC.view(this, pf, s); for (const r of v?.kf?.last?.rows ?? []) r.label = I.ledgerLabel(r.k); return v; } catch (e) { console.warn('[buchhaltung/ansicht]', e.message); return null; } })() : null,
       rating: f?.cr ? RATINGS[f.cr.n] : null, outlook: f?.cr?.outlook ?? null, growth: f?.g ?? null, rd: pf.rd, shares: s?.shares ?? 0,
       employees: s?.employees ?? null, consensus: f?.consensus ?? null, streak: f ? streakText(f) : '',
       // Gewinnniveau in € je Quartal (erwarteter Quartalsgewinn): Bezugsgröße, um Wirkungen „in % des Gewinnniveaus“ als € zu zeigen
