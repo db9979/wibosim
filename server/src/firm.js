@@ -910,6 +910,7 @@ export class Firms {
     try { LEG.dayAll(this); } catch (e) { console.warn('[firma/vermaechtnis]', e.message); }   // [Vermächtnis] Raten, Zinsvorteil
     try { NET.dayAll(this); } catch (e) { console.warn('[firma/netz]', e.message); }   // Lieferketten-Aufschlag, Mentoring
     try { RK.dayAll(this); } catch (e) { console.warn('[firma/risiko]', e.message); }   // Preisschocks, Frist des Bankgesprächs
+    for (const pf of this.active()) ACC.daily3(this, pf);   // Buchhaltung Stufe 3: Plan-GuV auf den Konsens des Tages abgleichen (fängt Fehler selbst)
     this.pushRev();
   }
   /** Gründergruppen benachrichtigen: „Meine Firma“ hat sich geändert (die Oberfläche lädt dann neu statt im Takt zu fragen) */

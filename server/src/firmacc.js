@@ -483,12 +483,17 @@ export function onCredit(F, kind, s, amount, extra = {}) {
       case 'payout': {
         if (!(amount > 0)) return;
         if (CUR.src === 'book' && CUR.capex && ledgerOf(F, pf, s)) {
-          // Stufe 2: Standorte, Lager, Fuhrpark und Langzeitprojekte als Investition (Anlagenspiegel, Abschreibung)
-          const c = CUR.capex, kd = R.ANL_KINDS[c.kind] ?? R.ANL_KINDS.erweiterung;
-          capex(a, { what: c.what ?? kd.label, cost: amount, life: c.life ?? kd.life, why: whyOk(CUR.why), fin: c.fin === 'FK_INV' ? 'FK_INV' : 'KASSE', pool: c.pool ?? null, day });
+          // Stufe 2: Standorte, Lager, Fuhrpark und Langzeitprojekte als Investition (Anlagenspiegel, Abschreibung).
+          // Stufe 3: Wirkung auf den Konsens nur über die Abschreibung (bei Investitionskredit auch die Zinsen) in der Plan-GuV
+          const c = CUR.capex, kd = R.ANL_KINDS[c.kind] ?? R.ANL_KINDS.erweiterung, fin = c.fin === 'FK_INV' ? 'FK_INV' : 'KASSE';
+          const af0 = afaPlan(a);
+          capex(a, { what: c.what ?? kd.label, cost: amount, life: c.life ?? kd.life, why: whyOk(CUR.why), fin, pool: c.pool ?? null, day });
+          if (planOf(F, pf, s)) planEvent(F, pf, s, { afa: afaPlan(a) - af0, zins: fin === 'FK_INV' ? (Math.max(0, s.fund.bs.kd ?? 0.04) * amount) / 4 : 0, what: c.what ?? kd.label, cost: amount });
         } else if (CUR.src === 'book') {
+          // Stufe 3: Einmalaufwand wirkt über die Wertbrücke (Kasse 1 : 1, notierte Firmen) statt über den Konsens
           const k = CUR.konto ?? R.costAccount(CUR.why);
-          cash(a, k, -amount, { why: whyOk(CUR.why), kind: 'einmal', day, text: R.account(k).label });
+          const valNfp = planOf(F, pf, s) && pf.status === 'listed' ? -amount : 0;
+          post(a, { why: whyOk(CUR.why), kind: 'einmal', cf: 'lfd', day, text: R.account(k).label, lines: [['KASSE', -amount], [k, amount]], valNfp });
         } else cash(a, 'EK_GRL', -amount, { why: 'ausschuettung', kind: 'kapital', cf: 'fin', day, text: 'Ausschüttung an die Inhaber' });
         break;
       }
@@ -496,7 +501,8 @@ export function onCredit(F, kind, s, amount, extra = {}) {
         if (!(amount > 0)) return;
         if (CUR.src === 'book') {
           const k = CUR.konto ?? R.incomeAccount(CUR.why);
-          cash(a, k, amount, { why: whyOk(CUR.why), kind: 'einmal', day, text: R.account(k).label });
+          const valNfp = planOf(F, pf, s) && pf.status === 'listed' ? amount : 0;
+          post(a, { why: whyOk(CUR.why), kind: 'einmal', cf: 'lfd', day, text: R.account(k).label, lines: [['KASSE', amount], [k, -amount]], valNfp });
         } else {
           const gez = Math.max(0, Math.round((s.shares ?? 0) * R.PAR) + (a.bal.EK_GEZ ?? 0));
           const x = Math.min(gez, amount);
@@ -568,6 +574,7 @@ function expectedNi(q, ni) {
  * Ergebnisverwendung, Dividende, Treasury und der Abgleich mit der heutigen Bilanz.
  */
 function closeShadow(F, pf, s, ni, extra) {
+  if (planOf(F, pf, s)) return close3(F, pf, s, ni, extra);
   const a = pf.acc, g = F.g, day = g.day ?? null, f = s.fund, b = f.bs, q = extra?.ev?.quarter ?? f.quarters?.at(-1);
   const bank = !!b.bank;
   const led = ledgerOf(F, pf, s);
@@ -677,8 +684,16 @@ export function onBond(F, pf, op, amount) {
 }
 /** Änderung des Gewinnniveaus (firminfo.track): nur gemerkt, keine Buchung (Plan, nicht Ist) */
 export function onLevel(pf, why, lv) {
-  if (!live(pf) || !Number.isFinite(lv) || !lv) return;
-  const k = whyOk(why);
+  if (!live(pf) || !Number.isFinite(lv)) return;
+  const k = whyOk(why), p3 = pf.acc.p3;
+  if (p3) {
+    // Stufe 3: Änderung des Gewinnniveaus aus einer Entscheidung (ohne den Teil, den die Plan-GuV schon kennt, z. B.
+    // Abschreibung einer Investition) – der Absorber ordnet sie den „Übrigen Betriebskosten“ zu
+    const x = lv - (p3.inTrack ?? 0);
+    p3.inTrack = 0;
+    if (Math.abs(x) > 1e-9) p3.lv[k] = (p3.lv[k] ?? 0) + x;
+  }
+  if (!lv) return;
   pf.acc.q.lv[k] = (pf.acc.q.lv[k] ?? 0) + lv;
 }
 
@@ -719,6 +734,9 @@ function switchStage(F, pf) {
   if (!s?.fund?.bs || s.fund.bs.bank) return;
   if (stage(F) >= 2 && !s.fund.bs.accV && !pf.acc?.e2fail) activate(F, pf, s);
   else if (stage(F) < 2 && s.fund.bs.accV) deactivate(F, pf, s);
+  // Stufe 3: Konsens aus der Plan-GuV (umgestellte Firmen ohne Rückfall)
+  if (stage(F) >= 3 && ledgerOf(F, pf, s) && !pf.acc.p3 && !pf.acc.e3fail) activate3(F, pf, s);
+  else if (stage(F) < 3 && pf.acc?.p3) deactivate3(F, pf);
 }
 
 /** Sachanlagen des Bestands (Eröffnung als Saldo) auf Anlagenarten mit eigener Nutzungsdauer verteilen */
@@ -930,7 +948,12 @@ export function disposeAsset(F, pf, s, what) {
   if (!ledgerOf(F, pf, s)) return false;
   const a = pf.acc, x = a.anl.find((y) => y.what === what && y.book > 0);
   if (!x) return false;
-  try { dispose(a, x.id, 0, { why: 'standorte', day: F.g.day }); mirror(pf, s); } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/abgang]', pf.id, e.message); }
+  try {
+    const af0 = afaPlan(a);
+    dispose(a, x.id, 0, { why: 'standorte', day: F.g.day });
+    if (planOf(F, pf, s)) planEvent(F, pf, s, { afa: afaPlan(a) - af0, zins: 0, what: `Abgang ${what}`, cost: 0 });
+    mirror(pf, s);
+  } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/abgang]', pf.id, e.message); }
   return true;
 }
 /** Buchungen der Steuerung als Investition (Stufe 2): o = { kind (R.ANL_KINDS), what, life, fin: 'KASSE' | 'FK_INV' } */
@@ -983,6 +1006,262 @@ export function onStake(F, pf, s, amount) {
   return true;
 }
 
+// ====================================================================== Stufe 3: GuV echt, Konsens aus der Plan-GuV (Abschnitt 15)
+// Ab firmAcc ≥ 3 ist die Plan-GuV (Treiber acc.drv) Quelle des Konsens: erwarteter Quartalsgewinn (ohne Prognose-Aufschlag)
+// = Plan-Ergebnis. Der Konsens-Absorber übernimmt fremde Konsensänderungen (Tagesrauschen, Gesetze, Rezession, neuer
+// Konsens nach den Zahlen) täglich in die Nachfrage d, Entscheidungen über das Gewinnniveau in „Übrige Betriebskosten“
+// (Übergangsposten bis E4). Abschreibungen und Zinsen des Plans folgen Anlagenspiegel, Krediten und Kupons; eine Wirkung
+// auf den Konsens haben davon nur Investitionen der Steuerung (Standorte, Lager, Fuhrpark, Langzeitprojekte: Abschreibung,
+// beim Investitionskredit auch Zinsen) und ihr Abgang. Investitionen und Kredite des Autopiloten (Ersatz, Erweiterung,
+// Verschuldungsziel, Abschmelzen der Überleitung) und Anleihen gleicht die Kapazität aus (Menge des Stammgeschäfts) – sie
+// verdienen ihre Kosten. Einmalaufwand und -ertrag der Steuerung wirken über die Wertbrücke (Kasse 1 : 1) statt über den
+// Konsens. Im Abschluss trifft das bereinigte Ergebnis genau den Quartalsgewinn q.eps (Markt-Residuum als Mengenabweichung);
+// berichtet wird q.ni (mit Einmaleffekten und Steuern mit Verlustvortrag). Die Treasury rechnet frei mit den echten
+// Zahlungen (Mindestkasse, Kreditlinie, Laufzeitkredit halbwegs zum Verschuldungsziel); die Überleitung b.br schmilzt über
+// BR_Q Quartale ab, ohne dass Nettoschulden, Schulden und Kasse der Note springen.
+
+/** Quartale, über die die Überleitung der Note (b.br) abgeschmolzen wird */
+export const BR_Q = 4;
+
+/** Plan-GuV ist für diese Firma Quelle des Konsens (Stufe 3, umgestellt) */
+export function planOf(F, pf, s = F?.stockOf?.(pf)) { return stage(F) >= 3 && !!pf?.acc?.p3 && ledgerOf(F, pf, s); }
+
+/** Zinsen des Plans je Quartal: Bank, Kreditlinie, Investitionskredite zum Schuldzins, Kupons der laufenden Anleihen */
+export function zinsPlan(pf, s, a = pf.acc) {
+  const kd = Math.max(0, s?.fund?.bs?.kd ?? 0.04);
+  const bank = ['FK_BANK', 'FK_RCF', 'FK_INV'].reduce((t, k) => t + val(a, k), 0);
+  const sc = pf.scale ?? 1;
+  const cp = (pf.bonds ?? []).filter((x) => x.status === 'live').reduce((t, x) => t + (x.face ?? 0) * sc * ((x.coupon ?? 0) / 100), 0);
+  return (kd * Math.max(0, bank) + cp) / 4;
+}
+/** Plan-GuV aus den Treibern rechnen und (gerundet, für Anzeige und Diagnose) merken */
+function replan(a, day) {
+  const p = R.planGuv(a.drv);
+  a.plan = { ...roundObj(p), d: Math.round((a.drv.d ?? 1) * 1e4) / 1e4, at: day };
+  return p;
+}
+
+/**
+ * Umstellen auf Stufe 3 (Hauptbuch maßgeblich, Stufe 2): Treiber kalibriert auf die wahre Erwartung mit den echten
+ * Abschreibungen und Zinsen, Absorber auf den Konsens. Sprungprüfung wie bei Stufe 2 (innerer Wert, Konsens, Buchwert je
+ * Aktie, Note) und Plan-Ergebnis = Konsens; sonst bleibt die Firma auf Stufe 2 (acc.e3fail) mit Meldung an die Spielleitung.
+ */
+export function activate3(F, pf, s = F.stockOf(pf)) {
+  if (!ledgerOf(F, pf, s) || pf.acc.p3) return false;
+  const a = pf.acc, g = F.g, day = g.day ?? 0;
+  const pre = jumpProbe(g, s);
+  const snap = JSON.stringify({ drv: a.drv, plan: a.plan });
+  try {
+    const E = expE(s);
+    const cal = R.calibrate({ E: calE(E, s), m: baseMargin(s), afa: afaPlan(a), zins: zinsPlan(pf, s, a), kalMin: kalMinOf(F), ...paramsOf(F, pf) });
+    a.drv = cal.drv;
+    a.p3 = { day, lv: {}, inTrack: 0, brN: 0, ev: [], gap: 0 };
+    R.solveD(a.drv, E);
+    const p = replan(a, day);
+    a.p3.gap = p.ni - E;
+    const why = jumpWhy(pre, jumpProbe(g, s)) ?? (Math.abs(a.p3.gap) > 1e-6 * Math.max(1, Math.abs(E)) ? `Plan-Ergebnis ${Math.round(p.ni)} ≠ Konsens ${Math.round(E)}` : null);
+    if (why) throw new Error(why);
+  } catch (e) {
+    const o = JSON.parse(snap);
+    a.drv = o.drv; a.plan = o.plan;
+    delete a.p3;
+    a.e3fail = { day, why: e.message };
+    F.adminNote?.(`Buchhaltung Stufe 3: ${pf.name} bleibt auf Stufe 2 (${e.message})`, pf.id);
+    return false;
+  }
+  a.e3 = { day, E: Math.round(expE(s)), U: Math.round(a.plan.U), br: s.fund.bs.br ? { cash: Math.round(s.fund.bs.br.cash ?? 0), debt: Math.round(s.fund.bs.br.debt ?? 0) } : null };
+  F.adminNote?.(`Buchhaltung Stufe 3: ${pf.name} umgestellt – Konsens aus der Plan-GuV (Quartalsumsatz ${(a.plan.U / 1e6).toFixed(1)} Mio. €, Abschreibungen ${(a.plan.afa / 1e6).toFixed(1)} Mio. €, Zinsen ${(a.plan.zins / 1e6).toFixed(1)} Mio. €)${s.fund.bs.br ? `; Überleitung der Note schmilzt über ${BR_Q} Quartale ab` : ''}; Wert und Note unverändert`, pf.id);
+  return true;
+}
+/** Zurück auf Stufe 2: Plan-GuV nur noch Anzeige (der Abschluss kalibriert wieder je Quartal); nichts springt */
+export function deactivate3(F, pf) {
+  const a = pf?.acc;
+  if (!a?.p3) return false;
+  a.e3 = { ...(a.e3 ?? {}), back: F.g.day };
+  delete a.p3;
+  return true;
+}
+
+/**
+ * Abgleich der Plan-GuV (täglich und nach dem Abschluss): 1. Abschreibungen und Zinsen des Plans auf Anlagenspiegel,
+ * Kredite und Kupons – was keine Entscheidung der Steuerung ist, gleicht die Kapazität aus (Plan-Ergebnis bleibt);
+ * 2. Konsens-Absorber: Entscheidungen über das Gewinnniveau seit dem letzten Abgleich in „Übrige Betriebskosten“, der Rest
+ * der Konsensänderung in die Nachfrage d. Danach gilt Plan-Ergebnis = erwarteter Quartalsgewinn (p3.gap ≈ 0).
+ */
+export function sync3(F, pf, s = F.stockOf(pf)) {
+  if (!planOf(F, pf, s)) return null;
+  const a = pf.acc, p3 = a.p3, drv = a.drv;
+  try {
+    const afa = afaPlan(a), zins = zinsPlan(pf, s, a);
+    const dCost = (afa - (drv.afa ?? 0)) + (zins - (drv.zins ?? 0));
+    drv.afa = afa; drv.zins = zins;
+    if (Math.abs(dCost) > 1e-9) R.shiftCapacity(drv, dCost);
+    const target = expE(s);
+    const ni0 = R.planGuv(drv).ni;
+    const dec = Object.values(p3.lv ?? {}).reduce((t, x) => t + (Number.isFinite(x) ? x : 0), 0);
+    if (dec) { drv.fix ??= {}; drv.fix.KAL = (drv.fix.KAL ?? 0) - (R.planEbt(ni0 + dec) - R.planEbt(ni0)); }
+    p3.lv = {};
+    p3.inTrack = 0;
+    R.solveD(drv, target);
+    const p = replan(a, F.g.day ?? null);
+    p3.gap = p.ni - target;
+    p3.at = F.g.day ?? null;
+    return p;
+  } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/plan]', pf.id, e.message); return null; }
+}
+
+/**
+ * Entscheidung mit Wirkung auf die Plan-GuV (Stufe 3): Abschreibung bzw. Zinsen ändern sich um afa bzw. zins, der Konsens
+ * folgt dem Plan-Ergebnis (notierte Firmen innerhalb der Neubewertung von firmops.mut). Gibt die Änderung des
+ * Plan-Ergebnisses zurück.
+ */
+function planEvent(F, pf, s, { afa = 0, zins = 0, what = '', cost = 0 }) {
+  const a = pf.acc, drv = a.drv, f = s.fund;
+  const ni0 = R.planGuv(drv).ni;
+  drv.afa = (drv.afa ?? 0) + afa;
+  drv.zins = (drv.zins ?? 0) + zins;
+  const p = replan(a, F.g.day ?? null);
+  const dNi = p.ni - ni0;
+  if (!dNi) return 0;
+  f.consensus = Math.max(0.01, f.consensus + (dNi / Math.max(1, s.shares ?? 1)) * (1 + (f.gbias ?? 0)));
+  a.p3.inTrack = (a.p3.inTrack ?? 0) + dNi;
+  a.p3.ev.unshift({ day: F.g.day ?? null, what: String(what).slice(0, 60), cost: Math.round(cost), afa: Math.round(afa), zins: Math.round(zins), dNi: Math.round(dNi) });
+  if (a.p3.ev.length > 8) a.p3.ev.length = 8;
+  return dNi;
+}
+
+/** Tageslauf (firm.newDay, nach den Fundamentaldaten des Tages): Plan-GuV abgleichen */
+export function daily3(F, pf) {
+  const s = F.stockOf(pf);
+  if (planOf(F, pf, s)) sync3(F, pf, s);
+}
+
+/**
+ * Quartalsabschluss auf Stufe 3 (credit.onEarnings): Steuern und Dividende des Vorquartals zahlen, echte Abschreibungen
+ * und Zinsen, laufendes Geschäft aus der Plan-GuV mit dem Markt-Residuum als Mengenabweichung im Stammgeschäft (das
+ * bereinigte Ergebnis trifft genau den Quartalsgewinn ni = q.eps × Aktien; schon gebuchte laufende Posten wie Kupons zählen
+ * dazu, Einmaleffekte nicht), Ersatzinvestitionen, Umlaufvermögen, freie Treasury, Abschluss mit Steuern (Verlustvortrag).
+ * Schreibt das berichtete Ergebnis an den Quartalseintrag (q.ni, q.epsRep) und gleicht danach den Plan ab.
+ */
+function close3(F, pf, s, ni, extra) {
+  const a = pf.acc, g = F.g, day = g.day ?? null, f = s.fund, b = f.bs, q = extra?.ev?.quarter ?? f.quarters?.at(-1);
+  const vb = -(a.bal.VB_SONST ?? 0);
+  if (vb > 0) cash(a, 'VB_SONST', -vb, { why: 'steuern', kind: 'op', day, text: 'Steuern des Vorquartals gezahlt' });
+  payDividend(a, Infinity, { day });
+  keepCash(a, day);
+  // schon gebuchte Posten des Quartals: laufende (Kupons) gehören zum bereinigten Ergebnis, Einmaleffekte nicht
+  let rec = 0, once = 0;
+  for (const [key, x] of Object.entries(a.q.rows)) {
+    const [k, , kind] = key.split('|');
+    if (!R.isPL(k) || kind === 'abschluss') continue;
+    if (kind === 'einmal') once -= x; else rec -= x;
+  }
+  const afa = depreciate(a, { day });
+  const kd = Math.max(0, b.kd ?? 0.04);
+  const zins = (kd * (finDebt(a) - val(a, 'FK_ANL'))) / 4;
+  if (zins > 0) cash(a, 'FIN_A', -zins, { why: 'zinsen', kind: 'op', day, text: 'Zinsen auf Finanzschulden' });
+  // Plan-GuV des Quartals; Markt-Residuum als Mengenabweichung (Deckungsbeitrag, höchstens −80 % Umsatz, Rest KAL)
+  const p = R.planGuv(a.drv);
+  const need = R.planEbt(ni) + afa + zins - rec;
+  let U = p.U, MAT = p.MAT, ENER = p.ENER, LOG = p.LOG;
+  const cm = Math.max(0.05, (p.U - p.MAT - p.ENER - p.LOG) / Math.max(1, p.U));
+  const r = need - p.ebitda;
+  let dU = r / cm, dKal = 0;
+  if (dU < -0.8 * p.U) { dU = -0.8 * p.U; dKal = -(r - dU * cm); }
+  const k = dU / Math.max(1, p.U);
+  U += dU; MAT += p.MAT * k; ENER += p.ENER * k; LOG += p.LOG * k;
+  const lines = [['ERL.base', -U], ['MAT', MAT], ['ENER', ENER], ['LOG', LOG], ['PERS', p.PERS], ['KAL', p.KAL + dKal]];
+  for (const kk of ['STO', 'SBA', 'MKT', 'FUE']) if (p[kk]) lines.push([kk, p[kk]]);
+  const net = lines.reduce((t, l) => t + l[1], 0);
+  post(a, { why: 'markt', kind: 'op', cf: 'lfd', day, text: `Geschäft des Quartals ${q?.label ?? ''}`.trim(), lines: [...lines, ['KASSE', -net]] });
+  // Ersatzinvestitionen (Abschreibungen plus Wachstum)
+  const capexAmt = afa * (1 + Math.max(0, f.g ?? 0) / 4);
+  if (capexAmt > 0) capex(a, { what: 'Ersatz- und Erweiterungsinvestitionen', cost: capexAmt, life: R.ANL_KINDS.ausstattung.life, why: 'investition', pool: 'ersatz', day });
+  if (a.wcMode === 'tage') {
+    const d = paramsOf(F, pf).days;
+    const tgt = { UV_VOR: (MAT * d.dio) / 91, UV_FORD: (U * d.dso) / 91, VB_LUL: -((MAT + ENER + LOG) * d.dpo) / 91 };
+    const wl = [];
+    let tot = 0;
+    for (const [kk, v] of Object.entries(tgt)) { const dd = v - (a.bal[kk] ?? 0); if (Math.abs(dd) > 1e-6) { wl.push([kk, dd]); tot += dd; } }
+    if (wl.length) post(a, { why: 'umlauf', kind: 'op', cf: 'lfd', day, text: 'Umlaufvermögen (Tage)', lines: [...wl, ['KASSE', -tot]] });
+  }
+  keepCash(a, day);
+  treasury3(F, pf, s, { e: extra?.e ?? 0, day });
+  const rep = closeQuarter(a, { day, at: null, label: q?.label ?? null });
+  const shares = Math.max(1, s.shares ?? 1);
+  rep.adj = r2(ni); rep.once = r2(once); rep.dev = r2(dU / Math.max(1, p.U)); rep.plan = roundObj(p);
+  if (q) { q.ni = Math.round(rep.guv.ni); q.epsRep = r2(rep.guv.ni / shares); }
+  const div = Number(extra?.div) || 0;
+  if (div > 0) declareDividend(a, div, { day });
+  a.rcfMax = rcfMaxOf(a);
+  rep.cmp = compare(a, b);
+  rep.ni = Math.round(ni); rep.target = Math.round(ni);
+  sync3(F, pf, s);
+  return rep;
+}
+
+/**
+ * Freie Treasury (Stufe 3, im Abschluss): Nettoschulden aus den echten Zahlungen des Quartals; unter dem Verschuldungsziel
+ * levT × EBITDA nimmt die Firma halbwegs Kredit auf und investiert (Erweiterung, wie bei Computerfirmen halber Weg je
+ * Bericht; ohne Kapitalbindung der Lieferkette), darüber sinken die Nettoschulden nur mit dem echten Mittelzufluss. Kasse
+ * über der Mindestkasse tilgt Kreditlinie und Bankkredite. Vorher ein Schritt des Abschmelzens der Überleitung.
+ */
+function treasury3(F, pf, s, { e = 0, day }) {
+  const a = pf.acc, b = s.fund.bs;
+  phaseBr(F, pf, s, day);
+  const target = (b.levT ?? 0) * Math.max(0, e);
+  const wd = b.wc && Number.isFinite(b.wc.delta) ? b.wc.delta : 0;
+  const now = effNdOf(a, b);
+  const want = now - wd < target ? now + (target - (now - wd)) * 0.5 : now;
+  return steer(a, b, want, { day, why: 'treasury' });
+}
+
+/**
+ * Überleitung der Note abschmelzen (je Abschluss ein Teil, nach BR_Q Quartalen ganz): Das Hauptbuch übernimmt den Teil
+ * echt – Schulden der Überleitung als Bankkredit bzw. Tilgung, Kasse der Überleitung als Erweiterungsinvestition bzw.
+ * Anlagenverkauf –, die Überleitung sinkt um genau das. Nettoschulden, Schulden und Kasse der Note bleiben gleich.
+ */
+export function phaseBr(F, pf, s, day) {
+  const a = pf.acc, b = s.fund.bs, br = b.br, p3 = a.p3;
+  if (!br) return null;
+  if (Math.abs(br.cash ?? 0) < 1 && Math.abs(br.debt ?? 0) < 1) { delete b.br; return null; }
+  p3.brN = (p3.brN ?? 0) + 1;
+  const k = 1 / Math.max(1, BR_Q - p3.brN + 1);
+  const dD = k * (br.debt ?? 0), dC = k * (br.cash ?? 0);
+  let rD = 0, rC = 0;
+  const why = 'treasury';
+  if (dD > 1e-6) {
+    post(a, { why, kind: 'fin', cf: 'fin', day, text: 'Bankkredit (Abschmelzen der Überleitung)', lines: [['KASSE', dD], ['FK_BANK', -dD]] });
+    rD += dD; rC += dD;
+  } else if (dD < -1e-6) {
+    let rest = Math.min(-dD, Math.max(0, a.bal.KASSE ?? 0));
+    for (const kk of ['FK_RCF', 'FK_BANK', 'FK_INV']) {
+      const x = Math.min(rest, Math.max(0, -(a.bal[kk] ?? 0)));
+      if (!(x > 0)) continue;
+      post(a, { why, kind: 'fin', cf: 'fin', day, text: 'Tilgung (Abschmelzen der Überleitung)', lines: [[kk, x], ['KASSE', -x]] });
+      rest -= x; rD -= x; rC -= x;
+    }
+  }
+  const need = dC - rC;
+  if (need < -1e-6) {
+    const x = Math.min(-need, Math.max(0, a.bal.KASSE ?? 0));
+    if (x > 0) { capex(a, { what: R.ANL_KINDS.erweiterung.label, cost: x, life: R.ANL_KINDS.erweiterung.life, why: 'investition', pool: 'erweiterung', day, text: 'Erweiterungsinvestition (Abschmelzen der Überleitung)' }); rC -= x; }
+  } else if (need > 1e-6) {
+    rC += sellAv(a, Math.min(need, 0.25 * Math.max(0, a.bal.AV_SACH ?? 0)), { why: 'investition', day, text: 'Anlagenverkauf (Abschmelzen der Überleitung)' });
+  }
+  br.debt = (br.debt ?? 0) - rD;
+  br.cash = (br.cash ?? 0) - rC;
+  const out = { n: p3.brN, debt: Math.round(rD), cash: Math.round(rC) };
+  if (Math.abs(br.cash) < 1 && Math.abs(br.debt) < 1) { delete b.br; p3.brDone = day; }
+  else if (p3.brN >= BR_Q + 4) {
+    p3.brDrop = { day, cash: Math.round(br.cash), debt: Math.round(br.debt) };
+    delete b.br; p3.brDone = day;
+    F.adminNote?.(`Buchhaltung Stufe 3: Rest der Überleitung bei ${pf.name} gestrichen (Kasse ${Math.round(p3.brDrop.cash / 1e6)} Mio. €, Schulden ${Math.round(p3.brDrop.debt / 1e6)} Mio. €)`, pf.id);
+  }
+  p3.brLast = out;
+  return out;
+}
+
 /** Karten „Bilanz“ und „Kapitalfluss“ im Reiter Geld (Gründergruppe): Aktiva und Passiva mit Vorquartal, Kapitalfluss */
 export function view(F, pf, s = F.stockOf(pf)) {
   const a = pf?.acc;
@@ -1014,6 +1293,36 @@ export function view(F, pf, s = F.stockOf(pf)) {
     },
     br: led && s.fund.bs.br ? { cash: Math.round(s.fund.bs.br.cash ?? 0), debt: Math.round(s.fund.bs.br.debt ?? 0) } : null,
     nfpBr: led ? Math.round(s.fund.bs.nfpBr ?? 0) : 0,
+    guv: guvView(F, pf, s),
+  };
+}
+/** Posten der GuV in einheitlicher Form (Bericht aus dem Journal bzw. Plan-GuV aus den Treibern), gerundet auf € */
+const GUV_KEYS = ['ERL', 'MAT', 'PERS', 'ENER', 'LOG', 'FUE', 'MKT', 'STO', 'SBA', 'KAL', 'SBE', 'ebitda', 'AFA', 'ebit', 'FIN_E', 'FIN_A', 'ebt', 'STEU', 'ni'];
+function guvRows(g) {
+  if (!g) return null;
+  const out = {};
+  for (const k of GUV_KEYS) out[k] = Math.round(Number(g[k]) || 0);
+  return out;
+}
+const planAsGuv = (p) => ({ ERL: p.U, MAT: p.MAT, PERS: p.PERS, ENER: p.ENER, LOG: p.LOG, FUE: p.FUE, MKT: p.MKT, STO: p.STO, SBA: p.SBA, KAL: p.KAL, SBE: 0, ebitda: p.ebitda, AFA: p.afa, ebit: p.ebit, FIN_E: 0, FIN_A: p.zins, ebt: p.ebt, STEU: p.tax, ni: p.ni });
+/**
+ * Karte „Gewinn- und Verlustrechnung“ (Reiter Geld): Plan-GuV des laufenden Quartals (Stufe 3: Quelle des Konsens), die
+ * beiden letzten abgeschlossenen Quartale aus dem Journal; bereinigtes Ergebnis (Quartalsgewinn, Basis für Konsens und
+ * Bewertung), Einmaleffekte und berichtetes Ergebnis je Aktie.
+ */
+function guvView(F, pf, s) {
+  const a = pf.acc, shares = Math.max(1, s.shares ?? 1);
+  const col = (r) => (r ? { label: r.label ?? null, g: guvRows(r.guv), adj: Number.isFinite(r.adj) ? Math.round(r.adj) : null, once: Number.isFinite(r.once) ? Math.round(r.once) : null, dev: Number.isFinite(r.dev) ? r.dev : null } : null);
+  const last = col(a.hist.at(-1)), prev = col(a.hist.at(-2));
+  const on = planOf(F, pf, s);
+  const plan = on ? guvRows(planAsGuv(R.planGuv(a.drv))) : null;
+  if (!last && !plan) return null;
+  const q = s.fund.quarters?.at(-1);
+  return {
+    stage3: on, plan, last, prev, d: on ? Math.round((a.drv.d ?? 1) * 1000) / 1000 : null,
+    eps: q && Number.isFinite(q.ni) ? { label: q.label, adj: q.eps, rep: q.epsRep ?? Math.round((q.ni / shares) * 100) / 100 } : null,
+    ev: on ? (a.p3.ev ?? []).slice(0, 4) : [],
+    br: on && s.fund.bs.br ? { n: a.p3.brN ?? 0, of: BR_Q } : null,
   };
 }
 /** Kassenbewegungen je Ursache (größte zuerst) */
@@ -1033,6 +1342,13 @@ export function checkFirm(pf, s) {
     if (Math.abs(bl.debt - b.debt) > t(bl.debt)) out.push(`Spiegel Schulden ${r2(b.debt)} ≠ Hauptbuch ${r2(bl.debt)}`);
     if (Math.abs(b.debt - b.cash - b.nd) > t(b.nd)) out.push('Spiegel Nettoschulden ≠ Schulden − Kasse');
     if (Math.abs((b.nfpBr ?? 0) - nfpBridge(pf.acc)) > t(b.nfpBr ?? 0)) out.push('Spiegel Wertbrücke ≠ Hauptbuch');
+  }
+  const p3 = pf.acc.p3;
+  if (p3) {
+    // Stufe 3: nach dem letzten Abgleich trifft die Plan-GuV den erwarteten Quartalsgewinn; Nachfrage im Rahmen
+    const ni = R.planGuv(pf.acc.drv).ni;
+    if (!(Math.abs(p3.gap ?? 0) <= 1e-6 * Math.max(1, Math.abs(ni)))) out.push(`Plan-GuV verfehlt den Konsens um ${r2(p3.gap)} €`);
+    if (!(pf.acc.drv?.d >= R.D_MIN - 1e-12)) out.push(`Nachfrage d ${pf.acc.drv?.d} unter ${R.D_MIN}`);
   }
   return out;
 }

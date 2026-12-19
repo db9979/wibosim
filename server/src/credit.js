@@ -641,7 +641,7 @@ export class Credit {
       s.shares = Math.round(oldShares / keep);
       f.consensus = r2(Math.max(0.01, f.consensus * keep * 1.2));
       cancelPendingDividend(f);
-      f.quarters = f.quarters.map((q) => ({ ...q, eps: r2(q.eps * keep), est: r2(q.est * keep), ...(Number.isFinite(q.dps) ? { dps: Math.round(q.dps * keep * 1e4) / 1e4 } : {}) }));
+      f.quarters = f.quarters.map((q) => ({ ...q, eps: r2(q.eps * keep), est: r2(q.est * keep), ...(Number.isFinite(q.dps) ? { dps: Math.round(q.dps * keep * 1e4) / 1e4 } : {}), ...(Number.isFinite(q.epsRep) ? { epsRep: Math.round(q.epsRep * keep * 1e4) / 1e4 } : {}) }));
       f.lastDividend = 0;
       if (b.bank) { const lost = (b.assets - b.eq) * (1 - R) * 0.15; b.eq += lost; }
       else {

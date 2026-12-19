@@ -13,6 +13,9 @@ import path from 'node:path';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? Number(process.argv[i + 1]) : d; };
 const QUARTERS = arg('--quartale', 8), SEED = arg('--seed', 7), SC = arg('--sc', 2), LISTED = arg('--listed', 2), STAGE = arg('--acc', 1);
+// --wechsel Q: mit Stufe --von (Vorgabe 2) gründen und nach Quartal Q auf --acc umstellen (Umstellung im laufenden Spiel);
+// --auto 1: ohne die Entscheidungen der Messung (Projekt, Anleihe) – reiner Autopilot (Konsenspfad Stufe 2 gegen 3)
+const SWITCH = arg('--wechsel', 0), FROM = arg('--von', 2), AUTO = arg('--auto', 0);
 
 function mulberry32(a) {
   return function () {
@@ -37,7 +40,7 @@ setUidSource((n) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i
 const { Store } = await import('../src/store.js');
 const { Game } = await import('../src/game.js');
 const ACC = await import('../src/firmacc.js');
-Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0, firmAcc: STAGE, firmScStage: SC, firmMaxPerSeason: 20, firmMaxActive: 20 });
+Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0, firmAcc: SWITCH ? FROM : STAGE, firmScStage: SC, firmMaxPerSeason: 20, firmMaxActive: 20 });
 settings.news.enabled = false;
 
 const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-accsim-db-')));
@@ -91,8 +94,9 @@ for (let qn = 1; qn <= QUARTERS; qn++) {
       if (iss.length) issues.push(`${x.pf.symbol} Tag ${g.day}: ${iss.join('; ')}`);
     }
   }
+  if (SWITCH && qn === SWITCH) { settings.game.firmAcc = STAGE; ACC.ensureAll(g.firm); }
   // Entscheidungen, damit Haken feuern: Projekt, Anleihe (notiert), Rückkauf
-  for (const x of firms) {
+  if (!AUTO) for (const x of firms) {
     if (x.pf.status === 'closed') continue;
     try { if (qn === 2) g.firm.project(x.p, { op: 'start', size: 'klein' }); } catch { /* nicht möglich */ }
     try { if (qn === 3 && x.pf.status === 'listed') g.firm.bond?.(x.p, { op: 'issue', face: 2000, term: 2 }); } catch { /* nicht möglich */ }
@@ -137,10 +141,18 @@ const per = firms.map((x) => {
   const paid = Object.values(x.pf.holders ?? {}).reduce((a, h) => a + (h.paid ?? 0), 0);
   const val = x.pf.status === 'closed' ? 0 : g.firm.stakeValue(x.pf, x.p.id);
   return { sym: x.pf.symbol, sector: x.sector, debt: x.debt, status: x.pf.status, reason: x.pf.ended?.reason ?? null, notch: s?.fund?.cr?.n ?? null, breaches: x.pf.bank?.breaches ?? 0,
-    stakeX: paid > 0 ? val / paid : null, accV: !!s?.fund?.bs?.accV, cash: s?.fund?.bs?.cash ?? null, debtNow: s?.fund?.bs?.debt ?? null, eq: s?.fund?.bs?.eq ?? null, av: x.pf.acc ? (x.pf.acc.bal.AV_SACH ?? 0) : null };
+    stakeX: paid > 0 ? val / paid : null, accV: !!s?.fund?.bs?.accV, p3: !!x.pf.acc?.p3, e3fail: x.pf.acc?.e3fail?.why ?? null, cons: s?.fund?.consensus ?? null,
+    epsSum: (s?.fund?.quarters ?? []).slice(-QUARTERS).reduce((a, q) => a + (q.eps ?? 0), 0) * (s?.shares ?? 0), niSum: (s?.fund?.quarters ?? []).slice(-QUARTERS).reduce((a, q) => a + (Number.isFinite(q.ni) ? q.ni : 0), 0),
+    once: (x.pf.acc?.hist ?? []).reduce((a, r) => a + (r.once ?? 0), 0), onceWhy: Object.entries((x.pf.acc?.hist ?? []).reduce((o, r) => { for (const [k, v] of Object.entries(r.bridge?.gv ?? {})) if (!['markt', 'abschreibung', 'zinsen', 'steuern', 'investition'].includes(k)) o[k] = (o[k] ?? 0) + v; return o; }, {})).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).slice(0, 3).map(([k, v]) => `${k} ${(v / 1e6).toFixed(1)}`).join(', '),
+    d: x.pf.acc?.drv?.d ?? null, br: s?.fund?.bs?.br ?? null, brN: x.pf.acc?.p3?.brN ?? null, brDrop: x.pf.acc?.p3?.brDrop ?? null, nfpBr: s?.fund?.bs?.nfpBr ?? 0, afa: x.pf.acc?.plan?.afa ?? null, zins: x.pf.acc?.plan?.zins ?? null, U: x.pf.acc?.plan?.U ?? null, kal: x.pf.acc?.plan?.KAL ?? null, cash: s?.fund?.bs?.cash ?? null, debtNow: s?.fund?.bs?.debt ?? null, eq: s?.fund?.bs?.eq ?? null, av: x.pf.acc ? (x.pf.acc.bal.AV_SACH ?? 0) : null };
 });
 console.log('');
 console.log('Firma  Verschuldung  Note   Auflagenbrüche  Status       Gründerwert/Einlage  Kasse / Schulden / Sachanlagen (Mio. €)');
 for (const r of per) console.log(`${r.sym.padEnd(6)} ${r.debt.padEnd(12)}  ${String(r.notch == null ? '–' : RATINGS[r.notch]).padEnd(5)}  ${String(r.breaches).padStart(6)}          ${(r.status + (r.reason ? ` (${r.reason})` : '')).padEnd(12)} ${r.stakeX == null ? '–' : r.stakeX.toFixed(2).padStart(8)}             ${M(r.cash)} / ${M(r.debtNow)} / ${M(r.av)}`);
+if (STAGE >= 3) {
+  console.log('');
+  console.log('Stufe 3: Firma  Plan-GuV  Nachfrage d  Plan: Umsatz / Abschreibung / Zinsen / Übrige (Mio. €)  bereinigt / berichtet (Mio. €, Summe)  Überleitung');
+  for (const r of per) console.log(`         ${r.sym.padEnd(6)} ${r.p3 ? 'ja  ' : r.e3fail ? 'Rückfall' : 'nein'}   ${r.d == null ? '–' : r.d.toFixed(3).padStart(6)}      ${M(r.U)} / ${M(r.afa)} / ${M(r.zins)} / ${M(r.kal)}      ${M(r.epsSum)} / ${M(r.niSum)} (Einmal ${M(r.once)}: ${r.onceWhy || '–'})     ${r.br ? `offen (${r.brN})` : r.brN ? `abgeschmolzen (${r.brN}${r.brDrop ? `, Rest gestrichen ${M(r.brDrop.cash)} / ${M(r.brDrop.debt)}` : ''})` : '–'}`);
+}
 Date.now = realNow;
 console.log(JSON.stringify({ firms: firms.length, quarters: QUARTERS, issues: issues.length, eqMax, kbAvg: kb.reduce((a, x) => a + x, 0) / Math.max(1, kb.length), msDay: dayMs / Math.max(1, days), per }));

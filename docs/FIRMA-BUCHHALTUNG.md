@@ -505,3 +505,139 @@ Schulden, Sachanlagen in Mio. € nach Quartal 12), Stufe 1 gegen Stufe 2:
    noch über AfA.
 5. Spielerbanken: eigene Bilanz bleibt im alten Modell (Zinsüberschuss, Eigenkapitalquote).
 6. Abschalten auf Stufe < 2 springt um die NFP-Brücke; für den Betrieb nur als Notbremse.
+
+## 15. Umsetzung E3 – GuV aus dem Hauptbuch, Konsens aus der Plan-GuV
+
+Ab `firmAcc ≥ 3` (Vorgabe im Betrieb jetzt 3, in Tests 0; `scripts/cryptovol.mjs` `LIVE_DEFAULTS.firmAcc = 3`, Soak und
+Prüf-Simulation mit 3) kommt die berichtete GuV aus dem Hauptbuch, und der Konsens ist das Planergebnis der Plan-GuV
+(`acc.plan`, `R.planGuv`). Markierung je Firma: `acc.p3`. Computerfirmen und Spielerbanken bleiben unverändert;
+Computerfirmen sind bitgleich Stufe 0 gegen 3 (Test).
+
+### Konsens = Plan-GuV (Absorber)
+
+- Ziel: Planergebnis = Konsens/(1+gbias) × Aktien, nach jedem Abgleich bis auf Rundung (`checkFirm`: |Lücke| ≤ 1e-6 des
+  Planergebnisses, d ≥ 0,2). Der Abgleich `ACC.sync3` läuft täglich für alle aktiven Firmen am Ende von `firm.newDay`
+  (`ACC.daily3`, nach allen Tagesläufen, damit spätere Konsensänderungen desselben Tages mitkommen) und nach jedem Abschluss.
+- Reihenfolge im Abgleich:
+  1. Treiber angleichen: Plan-AfA und Planzinsen werden auf die echten Werte gesetzt (`afaPlan`, `zinsPlan`: Bank,
+     Kreditlinie, Investitionskredite, Anleihen zum Schuldzins). Was nicht aus einer Entscheidung stammt, gleicht die
+     Grundmenge Q aus (`R.shiftCapacity`): Ersatzinvestitionen, Treasury, Hebel und Abschmelzen „verdienen ihre Kosten“
+     und bewegen den Konsens nicht.
+  2. Entscheidungen des Vorstands (Hebelstufen über `firminfo.track` → `onLevel` → `p3.lv`) gehen in die übrigen Kosten
+     (`KAL`, Übergangsposten bis E4a).
+  3. Die verbleibende Lücke zum Konsens ist äußere Erwartung (Nachfrage, Branche, Zufall des Konsensmodells) und geht in
+     die Nachfrage d (`R.solveD`, das Grundergebnis ist linear in d). Unter d = 0,2 nimmt `KAL` den Rest.
+- Die einzigen neuen Konsenswirkungen sind Ereignisse aus Entscheidungen (`planEvent`, die letzten acht in `p3.ev`):
+  - Capex der Steuerung über `asCapex` (Standorte, eigene Lager, Fuhrpark, Langzeitprojekte) senkt den Konsens um
+    ΔAfA (bei Kredit `FK_INV` zusätzlich Schuldzins × Betrag/4) × (1 − 25 %)/Aktien × (1 + gbias).
+  - Abgang (Standort schließen) hebt ihn um die entfallende AfA.
+  - `book()` wirkt auf Stufe 3 nicht mehr mit dem Faktor ×(1 + Betrag/Wert) auf den Konsens (offener Punkt 4 aus E2).
+    Einmalposten der Steuerung buchen bei notierten Firmen mit `valNfp = ±Betrag`: Sie wirken einmal 1:1 über die
+    NFP-Brücke auf den Wert, in der berichteten GuV als Einmaleffekt (mit Steuer), nicht auf den Konsens.
+  - Kupons wie in E2: der Aufschlag über dem Schuldzins wirkt über die NFP-Brücke.
+
+### Abschluss (`close3`)
+
+- Zahlt Steuer und Dividende des Vorquartals; Zinsen und echte AfA werden gebucht. Laufende Posten, die im Quartal schon
+  gebucht wurden (z. B. Kupons), zählen zum bereinigten Ergebnis, Einmalposten (`einmal`) zu den Einmaleffekten.
+- Die operative Zusammensetzung (Umsatz, Material, Personal, Energie, Fracht, Werbung, übrige Kosten) kommt aus dem
+  gespeicherten Plan; die Marktabweichung wird als Mengenabweichung gebucht, so dass das bereinigte Ergebnis genau
+  `q.eps` × Aktien ist. `q.eps` bleibt das bereinigte Ergebnis (Konsens, Überraschung, Bewertung); neu ist `q.ni`
+  (berichtetes Ergebnis nach Einmaleffekten und Steuern mit Verlustvortrag) und `q.epsRep` je Aktie, dazu `rep.adj`,
+  `rep.once`, `rep.dev`, `rep.plan`. Splits, Kapitalmaßnahmen und Sanierung skalieren `epsRep` und `ni` mit.
+- `q.revenue` bleibt bewusst der alte Umsatz: Wachstumsstufen und Schwellen des Börsengangs hängen daran.
+- Ersatzinvestitionen = AfA × (1 + g/4), 24 Quartale; Umlaufvermögen aus Tagen wie in E2.
+
+### Treasury frei, Überleitung abgeschmolzen (offener Punkt 2 aus E2)
+
+- `treasury3` ersetzt die Nachbildung des alten Schuldenpfads: Liegen die Nettoschulden (mit Überleitung, ohne
+  Umlaufänderung) unter `levT × EBITDA`, geht die Firma halbwegs zum Ziel (Investition über `steer`); sonst laufen nur
+  die echten Zahlungen und die Kassenhaltung (Kasse über der Mindestkasse tilgt Kreditlinie, dann Bankkredit).
+- `phaseBr` schmilzt `bs.br` über `BR_Q = 4` Quartale ab (Schritt 1/(4 − n + 1)): `br.debt` wird als Bankkredit bzw.
+  Tilgung ins Hauptbuch übernommen, `br.cash` als Erweiterungsinvestition bzw. Anlagenverkauf (höchstens 25 % der
+  Sachanlagen je Schritt). `br` sinkt genau um das Verwirklichte, `effNd`/`effDebt`/`effCash` bleiben stetig, die Note
+  springt nicht. Nach 8 Schritten wird ein Rest gestrichen (Admin-Nachricht, `p3.brDrop`).
+
+### Umstellung ohne Sprung
+
+- `activate3` (beim Übergang auf Stufe ≥ 3 mit Hauptbuch) kalibriert den Plan mit echter AfA und echten Zinsen, löst d
+  und prüft Wert (±1e-6), Konsens, Buchwert und Notenpunktzahl. Weicht etwas ab, bleibt die Firma auf Stufe 2
+  (`acc.e3fail`, Admin-Nachricht). `deactivate3` (Stufe < 3) entfernt `p3` und ist sprungfrei; Stufe 2 übernimmt.
+- Soak: `invchecks` verlangt ab Stufe 3 `p3` oder die dokumentierte Ausnahme `e3fail`.
+
+### Anzeige
+
+Reiter „Geld“: neue Karte „Gewinn- und Verlustrechnung“ vor der Bilanz, alle Beträge in €, Spalten Plan (laufendes
+Quartal), letztes Quartal, Vorquartal; Zeilen Umsatz bis Quartalsergebnis, darunter Einmaleffekte, bereinigtes Ergebnis
+und Gewinn je Aktie (bereinigt/berichtet); aufklappbar die Entscheidungen im Plan und der Stand der Überleitung. Auf dem
+Telefon bleibt die Tabelle eine Tabelle (eigene Klasse `fg-t`, kein Querscrollen). Bilder:
+`/home/user/wibosim-bilder/guv/` (vor/nach, Desktop und Telefon).
+
+### Tests
+
+`firmacc3.test.js`: Umstellung 2 → 3 ohne Sprung, Plan = Konsens täglich, Schritt des Abschmelzens stetig, Überleitung
+nach 6 Quartalen ohne Rest weg, `q.ni` = berichtetes Ergebnis und bereinigtes = `q.eps` × Aktien, Rückweg 3 → 2 ohne
+Sprung; Computerfirmen bitgleich Stufe 0 gegen 3; Standort eröffnen senkt den Konsens genau um die AfA-Wirkung,
+Einmalaufwand lässt den Konsens stehen und wirkt über die NFP-Brücke, Ertrag umgekehrt, Schließen hebt den Konsens;
+Rückfall mit `e3fail` und Admin-Nachricht; Absorber (äußere Änderung → d, Entscheidung → KAL, Hebel → Q).
+
+### Messung E3
+
+`scripts/accsim.mjs --quartale 12` (8 Firmen, Lieferkette Stufe 2, 2 notiert; Note · Gründerwert je Einlage nach
+Quartal 12), Stufe 2 gegen Stufe 3, mit Entscheidungen der Simulation (neu: `--auto 1` ohne Entscheidungen,
+`--von S --wechsel Q` stellt nach Quartal Q von Stufe S um):
+
+| Firma | Verschuldung | Seed 7: Stufe 2 | Seed 7: Stufe 3 | Seed 11: Stufe 2 | Seed 11: Stufe 3 | Seed 7: 1 → 3 nach Q3 |
+|---|---|---|---|---|---|---|
+| KIES industry | niedrig | BBB- · 1,06 | BBB- · 1,06 | BBB- · 1,14 | BBB- · 1,14 | BBB- · 1,07 |
+| LIND tech | schuldenfrei | BBB · 1,30 | BBB · 1,30 | BBB · 1,02 | BBB · 1,02 | BBB · 1,30 |
+| MOOR consumer | mittel | B+ · 1,20 | BB- · 1,20 | B+ · 1,19 | BB- · 1,23 | B+ · 1,19 |
+| SAND logistics | hoch | Insolvenz (2) | Insolvenz (2) | Insolvenz (2) | Insolvenz (2) | Insolvenz (2) |
+| TANN energy | mittel | BBB- · 1,30 | BBB- · 1,29 | BBB- · 1,36 | BBB- · 1,35 | BBB- · 1,27 |
+| ULME pharma | niedrig | BBB- · 1,28 | BBB- · 1,30 | BBB- · 1,21 | BBB- · 1,23 | BBB- · 1,25 |
+| WEID materials | hoch | Insolvenz (2) | Insolvenz (2) | Insolvenz (2) | Insolvenz (2) | Insolvenz (2) |
+| ERLE health | niedrig | BBB+ · 1,19 | BBB+ · 1,20 | BBB+ · 1,16 | BBB+ · 1,17 | BBB+ · 1,21 |
+
+- Noten höchstens eine Stufe Unterschied, Insolvenzen an denselben Tagen, Gründerwert je Einlage ±0,04 (ohne
+  Entscheidungen ±0,02). Summe des bereinigten Ergebnisses über 12 Quartale je Firma −12 % bis +17 %, Konsens am Ende
+  bis ±36 %: Der Zufallspfad läuft nach den ersten abweichenden Noten, Ausschüttungen und Zinsen auseinander, ohne
+  Richtung (Mittel der Abweichungen nahe null, Vorzeichen wechseln zwischen den Seeds).
+- Umstellung von Stufe 1 (mit Überleitung) nach Quartal 3: Überleitung bei allen Firmen in 4–7 Schritten abgeschmolzen
+  (über 4 nur, wenn die Grenze von 25 % der Sachanlagen griff), kein Rest gestrichen, keine Notensprünge.
+- Berichtetes Ergebnis 3–12 % unter dem bereinigten (Stufe 3 von Beginn an): wiederkehrende `book()`-Posten der Simulation (Ausland,
+  Personal, Partner, Energie, Tarif, Projekte) sind jetzt Einmaleffekte (offener Punkt 1).
+- Keine Befunde der Invarianten, keine Fehler in Haken, Plan = Konsens an jedem Tag. Hauptbuch Ø 26 KB je Firma
+  (Stufe 2: 23 KB), Tagestakt ohne Last 191 gegen 182 ms.
+- `scripts/firmsim.mjs --years 1 --per 2`, Median der Gründerrendite Stufe 2 / Stufe 3:
+
+| Strategie | 4 Seeds, 6 Strategien | 8 Seeds, 4 Strategien |
+|---|---|---|
+| Vorsichtig | +5,1 / −21,1 % | +6,0 / +1,4 % |
+| Gierig (Wachstum, Schulden) | +17,1 / −8,9 % | – |
+| Anleihe + Pleite | −0,5 / −10,6 % | – |
+| Pump (optimistisch + verkaufen) | +7,7 / −14,7 % | −1,2 / +2,4 % |
+| Holding (Töchter, Budgetanteil) | +3,1 / +22,6 % | +8,5 / +11,4 % |
+| Ehrlich verkaufen (Vergleich) | −3,2 / +12,9 % | +0,3 / +8,0 % |
+
+  Keine Pleite, Gläubigerrendite −2,5 / −2,0 %. Die Streuung zwischen den Läufen ist groß (dieselbe Stufe 2 ergab in E2
+  für „Ehrlich verkaufen“ +31,6 %, hier −3,2 % und +0,3 %). Auf Stufe 3 liegen Vorsichtig, Gierig, Anleihe + Pleite und
+  Pump unter „Ehrlich verkaufen“. Holding liegt auf beiden Stufen darüber (Stufe 2 +8,2, Stufe 3 +3,4 Prozentpunkte im
+  Lauf mit 8 Seeds): Die Erträge der Töchter (`firmsubs.quarter`, `SUB.payMean`) sind schon vor E3 zu großzügig. Auf
+  Stufe 3 kostet der Budgetanteil den Wert 1 : 1 über die NFP-Brücke statt über den Konsensfaktor; der Vorsprung wird
+  dadurch kleiner, nicht größer (offener Punkt 8).
+
+### Offene Punkte für E4a
+
+1. Wiederkehrende `book()`-Posten (Ausland, Partner, Personal, Tarif, Energie) sind auf Stufe 3 Einmaleffekte und senken
+   nur das berichtete Ergebnis. Sie gehören als laufende Kosten in die Plan-GuV (eigene Konten statt `KAL`).
+2. Tageszahlen sind noch nicht echt: Umsatz und Kosten werden im Abschluss aus dem Plan zusammengesetzt, die
+   Marktabweichung ist ein Mengenposten. E4a: Tagesbuchung von Umsatz und Material.
+3. `q.revenue` ist weiter der alte Umsatz (Wachstumsstufen, Börsengang); umstellen, sobald der Umsatz aus Tageszahlen kommt.
+4. `KAL` (übrige Kosten) nimmt Entscheidungen und den Rest unter d = 0,2 auf und kann negativ werden; mit den
+   Hebeln als eigene Kostenarten in E4a auflösen.
+5. Die Konsenswirkung eines Capex hängt nur an der AfA (Nutzungsdauer der Anlagenart); Investitionen mit langer
+   Nutzungsdauer wirken schwach. Kopplung an Kapazität und Wachstum (E4/E5).
+6. Spielerbanken bleiben im alten Modell.
+7. Erweiterungsinvestitionen aus Treasury und Abschmelzen sind groß und erhöhen die Kapazität nur über den Ausgleich in Q.
+8. Holding (Budgetanteil in Töchter) liegt in firmsim auf Stufe 2 und 3 über „Ehrlich verkaufen“; Ertrag der Töchter
+   kalibrieren (unabhängig von der Buchhaltung).

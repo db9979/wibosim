@@ -267,6 +267,49 @@ export function calibrate(o) {
   };
 }
 
+// ====================================================================== Plan-GuV als Quelle des Konsens (Stufe 3, Abschnitt 15)
+/** kleinste Nachfrage des Absorbers (Rest in „Übrige Betriebskosten“) */
+export const D_MIN = 0.2;
+/** Ergebnis vor Steuern zu einem Plan-Ergebnis ohne Verlustvortrag (Umkehrung der Plan-Steuer) */
+export const planEbt = (ni) => (ni > 0 ? ni / (1 - TAX) : ni);
+/** Plan-Ergebnis zu einem Ergebnis vor Steuern ohne Verlustvortrag */
+export const planNi = (ebt) => (ebt > 0 ? ebt * (1 - TAX) : ebt);
+/** Deckungsbeitrag je Einheit Nachfrage d (Stammgeschäft): Menge × (Preis − variable Kosten) */
+export function baseCm(drv) { const l = drv?.lines?.base; return l ? (l.Q ?? 0) * ((l.P ?? 0) - (l.kmat ?? 0) - (l.ken ?? 0) - (l.klog ?? 0)) : 0; }
+/**
+ * Konsens-Absorber (Abschnitt 4): Nachfrage d so lösen, dass die Plan-GuV genau das Ergebnis ni trifft (Plan-Steuer ohne
+ * Verlustvortrag). Die Plan-GuV ist im Stammgeschäft linear in d (EBT = d · A − B). Unter D_MIN bzw. ohne Deckungsbeitrag
+ * geht der Rest in „Übrige Betriebskosten“ (KAL). Ändert drv; gibt { d, kal } (Änderungen) zurück.
+ */
+export function solveD(drv, ni) {
+  const target = planEbt(ni);
+  const A = baseCm(drv);
+  const d0 = Number.isFinite(drv.d) ? drv.d : 1;
+  const ebt0 = planGuv(drv).ebt;
+  const B = d0 * A - ebt0;
+  let d = A > 1e-9 ? (target + B) / A : d0;
+  if (!(d >= D_MIN)) d = Math.max(D_MIN, Math.min(d0, D_MIN));
+  drv.d = d;
+  const rest = planGuv(drv).ebt - target;
+  drv.fix ??= {};
+  if (Math.abs(rest) > 1e-9 * Math.max(1, Math.abs(target))) drv.fix.KAL = (drv.fix.KAL ?? 0) + rest;
+  return { d: d - d0, kal: rest };
+}
+/**
+ * Plan-Ergebnis um dEbt verschieben, ohne die Nachfrage d zu ändern: über die Menge des Stammgeschäfts (Kapazität, z. B.
+ * Erweiterungsinvestition deckt Abschreibung und Zinsen) bzw. – ohne Deckungsbeitrag – über „Übrige Betriebskosten“.
+ */
+export function shiftCapacity(drv, dEbt) {
+  if (!Number.isFinite(dEbt) || !dEbt) return 0;
+  const l = drv?.lines?.base, d = Number.isFinite(drv.d) ? drv.d : 1;
+  const unit = l ? (l.P ?? 0) - (l.kmat ?? 0) - (l.ken ?? 0) - (l.klog ?? 0) : 0;
+  const dQ = unit > 1e-9 && d > 1e-9 ? dEbt / (unit * d) : 0;
+  if (l && dQ && (l.Q ?? 0) + dQ > 0) { l.Q += dQ; return dQ; }
+  drv.fix ??= {};
+  drv.fix.KAL = (drv.fix.KAL ?? 0) - dEbt;
+  return 0;
+}
+
 // ====================================================================== Eröffnungsbilanz (Abschnitt 8)
 /**
  * Salden der Eröffnung aus den heutigen Bilanzwerten (Soll positiv). o = { bank, eq, cash, debt, bonds, assets (Bank),
