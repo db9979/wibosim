@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.228.0', date: '2026-12-19', title: 'Startprodukte auch für bestehende Firmen', items: [
+    { type: 'neu', text: 'Spielerfirmen, die vor den Startprodukten gegründet wurden, bekommen einmalig Startprodukte, bis sie 2 (bei genug Startkapital 3) Produkte am Markt haben. Eigene Produkte bleiben unverändert, Firmen mit 4 Produkten bekommen nichts.' },
+    { type: 'besser', text: 'Wie bei Neugründungen bilden sie das Stammgeschäft ab: Gewinnniveau und Kasse ändern sich dadurch nicht; Relaunch, Preisklasse und Nachfolger sind sofort möglich. Die Gründergruppe bekommt eine Meldung.' },
+  ] },
   { version: '0.227.2', date: '2026-12-19', title: 'Startprodukte ausgeliefert', items: [
     { type: 'fix', text: 'Eine interne Prüfung der Projektnamen stolperte über die Namen der neuen Startprodukte und hielt 0.227.1 zurück; Startprodukte und Posteingang-Fix kommen mit dieser Version.' },
   ] },
