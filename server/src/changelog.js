@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.236.0', date: '2026-12-19', title: 'Spielerfirmen: echte Gewinn- und Verlustrechnung (Etappe 3)', items: [
+    { type: 'neu', text: 'Dritte Etappe der Buchführung: Die Konsensprognose einer Spielerfirma kommt jetzt aus einer Plan-Gewinn- und Verlustrechnung. Abschreibungen der Anlagen, Zinsen auf echte Kredite und Anleihekupons stehen darin mit ihren echten Beträgen.' },
+    { type: 'neu', text: 'Neue Karte „Gewinn- und Verlustrechnung“ im Reiter Geld: Plan für das laufende Quartal, letztes und vorletztes Quartal, Einmaleffekte, bereinigtes und berichtetes Ergebnis je Aktie, alles in Euro.' },
+    { type: 'besser', text: 'Investitionen wirken auf die Prognose nur noch über ihre Abschreibung (und Zinsen, wenn auf Kredit). Einmalige Erträge und Kosten börsennotierter Firmen gehen direkt in den Wert und erscheinen als Einmaleffekte im berichteten Ergebnis.' },
+    { type: 'besser', text: 'Die Kassensteuerung folgt nicht mehr dem alten Schuldenpfad; die Übergangsbrücke aus Etappe 2 wird über vier Quartale in echte Kredite und Anlagen überführt, ohne Sprung bei Rating oder Wert.' },
+  ] },
   { version: '0.235.1', date: '2026-12-19', title: 'Technik: Server-Abbild zuverlässiger gebaut', items: [
     { type: 'fix', text: 'Der Bau des Server-Abbilds für den Raspberry Pi brach wiederholt in der Emulation ab. Die Pakete werden jetzt ohne Emulation geholt und für die Zielarchitektur ausgewählt; die Etappe 2 der Buchhaltung kann damit live gehen.' },
   ] },
