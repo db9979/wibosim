@@ -66,6 +66,11 @@ test('Ausgabe: Geschichten aus den Ereignissen, Fortsetzung in der Folgewoche, �
   // nur die beiden Testfirmen im Vorstands- und Strategie-Protokoll: sonst verdrängen zufällige Ereignisse anderer Firmen
   // aus den 300 Takten die Geschichte von a aus den sechs Plätzen (Test wackelte)
   g.npcStrat.log = g.npcStrat.log.filter((e) => e.sym === a.symbol || e.sym === b.symbol);
+  // ebenso die übrigen Quellen (Aktivisten, Prognosen, Produkte, Übernahmen, Umbauten anderer Firmen): je nach Datum
+  // der Testmaschine fielen sie in die Woche und verdrängten a (wackelte in CI)
+  const clear = (arr) => { if (Array.isArray(arr)) arr.splice(0); };
+  for (const arr of [g.npcAct?.list, g.npcAct?.done, g.npcGuide?.log, g.npcProd?.state?.history, g.merger?.deals, g.merger?.state?.history, g.corp?.offers]) clear(arr);
+  for (const s of g.stocks.values()) if (s !== a && s !== b && s.strat?.ub) s.strat.ub = null;
   const i1 = g.press.publish({ kind: 'firmen' });
   assert.equal(i1.kind, 'firmen');
   assert.equal(i1.edition, 'Firmen der Woche');

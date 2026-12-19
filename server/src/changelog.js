@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.225.1', date: '2026-12-19', title: 'Prüfung der Wochenausgabe stabilisiert', items: [
+    { type: 'fix', text: 'Interne Prüfung der Ausgabe „Firmen der Woche“ hing vom Datum ab und verhinderte die Auslieferung von 0.225.0; die Neuerungen der Lieferkette Stufe 0 kommen jetzt mit dieser Version.' },
+  ] },
   { version: '0.225.0', date: '2026-12-19', title: 'Lieferkette Stufe 0: Produkte mit Stückrechnung', items: [
     { type: 'neu', text: 'Meine Firma, Produkte: Jedes Produkt zeigt Absatz je Quartal, Preis und Stückkosten, Marge, Deckungsbeitrag, Lagerart und eine aufklappbare Stückliste mit den Vorprodukten.' },
     { type: 'neu', text: 'Preisklasse günstig, mittel oder hochwertig: Wahl an der letzten Projektstufe oder beim Relaunch. Sie verteilt den Beitrag anders auf Menge und Marge, der erwartete Gewinn bleibt gleich.' },
