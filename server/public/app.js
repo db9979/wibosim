@@ -52,6 +52,7 @@ import { initSceneImg } from './js/sceneimg.js';   // Fotos der Szenen der Bevö
 import { initMotifImg } from './js/motifimg.js';   // Motivfotos: Pressemitteilungen, Posteingang, Gesetzesvorlage
 import { wireMessages } from './js/appmessages.js';
 import { initFirm, showFirm, firmLogoSource } from './js/firm.js';
+import { areaPath } from './js/firmareas.js';   // Meine Firma: alte Adressen auf die sechs Bereiche umschreiben
 import { initImgUpload } from './js/imgupload.js';   // eigene Bilder: Avatar, Firmenlogo
 import { initInfomonitor } from './js/infomonitor.js';   // E-Ink-Infomonitor (Xteink X3)
 import { initFacts } from './js/steckbrief.js';   // Firmen-Steckbrief: Watchlist, Einblendung an Kürzeln, Porträt
@@ -93,7 +94,7 @@ function go(view, opt = {}) {
     afterHistory(() => {
       try {
         // Meine Firma: Bereich in der Adresse (#gruender/<bereich>[/<unterbereich>])
-        const area = view === 'gruender' && opt.area ? String(opt.area) : '';
+        const area = view === 'gruender' && opt.area ? areaPath(opt.area) : '';   // alte Schlüssel (#gruender/geld …) als neuer Pfad
         const h = area ? `#gruender/${area}` : `#${view}`;
         if (opt.replace || !history.state?.view) history.replaceState({ view, ...(area ? { area } : {}) }, '', h);
         else if ((history.state.view !== view && prevView !== view) || (area && history.state.area !== area)) history.pushState({ view, ...(area ? { area } : {}) }, '', h);
@@ -488,7 +489,7 @@ async function main() {
   if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(measureTop); if (hdr) ro.observe(hdr); if (nav) ro.observe(nav); }
   window.addEventListener('resize', measureTop, { passive: true });
   const startView = decodeURIComponent(location.hash.slice(1));
-  const startArea = /^gruender\/([a-z]{3,12}(?:\/[a-z]{3,12})?)$/.exec(startView)?.[1] ?? null;   // Meine Firma: Bereich
+  const startArea = /^gruender\/([a-z]{2,16}(?:\/[a-z]{2,16})?)$/.exec(startView)?.[1] ?? null;   // Meine Firma: Bereich (auch alte Schlüssel)
   go(startArea ? 'gruender' : VIEWS.includes(startView) ? startView : 'markt', { replace: true, ...(startArea ? { area: startArea } : {}) });
   if (getToken()) portraitStart(`#${startView}`);   // Adresse #firma/SYM öffnet das Firmenporträt (portrait.js); ohne Konto erst die Startseite
   window.addEventListener('popstate', (e) => {

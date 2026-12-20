@@ -25,11 +25,11 @@ export function riskBanners(f) {
   let h = '';
   if (b) h += `<section class="firm-crisis" id="firmBankBanner" role="alert">${icon('warn', { size: 22, label: 'Bank' })}
     <div><b>Bankgespräch: Kreditauflagen gebrochen</b><small>${b.left <= 0 ? 'Frist endet heute' : `noch ${int(b.left)} Handelstag${b.left === 1 ? '' : 'e'}`} – ohne Antwort kündigt die Bank den Kredit.</small></div>
-    <button type="button" class="btn sell" data-act="firmGo" data-area="geld">Jetzt antworten</button></section>`;
+    <button type="button" class="btn sell" data-act="firmGo" data-area="finanzen/finanzierung">Jetzt antworten</button></section>`;
   const l = f.acc?.liq?.case;
   if (l) h += `<section class="firm-crisis" id="firmLiqBanner" role="alert">${icon('warn', { size: 22, label: 'Liquidität' })}
     <div><b>Zahlungsunfähigkeit droht: Kreditlinie überzogen</b><small>${l.left <= 0 ? 'Frist endet heute' : `noch ${int(l.left)} Handelstag${l.left === 1 ? '' : 'e'}`} – ohne Abhilfe ist die Firma zur Frist zahlungsunfähig.</small></div>
-    <button type="button" class="btn sell" data-act="firmGo" data-area="geld">Jetzt handeln</button></section>`;
+    <button type="button" class="btn sell" data-act="firmGo" data-area="finanzen/kasse">Jetzt handeln</button></section>`;
   if (a) h += anlassHtml(f, true);
   return h;
 }

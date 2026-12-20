@@ -39,7 +39,7 @@ export function ensureRoles(F, pf) {
 }
 /** Bereiche eines Mitgründers */
 const areasOfPid = (pf, pid) => ROLE_AREAS.filter((a) => pf.roles?.[a]?.pid === pid);
-const tellOne = (F, pid, title, text, area = 'team') => F.g?.notify?.(pid, { kind: 'firm', title, text, action: { view: 'gruender', area } });
+const tellOne = (F, pid, title, text, area = 'personal/fuehrung') => F.g?.notify?.(pid, { kind: 'firm', title, text, action: { view: 'gruender', area } });
 
 function free(F, pf, area, why, { tellFounder = true, tellPid = true } = {}) {
   const r = pf.roles?.[area];
@@ -180,7 +180,7 @@ registerTodo('firmscRoles', (g, p) => {
     const r = pf.roles[a];
     if (!SC.areaPid(F, pf, a) || (r.missed ?? 0) < ROLE_WARN) continue;
     out.push({ id: `firm-sc-rolle-${pf.id}-${a}`, group: 'watch', icon: 'alarm', title: `${pf.name}: Zuständigkeit ${LABEL[a]} zurücknehmen?`,
-      detail: `${r.name} hat ${r.missed} Fristen in Folge verstreichen lassen (es galt jeweils die Empfehlung). Ab ${missMax(F)} wird die Rolle frei.`, target: { view: 'gruender', area: 'team' } });
+      detail: `${r.name} hat ${r.missed} Fristen in Folge verstreichen lassen (es galt jeweils die Empfehlung). Ab ${missMax(F)} wird die Rolle frei.`, target: { view: 'gruender', area: 'personal/fuehrung' } });
   }
   return out;
 });

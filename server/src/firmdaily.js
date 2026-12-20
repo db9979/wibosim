@@ -1,4 +1,4 @@
-// Spielerfirmen: Tageszahlen – Umsatz, Kosten und Ergebnis je Handelstag (Reiter „Geld“, Zeile auf der Übersicht).
+// Spielerfirmen: Tageszahlen – Umsatz, Kosten und Ergebnis je Handelstag (Finanzen, Reiter „Ergebnis“, Zeile im Cockpit).
 //
 // Grundsatz: keine zweite Rechnung neben dem Quartal. Das Spiel bestimmt das Quartal so (fundamentals.dailyFundamentals,
 // margins.deriveRevenue, firminfo.reportEnd):
@@ -318,12 +318,12 @@ export function hints(F, pf, s, ctx) {
   const wage = pf.staff?.wage, mood = pf.staff?.mood ?? 60;
   if (wage === 'hoch' && mood >= 70) {
     const k = (1 + R.WAGES.markt.margin) / (1 + R.WAGES.hoch.margin) - 1;
-    out.push({ k: 'lohn', lvl: 'idea', area: 'team', gain: Math.round(k * E), title: 'Lohn über Tarif bei sehr guter Stimmung',
+    out.push({ k: 'lohn', lvl: 'idea', area: 'personal/belegschaft', gain: Math.round(k * E), title: 'Lohn über Tarif bei sehr guter Stimmung',
       text: `Die Stimmung liegt bei ${Math.round(mood)}. Lohn auf Tarif spart etwa ${eur(k * E)} je Quartal; die Stimmung sinkt dabei um etwa ${Math.round((R.WAGES.hoch.mood - R.WAGES.markt.mood) * 0.4)} Punkte.` });
   }
   const popWork = F.g.pop?.on ? F.g.pop.mood?.arbeit ?? 0 : 0;
   const ps = R.strikeP(mood, popWork);
-  if (ps > 0) out.push({ k: 'streik', lvl: 'warn', area: 'team', gain: Math.round(ps * R.STRIKE_HIT * E), title: 'Streikgefahr',
+  if (ps > 0) out.push({ k: 'streik', lvl: 'warn', area: 'personal/belegschaft', gain: Math.round(ps * R.STRIKE_HIT * E), title: 'Streikgefahr',
     text: `Bei der Stimmung ${Math.round(mood)} droht mit dem nächsten Bericht ein Streik (Chance etwa ${pctS(ps)}). Ein Streik kostet etwa ${eur(R.STRIKE_HIT * E)}. Ein höheres Lohnniveau hebt die Stimmung.` });
   // Energie: Preise über normal – Mehrkosten kommen mit dem Bericht
   const en = ctx.energy;
@@ -332,9 +332,9 @@ export function hints(F, pf, s, ctx) {
     const U0 = esgOn ? ESG.umbau.klein : null;
     const sk = clamp(0.6 + 5 * (R.ENERGY[pf.sector]?.need ?? 0.06), 0.6, 1.4);
     const umbauGain = U0 ? (ESG.payK * U0.k * sk / VQ_REF) * E : 0;
-    out.push({ k: 'energie', lvl: 'hint', area: esgOn ? 'strategie/verantwortung' : 'geld', gain: Math.round(umbauGain),
+    out.push({ k: 'energie', lvl: 'hint', area: esgOn ? 'vorstand/verantwortung' : 'finanzen/finanzierung', gain: Math.round(umbauGain),
       title: 'Energiepreise über normal',
-      text: `${en.daily ? `Die Mehrkosten für Energie werden täglich zum Tagespreis gebucht, bis zum Bericht noch etwa ${eur(en.cost)}.` : `Mit dem nächsten Bericht werden voraussichtlich etwa ${eur(en.cost)} Mehrkosten für Energie gebucht.`} Eine Absicherung (Reiter „Geld“) hält den Terminpreis für künftige Quartale fest.${U0 ? ` Ein ${U0.label} (einmalig etwa ${eur(U0.k * E)}) senkt die Energiekosten ab etwa ${ESG.payQ} Quartalen um rund ${eur(umbauGain)} je Quartal.` : ''}` });
+      text: `${en.daily ? `Die Mehrkosten für Energie werden täglich zum Tagespreis gebucht, bis zum Bericht noch etwa ${eur(en.cost)}.` : `Mit dem nächsten Bericht werden voraussichtlich etwa ${eur(en.cost)} Mehrkosten für Energie gebucht.`} Eine Absicherung (Finanzen, Reiter „Finanzierung“) hält den Terminpreis für künftige Quartale fest.${U0 ? ` Ein ${U0.label} (einmalig etwa ${eur(U0.k * E)}) senkt die Energiekosten ab etwa ${ESG.payQ} Quartalen um rund ${eur(umbauGain)} je Quartal.` : ''}` });
   }
   // Zinsen: deutlich über der Branche bei hohem Verschuldungsziel
   if (own && sec?.zins != null && own.zins > Math.max(0.002, sec.zins * 1.5) && (l.debt === 'mittel' || l.debt === 'hoch')) {

@@ -32,7 +32,7 @@ export function depthTilesHtml(f) {
   const b = f.buy;
   const inb = b?.inbound;
   const sh = d.share;
-  return `${t('produkte', 'Produkte & Marktanteil', `${int(d.products.length)} / ${int(d.prodMax)}`, `${ph.length ? ph.map(([p, n]) => `${int(n)} ${PHASE_LBL[p]}`).join(' · ') : 'noch keins'} · Anteil ${pc(sh.now)}${sh.rank ? ` (Platz ${int(sh.rank)})` : ''}`, care ? 'alert' : '')}
+  return `${t('geschaeft/produkte', 'Produkte & Marktanteil', `${int(d.products.length)} / ${int(d.prodMax)}`, `${ph.length ? ph.map(([p, n]) => `${int(n)} ${PHASE_LBL[p]}`).join(' · ') : 'noch keins'} · Anteil ${pc(sh.now)}${sh.rank ? ` (Platz ${int(sh.rank)})` : ''}`, care ? 'alert' : '')}
     ${b ? t('zukaeufe', 'Zukäufe', inb ? 'Angebot!' : b.pending ? esc(b.pending.name) : int(b.done.length), inb ? `${esc(inb.fromName)} bietet ${mio(inb.total)}` : b.pending ? esc(b.pending.statusText) : b.listed ? `${int(b.used)} von ${int(b.perSeason)} je Saison` : 'nach dem Börsengang', inb ? 'alert' : '') : ''}`;
 }
 /** Karte „Meilensteine“ (Übersicht) */
@@ -69,7 +69,7 @@ function productsCard(f) {
       ${f.isFounder ? `<button type="button" class="btn small ghost" data-act="firmProdRename" data-id="${esc(x.id)}" data-name="${esc(x.name)}">Umbenennen …</button>` : ''}
     </li>`;
   return card(`Produkte <span class="muted small">${int(d.products.length)} von höchstens ${int(d.prodMax)}</span>`, `
-    ${d.products.length ? `<ul class="fd-prods">${d.products.map(row).join('')}</ul>` : '<p class="muted">Noch kein Produkt am Markt. Ein erfolgreich abgeschlossenes Projekt (Reiter „Projekte“) wird zum Produkt.</p>'}
+    ${d.products.length ? `<ul class="fd-prods">${d.products.map(row).join('')}</ul>` : '<p class="muted">Noch kein Produkt am Markt. Ein erfolgreich abgeschlossenes Projekt (Abschnitt „Projekte“ weiter unten) wird zum Produkt.</p>'}
     ${scDecHtml(f)}
     ${d.products.some((x) => x.cls) ? prodScHelp() : ''}
     <p class="small">Jedes Produkt durchläuft <b>Anlauf → Wachstum → Reife → Rückgang</b>. Seine Wirkung auf das Gewinnniveau folgt der Kurve und wird mit jedem Quartalsbericht nachgeführt. Ein <b>Relaunch</b> kostet Geld aus der Firmenkasse und verlängert die Reife (höchstens zweimal je Produkt, im Rückgang zurück in die Reife). Bei mehr als ${int(d.prodMax)} Produkten nimmt die Firma das älteste vom Markt.${d.products.some((x) => x.start) ? ' <b>Startprodukte</b> bringt die Firma von der Gründung mit; sie zählen nicht zur Marktsättigung neuer Projekte und nicht für die Meilensteine.' : ''}</p>
@@ -194,7 +194,7 @@ export function payCardHtml(f) {
   const wage = `<p class="small" id="fdPayStaff"><b>Belegschaft:</b> ${st.employees != null ? `${int(st.employees)} Beschäftigte, ` : ''}Lohnniveau <b>${esc(st.label)}</b> – ${st.extra ? `${st.extra > 0 ? 'kostet' : 'spart'} gegenüber Tarif etwa <b>${mio(Math.abs(st.extra))}</b> je Quartal` : 'keine Abweichung vom Tarif'}.</p>
     ${st.lohnEst === false
     ? `<p class="small" id="fdPayLohn">Lohn der Belegschaft <b>${mio(st.lohnQ)} je Quartal</b> im Plan <span class="muted">(${int(st.employees)} Beschäftigte, Jahreslohn je Kopf etwa ${mio(st.yearWage)})</span>; Personal in der GuV zusammen mit Führungskräften ${mio(st.persQ)} je Quartal${st.last != null ? `, im Quartal ${esc(st.lastLabel ?? '')} gebucht ${mio(st.last)}` : ''}.</p>
-    <p class="muted small">Die Lohnsumme steht im Hauptbuch: Zeile „Personal“ der GuV (Reiter Geld), Beschäftigte und Lohn je Einheit in der Karte „Euro-Treiber“. Das gewählte Lohnniveau wirkt gegenüber Tarif wie oben angegeben.</p>`
+    <p class="muted small">Die Lohnsumme steht im Hauptbuch: Zeile „Personal“ der GuV (Finanzen, Reiter „Ergebnis“), Beschäftigte und Lohn je Einheit in der Karte „Euro-Treiber“. Das gewählte Lohnniveau wirkt gegenüber Tarif wie oben angegeben.</p>`
     : `${st.lohnQ != null ? `<p class="small" id="fdPayLohn">Lohnsumme der Belegschaft etwa <b>${mio(st.lohnQ)} je Quartal</b> <span class="muted">(Schätzung: ${int(st.employees)} Beschäftigte × etwa ${mio(st.lohnKopf)} Personalkosten je Kopf und Quartal${st.extra > 0 ? ', dazu der Aufschlag über Tarif' : ''})</span></p>` : ''}
     <p class="muted small">Vor der Buchhaltung mit Euro-Treibern ist die Lohnsumme eine Schätzung; genau gerechnet wird, was das gewählte Lohnniveau gegenüber Tarif ausmacht.</p>`}`;
   const kpi = `<div class="kpis fd-pay-kpis">
@@ -222,7 +222,7 @@ export function shareMiniHtml(f) {
   const s = f.depth?.share;
   if (!s) return '';
   return card('Marktanteil', `<div class="kpis"><div><small>Anteil am Branchenumsatz</small><b>${pc(s.now)}</b></div><div><small>Platz</small><b>${s.rank ? int(s.rank) : '–'}</b><small>von ${int(s.n)} Anbietern</small></div></div>
-    <p class="small muted">Eine starke Marke verschiebt den Anteil langsam. <button type="button" class="linkish" data-act="firmTab" data-tab="geschaeft/produkte">Alle Anbieter unter „Produkte“</button></p>`, ' id="firmShareMini"');
+    <p class="small muted">Eine starke Marke verschiebt den Anteil langsam. <button type="button" class="linkish" data-act="firmTab" data-tab="geschaeft/produkte">Alle Anbieter unter „Produkte & Projekte“</button></p>`, ' id="firmShareMini"');
 }
 
 // ================================================================ Reiter „Zukäufe“

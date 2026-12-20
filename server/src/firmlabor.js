@@ -202,7 +202,7 @@ function sendDue(F, pf, key, title, text) {
   pf.dueSent ??= {};
   if (pf.dueSent[key] != null) return;
   pf.dueSent[key] = F.g.day;
-  for (const pid of Object.keys(pf.holders ?? {})) F.g.notify(pid, { kind: 'firmdue', title, text, action: { view: 'gruender', area: 'strategie/tarif' } });
+  for (const pid of Object.keys(pf.holders ?? {})) F.g.notify(pid, { kind: 'firmdue', title, text, action: { view: 'gruender', area: 'personal/tarif' } });
   F.touch();
 }
 /** Quartalsbericht: Fluktuation, Einarbeitungskosten, Nachwirkung des Abschlusses auf die Stimmung */
@@ -261,7 +261,7 @@ export function calendar(F, pf, add) {
 export function todo(F, pf, add) {
   if (!on(F) || !pf.labor?.round) return;
   const r = pf.labor.round;
-  add(`tarif-${r.id}`, 'warn', r.stage === 'offen' ? `Tarifrunde: Gewerkschaft fordert ${fmtP(r.demand)}` : 'Tarifrunde: Warnstreik – wie weiter?', 'Ohne Antwort entscheidet eine Zwangsschlichtung.', r.due, 'strategie/tarif');
+  add(`tarif-${r.id}`, 'warn', r.stage === 'offen' ? `Tarifrunde: Gewerkschaft fordert ${fmtP(r.demand)}` : 'Tarifrunde: Warnstreik – wie weiter?', 'Ohne Antwort entscheidet eine Zwangsschlichtung.', r.due, 'personal/tarif');
 }
 
 // ====================================================================== Bots

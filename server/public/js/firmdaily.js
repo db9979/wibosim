@@ -1,4 +1,4 @@
-// Meine Firma: Tageszahlen (Reiter „Geld“) und die Zeile „Heute“ auf der Übersicht. Die Zahlen rechnet der Server
+// Meine Firma: Tageszahlen (Finanzen → Ergebnis) und die Zeile „Heute“ im Cockpit. Die Zahlen rechnet der Server
 // (src/firmdaily.js) aus demselben Modell wie die Quartalszahlen; hier nur Darstellung.
 import { esc, int, num } from './util.js';
 import { icon } from './icons.js';
@@ -10,13 +10,13 @@ const LV = { warn: ['warn', 'Warnung'], hint: ['bulb', 'Hinweis'], idea: ['bulb'
 const costOf = (x) => x.u - x.o + Math.max(0, -x.b);
 const incomeOf = (x) => x.u + Math.max(0, x.b);
 
-/** Zeile „Heute“ auf der Übersicht (Klick öffnet die Tageszahlen im Reiter „Geld“) */
+/** Zeile „Heute“ im Cockpit (Klick öffnet die Tageszahlen unter Finanzen → Ergebnis) */
 export function dailyLineHtml(f) {
   const d = f.daily;
   if (!d?.today) return '';
   const t = d.today;
   return `<p class="fd-line" id="firmDayLine">${icon('bars', { size: 15 })}<span><b>${t.fresh ? 'Heute' : esc(dayLbl(t.d, { year: false }))}:</b> ${esc(d.kindLabel)} ${mio(incomeOf(t))} · Kosten ${mio(costOf(t))} · Ergebnis <b class="${t.res >= 0 ? 'up' : 'down'}">${sMio(t.res)}</b></span>
-    <button type="button" class="linkish" data-act="firmGo" data-area="geld" data-scroll="firmDayCard">Tageszahlen</button></p>`;
+    <button type="button" class="linkish" data-act="firmGo" data-area="finanzen/ergebnis" data-scroll="firmDayCard">Tageszahlen</button></p>`;
 }
 
 /** Zeilen einer Aufstellung (Betrag und Anteil) */
@@ -118,7 +118,7 @@ function projHtml(d) {
     <p class="small muted">Bisher plus ${int(q.left)} weitere${q.left === 1 ? 'r Tag' : ' Tage'} wie heute${Number.isFinite(p.known) ? `; die Abweichung des Quartals steht schon fest (${sPct(p.known, 0)} ggü. der Erwartung)` : ''}${p.energy ? (d.ledger ? '; Energie und Dollar der restlichen Tage, wenn die Preise bleiben' : '; Energie und Dollar: Abrechnung mit dem Bericht, wenn die Preise bleiben') : ''}. Weitere Buchungen und die Überraschung der Zahlen können das Ergebnis noch verschieben.${d.ledger ? ` Das ${LBL.rep} steht erst mit dem Abschluss fest: In der GuV zählen nur Buchungen, die Kosten oder Erträge sind – Investitionen stehen in der Bilanz –, dazu Abschreibungen und Steuern${pv?.rep != null ? ` (${esc(pv.label)}: berichtet ${mio(pv.rep)})` : ''}.` : ''}</p>`;
 }
 
-/** Karte „Tageszahlen“ im Reiter „Geld“ */
+/** Karte „Tageszahlen“ (Finanzen → Ergebnis) */
 export function dailyHtml(f) {
   const d = f.daily;
   if (!d?.today) {

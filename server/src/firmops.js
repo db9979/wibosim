@@ -472,7 +472,7 @@ function launch(F, pf, s, x) {
   endProject(F, pf, x, 'erfolgreich eingeführt');
   if (prod && pf.projDone?.[0]) pf.projDone[0].prod = prod.id;   // Zeitleiste: Verweis aufs Produkt
   news(F, pf, `${pf.name}: ${x.kind === 'pharma' ? `${x.name} erhält die Zulassung` : `Markteinführung von ${x.name} gelungen`}${rival ? ' – Wettbewerber drängen gleichzeitig auf den Markt' : ''}`, 0.3, { chronicle: 'board', short: `${x.name} eingeführt` });
-  F.tell(pf, `Projekt ${x.name} erfolgreich`, `Die Markteinführung ist gelungen. Aus dem Projekt wird ein Produkt: Im Anlauf steigt das Gewinnniveau um etwa ${pctS(gainE * (x.jv?.share ?? 1), 1)}, in der Reife um bis zu ${pctS(peakE * (x.jv?.share ?? 1), 1)}${rival ? ' (weniger, weil ein Wettbewerber gleichzeitig startet)' : ''}${sat < 1 ? ' – eure übrigen Produkte teilen sich dieselbe Kundschaft' : ''}. Den Lebenszyklus siehst du unter „Produkte“.`);
+  F.tell(pf, `Projekt ${x.name} erfolgreich`, `Die Markteinführung ist gelungen. Aus dem Projekt wird ein Produkt: Im Anlauf steigt das Gewinnniveau um etwa ${pctS(gainE * (x.jv?.share ?? 1), 1)}, in der Reife um bis zu ${pctS(peakE * (x.jv?.share ?? 1), 1)}${rival ? ' (weniger, weil ein Wettbewerber gleichzeitig startet)' : ''}${sat < 1 ? ' – eure übrigen Produkte teilen sich dieselbe Kundschaft' : ''}. Den Lebenszyklus siehst du unter „Produkte & Projekte“.`);
   if (x.jv) partnerSync(F, x, (q, qs, y) => { const pr = apply(q, qs, y.jv.share); endProject(F, q, y, 'erfolgreich eingeführt'); if (pr && q.projDone?.[0]) q.projDone[0].prod = pr.id; F.tell(q, `Joint Venture ${x.name} erfolgreich`, 'Die Markteinführung ist gelungen.'); });
 }
 
