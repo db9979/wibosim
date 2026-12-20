@@ -60,7 +60,7 @@ function world(cfgOver = {}, model) {
   const stocks = new Map([['ALFA', npc], ['PLAY', pls]]);
   const firm = { list: [pf], stockOf: (x) => stocks.get(x.symbol) };
   const g = { store, news: [], stocks, firm, metaDirty: false, press: { issues: [] } };
-  const cfg = { bildOn: true, bildNachtVon: 0, bildNachtBis: 0, bildUrl: model?.url ?? '', bildModel: 'bildmodell-test', bildKey: KEY, bildSize: '1024x576', bildPerHour: 60, bildTimeoutSec: 20, bildNews: true, bildZeitung: true, bildFirmen: true, bildOrte: false, ...cfgOver };
+  const cfg = { bildOn: true, bildFirmSzenen: false, bildNachtVon: 0, bildNachtBis: 0, bildUrl: model?.url ?? '', bildModel: 'bildmodell-test', bildKey: KEY, bildSize: '1024x576', bildPerHour: 60, bildTimeoutSec: 20, bildNews: true, bildZeitung: true, bildFirmen: true, bildOrte: false, ...cfgOver };
   const gen = new ImageGen({ game: g, cfg: () => cfg, broadcast: (m) => sent.push(m) });
   g.imagegen = gen;
   return { g, gen, cfg, sent, npc, pf, stocks };

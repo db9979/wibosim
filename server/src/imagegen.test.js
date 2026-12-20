@@ -58,7 +58,7 @@ function world(cfgOver = {}, model) {
   const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-gen-')));
   const sent = [];
   const g = { store, news: [], stocks: new Map(), metaDirty: false };
-  const cfg = { bildOn: true, bildNachtVon: 0, bildNachtBis: 0, bildUrl: model?.url ?? '', bildModel: 'qwen-image-2.1', bildKey: 'sk-test-geheim-4711', bildSize: '1024x576', bildPerHour: 30, bildTimeoutSec: 20, bildNews: true, bildCheckModel: '', bildCheckUrl: '', ...cfgOver };
+  const cfg = { bildOn: true, bildFirmSzenen: false, bildNachtVon: 0, bildNachtBis: 0, bildUrl: model?.url ?? '', bildModel: 'qwen-image-2.1', bildKey: 'sk-test-geheim-4711', bildSize: '1024x576', bildPerHour: 30, bildTimeoutSec: 20, bildNews: true, bildCheckModel: '', bildCheckUrl: '', ...cfgOver };
   const gen = new ImageGen({ game: g, cfg: () => cfg, broadcast: (m) => sent.push(m) });
   g.imagegen = gen;
   return { g, gen, cfg, sent, store };
@@ -286,7 +286,7 @@ test('Beschreibung: nie die Originalschlagzeile des Feeds, nie Namen der echten 
   const { analyze } = await import('./newsanalysis.js');
   const m = await mockModel(b64ok);
   const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-gen-g-'))), now: () => Date.now() });
-  const cfg = { bildOn: true, bildUrl: m.url, bildModel: 'qwen-image-2.1', bildKey: '', bildSize: '1024x576', bildPerHour: 30, bildTimeoutSec: 20, bildNews: true };
+  const cfg = { bildOn: true, bildFirmSzenen: false, bildUrl: m.url, bildModel: 'qwen-image-2.1', bildKey: '', bildSize: '1024x576', bildPerHour: 30, bildTimeoutSec: 20, bildNews: true };
   g.imagegen = new ImageGen({ game: g, cfg: () => cfg, broadcast: () => {} });
   const titles = ['Siemens-Chef Roland Busch kündigt Stellenabbau in Erlangen an', 'Lufthansa streicht wegen Streik Hunderte Flüge in Frankfurt', 'Bundesbank: Inflation in Deutschland sinkt deutlich'];
   for (const [i, title] of titles.entries()) {

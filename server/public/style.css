@@ -8607,6 +8607,27 @@ html[data-motion="reduce"] .map-pulse, html[data-motion="reduce"] .map-rot { ani
 .prt-has-hero .hq-fig.hq-prt .hq-town { flex: 0 0 100%; max-width: none; order: 3; }
 .prt-has-hero .hq-fig.hq-prt .hq-town > * { max-width: 320px; }
 @media (max-width: 760px) { .hq-town { max-width: 100%; } }
+/* Paket 3: Firmenszenen (js/firmscene.js) – schmales Kopfbild der Bereiche, kleines Vorschaubild im Cockpit, Großansicht */
+.fsc { margin: 0 0 12px; min-width: 0; }
+.fsc .fsc-pic { display: block; width: 100%; padding: 0; border: 0; background: var(--line); border-radius: 10px; overflow: hidden; cursor: zoom-in; }
+.fsc .fsc-img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
+.fsc-banner { position: relative; }
+.fsc-banner .fsc-pic { aspect-ratio: 16 / 5; max-height: 180px; }
+.fsc-banner figcaption { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 18px 10px 7px; border-radius: 0 0 10px 10px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.62)); pointer-events: none; line-height: 1.3; }
+.fsc-banner .fsc-src { opacity: .8; }
+.fsc-faces { display: inline-flex; gap: 3px; pointer-events: auto; }
+.fsc-faces .ppl-av { box-shadow: 0 0 0 2px rgba(255,255,255,.85); border-radius: 50%; }
+.fsc-thumb { display: flex; align-items: center; gap: 10px; }
+.fsc-thumb .fsc-pic { flex: 0 0 112px; width: 112px; aspect-ratio: 16 / 9; }
+.fsc-thumb figcaption { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.3; }
+.fsc-thumb .fsc-more { align-self: flex-start; min-height: 32px; }
+.fsc-big { margin: 0; }
+.fsc-big img { display: block; width: 100%; height: auto; border-radius: 8px; }
+.fsc-big figcaption { margin-top: 6px; }
+@media (max-width: 760px) {
+  .fsc-banner .fsc-pic { aspect-ratio: 16 / 6; max-height: 140px; }
+  .fsc-thumb .fsc-pic { flex-basis: 96px; width: 96px; }
+}
 @media print { .map-pv { display: none; } }
 
 /* ---------- Duell, Turnierbaum und Clan-Wappen (Team Grafik): Battle als Duellszene mit Tauziehen, grafischer
