@@ -3,7 +3,7 @@
 // was davon Handel ohne Anlass ist. Lehrreich, ohne Empfehlung und ohne Prognose; Konten oder Namen anderer kommen nie vor.
 import { dice, FIRMEN } from './beispiele.js';
 import { FORBID } from './forbid.js';
-import { marktVars, marktBeispiel } from '../d-firma/marktanalyse.js';
+import { marktVars, marktBeispiel, zitateMarkt } from '../d-firma/marktanalyse.js';
 
 const J = (x) => JSON.stringify(x);
 
@@ -22,8 +22,11 @@ const RULES = {
       '[Warum|Weshalb|Wieso] bewegt sich der {ix} heute, und welche Rolle spielt {w0.name}?',
       'Was hat {w0.name} mit der Bewegung im {ix} zu tun?',
       '[Woher kommt die Bewegung im {ix}|Was treibt den {ix} an diesem Tag], und warum steht {w0.name} [im Mittelpunkt|ganz vorn]?',
+      '[Wie kommt die Bewegung im {ix} zustande|Was bewegt den {ix} heute|Wer bewegt den {ix} heute], und welche Rolle spielt {w0.name}?',
+      '[Kurz gefragt|Die Frage des Tages|Die Frage von heute]: Was [treibt|bewegt] den {ix}, und wie viel davon kommt von {w0.name}?',
+      '[Steckt|Liegt] hinter der Bewegung im {ix} [vor allem|zuerst] {w0.name}?',
     ] },
-    { if: '!w0', t: ['Warum bewegt sich der {ix} heute so wenig?'] },
+    { if: '!w0', t: ['Warum bewegt sich der {ix} heute so wenig?', '[Was ist heute los im {ix}|Was passiert heute im {ix}]?'] },
   ],
   bewegung: [
     { if: 'hoch', t: ['[steigt|klettert] um {idxAbs}', 'gewinnt {idxAbs}', 'liegt {idxAbs} im Plus', 'steht {idxAbs} höher als zum letzten Schluss', 'zieht um {idxAbs} an'] },
@@ -32,13 +35,24 @@ const RULES = {
   ],
   lage: [
     { if: 'w0', t: [
-      'Der {ix} <bewegung>[ und steht bei {idx} Punkten|], [am stärksten bewegt ihn|den größten Anteil daran hat|vorne dabei ist] {w0.name} ({w0.ch}).',
+      '[Der {ix}|Wiboriens Leitindex {ix}|Der Börsenindex {ix}] <bewegung>[ und steht bei {idx} Punkten|], [am stärksten bewegt ihn|den größten Anteil daran hat|vorne dabei ist] {w0.name} ({w0.ch}).',
       '[Heute|An diesem Handelstag|Im Moment] zeigt der {ix} {idxCh}, und {w0.name} ({w0.ch}) [trägt am meisten dazu bei|bewegt ihn am stärksten|gibt den Ton an].',
       '{w0.name} [ist heute der wichtigste Einzelwert im {ix}|prägt heute den {ix}|bewegt den {ix} heute am stärksten], denn {w0.ch} bei dieser Firma [ergeben|bedeuten] {w0.pp} im Index.',
       '[Mit {idxCh}|Bei {idxCh}] [steht|liegt] der {ix}[ {phaseTxt}|] bei {idx} Punkten[?zwei:, getragen vor allem von {w0.name} und {w1.name}][?!zwei:, getragen vor allem von {w0.name}].',
       '[Ein Blick auf den {ix}|Der Leitindex {ix} im Überblick] zeigt {idxCh}[ {phaseTxt}|], und {w0.name} [liefert mit {w0.ppd} den größten Beitrag|steuert {w0.pp} bei|ist mit {w0.ch} der stärkste Einfluss].',
+      '[Bei|Für] {w0.name} [geht es heute um|stehen heute] {w0.ch}[ – das bewegt den {ix} am stärksten| – kein Wert bewegt den {ix} heute mehr]; [insgesamt zeigt der Index|insgesamt steht der {ix} bei|der {ix} kommt auf] {idxCh}.',
+      '{idxCh} [im {ix}|beim {ix}|für den {ix}][ {phaseTxt}|] – [am meisten dazu beigetragen hat|den größten Anteil daran hat|am stärksten wirkt dabei] {w0.name} ({w0.ch}).',
+      '[Am stärksten|Am deutlichsten|Am meisten] bewegt [heute|gerade|im Moment] {w0.name} ({w0.ch}) den {ix}, der [insgesamt|unterm Strich] {idxCh} zeigt.',
+      '[Den Ton im {ix} gibt heute {w0.name} an|Im {ix} gibt heute {w0.name} den Ton an|Tonangebend im {ix} ist heute {w0.name}]: {w0.ch} bei [der Firma|diesem Wert] [ergeben|bedeuten] {w0.pp} im Index, der {ix} [steht bei|zeigt] {idxCh}.',
+      '[Wer wissen will, warum der {ix} {idxCh} zeigt|Wer verstehen will, warum der {ix} {idxCh} zeigt|Wer die {idxCh} im {ix} verstehen will], [schaut zuerst auf|beginnt am besten bei] {w0.name} ({w0.ch})[ – dort liegt der größte Beitrag|, dem stärksten Einzelwert|].',
     ] },
-    { if: '!w0', t: ['Der {ix} <bewegung> und steht bei {idx} Punkten.'] },
+    { if: '!w0', t: [
+      '[Der {ix}|Wiboriens Leitindex {ix}|Der Börsenindex {ix}] <bewegung> und steht bei {idx} Punkten.',
+      '[Mit|Bei] {idxCh} [steht|liegt] der {ix}[ {phaseTxt}|] bei {idx} Punkten.',
+      '[Heute|An diesem Handelstag|Im Moment] [zeigt|meldet] der {ix} {idxCh} und steht bei {idx} Punkten.',
+      '{idx} Punkte und {idxCh} – so steht der {ix}[ {phaseTxt}|].',
+      '[Ein Blick auf den {ix}|Der Leitindex {ix} im Überblick] zeigt {idxCh} bei {idx} Punkten.',
+    ] },
   ],
   grund: [
     { if: 'A_rot & r0', t: [
@@ -52,7 +66,7 @@ const RULES = {
       '{g.nom|cap} {g|num:erklärt:erklären} {grundPp} der Indexbewegung[?zwei:, unter den Firmen folgt {w1.name} ({w1.ch})][?!zwei:, der Rest kommt aus dem Handel].',
     ] },
     { if: '!A_rot & !grundWirkt', t: [
-      '[Meldungen oder neue Zahlen gibt es kaum|Ein klarer Anlass fehlt|Die Kursursachen nennen kaum Ereignisse], [die Bewegung kommt vor allem aus dem Handel|fast alles ist Kaufen und Verkaufen ohne Nachricht|den Großteil machen Aufträge ohne Anlass][?zwei: bei {w0.name} und {w1.name}][?!zwei: im {ix}].',
+      '[Meldungen oder neue Zahlen gibt es kaum|Ein klarer Anlass fehlt|Die Kursursachen nennen kaum Ereignisse], [die Bewegung kommt vor allem aus dem Handel|fast alles sind Orders ohne Nachricht|den Großteil machen Aufträge ohne Anlass][?zwei: bei {w0.name} und {w1.name}][?!zwei: im {ix}].',
       '[Nur {erklaert} der Bewegung erklären Ereignisse|Erklärt sind nur {erklaert} der Bewegung|Gerade {erklaert} gehen auf Ereignisse zurück], [der Rest von {handelPpd} kommt aus dem Handel|den Rest von {handelPpd} tragen Orders ohne Anlass][?zwei:; auch {w1.name} ({w1.ch}) spielt mit].',
     ] },
   ],
@@ -125,7 +139,9 @@ export const MARKTWARUM = {
    */
   marktWarum: {
     label: 'Warum bewegt sich der Markt heute? (Erklärung für Spieler)', len: [80, 800],
-    check: { facts: (d, v) => J({ ...d, ...(v ?? {}) }), forbid: FORBID },
+    // Meldungstitel und Ursachen stehen wörtlich im Text („… hebt Kursziel …“, „Großaktionär kauft zu“): Wortlaut der Quelle,
+    // keine Empfehlung des Bestands – sonst scheiterte jeder Versuch und der Text fiel auf die feste Vorlage zurück
+    check: { facts: (d, v) => J({ ...d, ...(v ?? {}) }), forbid: FORBID, zitat: zitateMarkt },
     vars: (d) => marktVars(d),
     rules: RULES,
     beispiel(i) { const d = dice(i, 'mw'); return marktBeispiel(d, { admin: false, namen: () => d.one(FIRMEN).name }); },

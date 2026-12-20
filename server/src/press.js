@@ -17,6 +17,7 @@
 import { settings } from './settings.js';
 import { SECTORS, INDEX_SYMBOLS } from './world.js';
 import { cleanText } from './llmhub.js';
+import { dezimalKomma } from './kisprache.js';
 import { fmt } from './util.js';
 import { exLast, indexIndication, afterView, indication } from './offex.js';
 import { tzParts, zonedTs, isoDate, isTradingDate, holidays } from './calendar.js';
@@ -291,7 +292,7 @@ function politicsSection(g, news, since, { title = 'Aus dem Parlament', span = '
   if (busy) {
     const data = politicsOffData(g, pol, polx, span === 'Woche');
     const key = `${g.season?.n ?? 1}-${g.day}|${span}|politik`;
-    const o = offRender(g, 'pressPaper.politik', data, { key }) ?? (data.meldungen.length ? offRender(g, 'pressPaper.politik', { ...data, meldungen: [] }, { key }) : null);
+    const o = offRender(g, 'pressPaper.politik', data, { key, ...(data.meldungen.length ? { vorversuch: true } : {}) }) ?? (data.meldungen.length ? offRender(g, 'pressPaper.politik', { ...data, meldungen: [] }, { key }) : null);
     if (o?.text) off = { text: o.text, data };
   }
   const politics = busy
@@ -308,7 +309,8 @@ function politicsOffData(g, pol, polx, woche) {
   const koalition = (gv?.coalition?.parties ?? []).map(party).filter(Boolean);
   const opId = Object.entries(seats).filter(([id, n]) => n > 0 && !(gv?.coalition?.parties ?? []).includes(id)).sort((a, b) => b[1] - a[1])[0]?.[0];
   const opposition = koalition.length && opId ? party(opId) : null;
-  const meldungen = pol.map((n) => cleanText(n.title, 180)).filter((t) => !polx.beschluesse.some((d) => t.includes(d.titel))).slice(0, 2);
+  // „62.0 %“ aus älteren Meldungen: Komma, sonst lehnt die Textprüfung den ganzen Text ab
+  const meldungen = pol.map((n) => cleanText(dezimalKomma(n.title), 180)).filter((t) => !polx.beschluesse.some((d) => t.includes(d.titel))).slice(0, 2);
   return { woche, meldungen, beschluesse: polx.beschluesse.slice(0, 2), laufend: polx.laufend, regierungschef: polx.regierungschef, minister: polx.minister,
     koalition, opposition: opposition?.sitze ? opposition : null, gesamt: Object.values(seats).reduce((a, n) => a + (Number(n) || 0), 0) || 200 };
 }

@@ -51,6 +51,22 @@ const PUNCT_RE = /(?:[,;:]\s*[,;:.!?])|\(\s*\)|„\s*“|^[\s,.;:!?]/u;
  * Warum ist ein erzeugter Text unbrauchbar? Grund oder null.
  * o: {lesen (Lektorat, leseIssue), min, max (Zeichen), real (Muster der echten Welt, Standard REAL + Parteien), forbid, facts, noDigits, allow}
  */
+/** Wörtliche Zitate aus den Daten im Text ausblenden (für die Wortprüfung): Groß/klein egal, Satzzeichen am Ende egal */
+export function zitateAus(s, zitate) {
+  let t = String(s);
+  // ganze Zitate zuerst, dann ihre Teilsätze: das Lektorat setzt Satzzeichen um (aus „Übernahmeangebot: …“ wird „Übernahmeangebot – …“),
+  // Texte zitieren oft nur einen Satz oder eine Klammer der Meldung
+  const teile = [];
+  for (const z of zitate ?? []) {
+    const q = String(z ?? '').replace(/[.!?\s]+$/, '').trim();
+    if (q.length < 8) continue;
+    teile.push(q);
+    for (const x of q.split(/\s*(?:[.:;!?–—()]\s+|[()])\s*/)) { const y = x.replace(/[.,!?\s]+$/, '').trim(); if (y.length >= 12 && y !== q) teile.push(y); }
+  }
+  for (const q of teile) t = t.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), ' Zitat ');
+  return t;
+}
+
 export function textIssue(t, o = {}) {
   const s = String(t ?? '');
   if (!s.trim()) return 'leer';
@@ -67,7 +83,10 @@ export function textIssue(t, o = {}) {
   const p = s.match(PUNCT_RE);
   if (p) return `Zeichensetzung: „${p[0]}“`;
   if (o.lesen) { const li = leseIssue(s, typeof o.lesen === 'object' ? o.lesen : {}); if (li) return `Lesefehler (${li})`; }
-  const bad = kiIssue(s, { lang: true, real: o.real ?? [...REAL, REAL_PARTIES], forbid: o.forbid ?? [], facts: o.facts ?? null, noDigits: !!o.noDigits, allow: o.allow, minDigits: o.minDigits ?? 2 });
+  // wörtlich übernommene Texte aus den Daten (o.zitat: Beschreibung eines Erfolgs, Wortlaut einer Konzernmeldung) zählen nicht
+  // als verbotenes Wort des Bestands („Kaufe dein erstes Hebelprodukt“ ist eine Spielregel, keine Empfehlung)
+  const sk = o.zitat?.length ? zitateAus(s, o.zitat) : s;
+  const bad = kiIssue(sk, { lang: true, real: o.real ?? [...REAL, REAL_PARTIES], forbid: o.forbid ?? [], facts: o.facts ?? null, noDigits: !!o.noDigits, allow: o.allow, minDigits: o.minDigits ?? 2 });
   if (bad) return bad;
   const lang = languageIssueDeep(s);
   if (lang) return lang;

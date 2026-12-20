@@ -445,3 +445,21 @@ test('Client: Laufband lässt Wiborien-Fassungen mitlaufen, Originale nie; Meldu
   const press = fs.readFileSync(new URL('../public/js/press.js', import.meta.url), 'utf8');
   assert.match(press, /kiTag = \(by\) => \(by === 'ki'/, 'Vorlage ohne KI-Hinweis');
 });
+
+test('Sprachmodell: keine Anfrage für Meldungen, die ohnehin mit einer früheren Lage zusammengefasst werden', async () => {
+  const { g } = setup();
+  let t = Date.UTC(2026, 0, 5, 8);
+  g.wibo.clock = () => t;
+  let asked = 0;
+  g.llm.canAsk = () => true;
+  g.llm.askText = async (purpose, system, user, o) => { asked++; return o.validate('Ölpreis zieht an: Wiboriens Raffinerien rechnen neu', () => null) ?? null; };
+  await g.wibo.submit(real('o1', 'Ölpreis steigt kräftig')); g.drainNews();
+  assert.equal(asked, 1);
+  t += 60 * 60_000;
+  await g.wibo.submit(real('o2', 'Rohöl verteuert sich deutlich')); g.drainNews();
+  assert.equal(asked, 1, 'Nachtrag zur selben Lage braucht keine eigene Schlagzeile');
+  assert.equal(g.wibo.stats.gespart, 1);
+  t += 5 * 60 * 60_000;
+  await g.wibo.submit(real('o3', 'Ölpreis zieht weiter an')); g.drainNews();
+  assert.equal(asked, 2, 'spätere Fortsetzung bekommt wieder eine Schlagzeile');
+});

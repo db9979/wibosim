@@ -178,8 +178,22 @@ const REVIEW = {
   ],
   // ---- ohne Trade
   r0: [
-    { if: 'live', t: ['Saison {season} läuft[ seit {days} Handelstagen|] – und {name} [schaut bisher nur zu|sitzt noch auf der Tribüne|hat noch keinen Auftrag erteilt|wartet noch ab], während der {indexName} bei {indexT} steht.', '{name} [beobachtet|verfolgt|betrachtet] Saison {season} [bisher|noch|vorerst] von [der Tribüne|außen|der Seitenlinie]: kein Trade, der {indexName} [steht|liegt] bei {indexT}.'] },
-    { if: '!live', t: ['Saison {season} hat {name} von der Tribüne verfolgt: kein einziger Trade, während der {indexName} {indexT} schaffte.', '{name} [ließ|verbrachte] Saison {season} [ohne einen einzigen Trade|komplett an der Seitenlinie|ganz ohne Auftrag][ verstreichen|], [der {indexName} kam derweil auf {indexT}|während der {indexName} {indexT} schaffte].'] },
+    { if: 'live', t: ['[Saison {season} läuft|Die Saison {season} läuft|Saison {season} ist im Gang|In Saison {season} läuft der Handel][ seit {days} Handelstagen|] – und {name} [schaut bisher nur zu|sitzt noch auf der Tribüne|hat noch keinen Auftrag erteilt|wartet noch ab], während der {indexName} bei {indexT} steht.', '{name} [beobachtet|verfolgt|betrachtet] Saison {season} [bisher|noch|vorerst] von [der Tribüne|außen|der Seitenlinie]: kein Trade, der {indexName} [steht|liegt] bei {indexT}.',
+      { t: '{name} hat in Saison {season} [noch keinen einzigen Trade gemacht|bisher keine Order aufgegeben|noch nichts gehandelt][ – der {indexName} steht derweil bei {indexT}|, während der {indexName} bei {indexT} steht].', w: 2 },
+      '[Bisher|Bislang|Noch immer] [ohne Trade|ohne Order|ohne Auftrag]: {name} [wartet|bleibt] in Saison {season} [an der Seitenlinie|auf der Tribüne|in Lauerstellung], der {indexName} steht bei {indexT}.',
+      '[Kein Trade, keine Order|Null Aufträge|Noch kein einziger Auftrag] – {name} hält sich in Saison {season} [bisher|noch] [zurück|bedeckt][, während der {indexName} bei {indexT} steht|; der {indexName} steht bei {indexT}].',
+      '[Abwartend|Ganz ruhig|Mit viel Geduld] [geht|startet] {name} in Saison {season}: [noch kein Trade|bisher keine Order|kein einziger Auftrag], der {indexName} [steht|liegt] bei {indexT}.',
+      '[Mitten in Saison {season}|Seit dem Start von Saison {season}|In Saison {season}] hat {name} [noch nichts gehandelt|noch keinen Trade gemacht|noch keine Order erteilt] – der {indexName} [steht|liegt] [bei|derweil bei] {indexT}.',
+      '[Das Orderbuch|Das Handelsjournal|Die Orderliste] von {name} ist in Saison {season} [noch leer|bisher leer|noch unbeschrieben][, der {indexName} steht bei {indexT}|; der {indexName} liegt bei {indexT}].',
+      { t: '{name} hat [den Auftakt|den Start|die bisherigen Handelstage] von Saison {season} [ohne Trade|ohne einen einzigen Auftrag|ganz ohne Order] [verstreichen lassen|vorbeiziehen lassen|laufen lassen][, der {indexName} steht derweil bei {indexT}|; der {indexName} liegt bei {indexT}].', w: 2 },
+      '[Geduld|Zurückhaltung|Vorsicht] [prägt|bestimmt] die Saison {season} von {name}[ bisher|]: [kein Trade|keine Order|kein Auftrag], der {indexName} [steht|liegt] bei {indexT}.',
+      '[Noch wartet|Weiter wartet|Unberührt wartet] das Startgeld von {name} in Saison {season} auf den ersten Einsatz[ – der {indexName} steht bei {indexT}|; der {indexName} liegt bei {indexT}].'] },
+    { if: '!live', t: ['[Saison {season} hat {name}|Die ganze Saison {season} hat {name}|Saison {season} hat {name} komplett] von der Tribüne verfolgt: kein einziger Trade, während der {indexName} {indexT} schaffte.', '{name} [ließ|verbrachte] Saison {season} [ohne einen einzigen Trade|komplett an der Seitenlinie|ganz ohne Auftrag][ verstreichen|], [der {indexName} kam derweil auf {indexT}|während der {indexName} {indexT} schaffte].',
+      { t: '{name} hat in Saison {season} [keinen einzigen Trade gemacht|keine Order aufgegeben|nichts gehandelt][ – der {indexName} schaffte derweil {indexT}|, während der {indexName} auf {indexT} kam].', w: 2 },
+      '[Kein Trade, keine Order|Null Aufträge|Kein einziger Auftrag] – so verlief Saison {season} für {name}[; der {indexName} kam auf {indexT}|, der {indexName} schaffte {indexT}].',
+      '[Ganz ohne Trade|Ohne eine einzige Order|Komplett ohne Auftrag] ging Saison {season} für {name} zu Ende[ – der {indexName} kam derweil auf {indexT}|, während der {indexName} {indexT} schaffte].',
+      '[Das Orderbuch|Das Handelsjournal|Die Orderliste] von {name} blieb in Saison {season} leer[; der {indexName} kam auf {indexT}|, der {indexName} schaffte {indexT}].',
+      '[Zuschauen statt handeln|Abwarten statt handeln|Beobachten statt mitmachen] – das war Saison {season} für {name}[, der {indexName} kam auf {indexT}|; der {indexName} schaffte {indexT}].'] },
   ],
   r0b: [
     { if: 'live', t: ['[Noch ist genug Zeit für den ersten Auftrag|Die erste Order kann jederzeit kommen|Der erste Schritt in die Saison ist noch offen][, {name}|][ – das Startkapital wartet|; das Orderticket ist geduldig|].'] },
@@ -187,10 +201,10 @@ const REVIEW = {
   ],
   // ---- Ergebnis
   oeffner: [
-    { if: 'r10', t: ['Was für eine Saison', 'Eine Saison zum Einrahmen', 'Das war ein Ausrufezeichen', 'Eine Saison wie aus dem Bilderbuch', 'Da wurde gejubelt', 'Hut ab'] },
-    { if: 'r0p', t: ['Eine solide Saison', 'Saison mit Plus', 'Unterm Strich ein Gewinn', 'Ein ordentlicher Auftritt', 'Kein Feuerwerk, aber ein Plus', 'Grün unter dem Strich'] },
-    { if: 'rm', t: ['Eine zähe Saison', 'Nicht jede Saison ist ein Fest', 'Ein Lehrjahr mit kleinem Minus', 'Es lief nicht rund', 'Eine Saison mit Dellen', 'Etwas Sand im Getriebe'] },
-    { if: 'rmm', t: ['Eine Saison zum Vergessen', 'Harte Wochen an der Börse', 'Das tat weh', 'Ein bitteres Kapitel', 'Rote Zahlen, wohin man blickt', 'Eine Saison voller Gegenwind'] },
+    { if: 'r10', t: ['Was für eine Saison', 'Eine Saison zum Einrahmen', 'Das war ein Ausrufezeichen', 'Eine Saison wie aus dem Bilderbuch', 'Da wurde gejubelt', 'Hut ab', 'Applaus, bitte', 'Ganz stark', 'Eine Saison mit Glanz', 'Großes Kino', 'Starke Vorstellung', 'Grund zum Feiern', 'Eine Prachtsaison', 'Zweistellig im Plus', 'Sektlaune auf dem Parkett', 'So sieht Erfolg aus'] },
+    { if: 'r0p', t: ['Eine solide Saison', 'Saison mit Plus', 'Unterm Strich ein Gewinn', 'Ein ordentlicher Auftritt', 'Kein Feuerwerk, aber ein Plus', 'Grün unter dem Strich', 'Leicht im Plus', 'Ein Plus ist ein Plus', 'Grüne Zahlen', 'Solide Arbeit', 'Ohne Glanz, aber mit Gewinn', 'Ein ruhiges Plus', 'Auf der Habenseite', 'Bescheiden, aber grün', 'Kleine Schritte nach vorn', 'Mit Gewinn unterwegs', 'Verlässlich im Plus'] },
+    { if: 'rm', t: ['Eine zähe Saison', 'Nicht jede Saison ist ein Fest', 'Ein Lehrjahr mit kleinem Minus', 'Es lief nicht rund', 'Eine Saison mit Dellen', 'Etwas Sand im Getriebe', 'Leicht im Minus', 'Ein kleines Minus', 'Nicht ganz rund', 'Ein Dämpfer', 'Rote Zahlen, aber überschaubar', 'Ein holpriger Weg', 'Lehrgeld gezahlt', 'Durchwachsen', 'Mit angezogener Handbremse', 'Wenig Rückenwind', 'Ein mühsames Stück'] },
+    { if: 'rmm', t: ['Eine Saison zum Vergessen', 'Harte Wochen an der Börse', 'Das tat weh', 'Ein bitteres Kapitel', 'Rote Zahlen, wohin man blickt', 'Eine Saison voller Gegenwind', 'Tief im Minus', 'Ein schwerer Gang', 'Kräftig Lehrgeld', 'Gegenwind von allen Seiten', 'Eine Saison mit Narben', 'Der Wurm war drin', 'Viel Rot im Depot', 'Zweistellig im Minus', 'Ein steiniger Weg', 'Schwere Kost'] },
   ],
   liegt: [{ if: 'live', t: ['liegt in Saison {season} bisher bei', 'steht in Saison {season} derzeit bei', 'kommt in Saison {season} bislang auf'] }, { if: '!live', t: ['beendet Saison {season} bei', 'schließt Saison {season} mit', 'beschließt Saison {season} mit'] }],
   alpha: [
@@ -204,7 +218,9 @@ const REVIEW = {
     { if: 'rm', t: ['[Nicht jede Saison ist ein Fest|Es lief nicht rund|Etwas Sand im Getriebe] – [aus solchen Wochen lernt man am meisten|die nächste Runde kommt bestimmt|abhaken und weitermachen].'] },
     { if: 'rmm', t: ['[Das tat weh|Ein bitteres Kapitel|Harte Wochen] – [aber auch Profis kennen solche Phasen|die nächste Saison beginnt wieder beim Startkapital|Kopf hoch, das Startkapital kommt wieder].'] },
   ],
-  r1: ['<oeffner>: {name} <liegt> {retT}, <alpha>.', '<oeffner> – {name} <liegt> {retT}[, <alpha>|; <alpha>].', '{name} <liegt> {retT}[ – <alpha>|, <alpha>]. <oeffnerZus>'],
+  r1: ['<oeffner>: {name} <liegt> {retT}, <alpha>.', '<oeffner> – {name} <liegt> {retT}[, <alpha>|; <alpha>].', { t: '{name} <liegt> {retT}[ – <alpha>|, <alpha>]. <oeffnerZus>', w: 2 },
+    '[Der Kassensturz|Die Bilanz|Der Blick aufs Konto|Ein Blick auf die Zahlen] zeigt es: {name} <liegt> {retT}, <alpha>. <oeffnerZus>',
+    '[Zum Ergebnis|Zu den Zahlen|Erst die Zahlen]: {name} <liegt> {retT}[ – <alpha>|, <alpha>]. <oeffnerZus>'],
   r2: [
     { if: 'live', t: ['[Aktuell reicht das für {name} zu|Das bedeutet für {name} derzeit|Das ergibt für {name} im Moment] Platz {rank} von {of}[?bessereZwischen: – zwischenzeitlich war es sogar Platz {bestRank}][?!bessereZwischen:[, mal sehen, was noch geht|, die Saison ist noch nicht vorbei|]][?titel | erfolge:<r7>].', '[In der Rangliste|Im Klassement|Auf der Tabelle] steht {name} [derzeit|aktuell|im Moment] auf Platz {rank} von {of}[?bessereZwischen:, der beste Zwischenstand war Platz {bestRank}][?titel | erfolge:<r7>].'] },
     { if: '!live', t: ['Am Ende steht {name} auf Platz {rank} von {of}[?bessereZwischen:, bester Zwischenstand war Platz {bestRank}][?liga: ({leagueChange})][?titel | erfolge:<r7>].', '[In der Schlusstabelle|Im Endklassement|In der Abschlusswertung] [landet|steht] {name} auf Platz {rank} von {of}[?bessereZwischen: – zwischendurch war sogar Platz {bestRank} drin][?liga:; Liga: {leagueChange}][?titel | erfolge:<r7>].'] },
@@ -383,7 +399,8 @@ export const ERLEBNIS = {
   /** Urkunde für einen seltenen Erfolg. Daten: {name, erfolg, beschreibung, datum, saison, inhaber, spieler, erster} */
   spUrkunde: {
     label: 'Urkunde für seltene Erfolge', llm: 'spUrkunde', len: [60, 520],
-    check: { facts: (d) => J(d), forbid: FORBID },
+    // die Beschreibung des Erfolgs ist Spielregel („Kaufe dein erstes Hebelprodukt“), keine Empfehlung: wörtlich erlaubt
+    check: { facts: (d) => J(d), forbid: FORBID, zitat: (d) => [d.beschreibung] },
     vars: (d) => ({ beschr: String(d.beschreibung ?? '').replace(/[.\s]+$/, '').replace(/^(Ein|Eine|Einen|Einem|Einer|Fünf|Hundert|Zehn)\b/u, (c) => c.toLowerCase()), vorname: String(d.name ?? '').split(/[\s_.]/)[0], erster: !!d.erster }),
     rules: URKUNDE,
     beispiel: mitKontext('spUrkunde', (i) => {

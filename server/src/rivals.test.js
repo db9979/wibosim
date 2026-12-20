@@ -273,3 +273,54 @@ test('Rivalen ohne Sprachmodell: Offline-Lagebild aus echten Daten, Abstimmungsb
     assert.ok(yes ? !/Nein zu|gegen „/i.test(r) : !/Ja zu|für „/i.test(r), r);
   }
 });
+
+test('Rivalen-Sprachmodell: gleiches Lagebild wird wiederverwendet, Kommentare gedrosselt, Zahlen mit Komma', async () => {
+  const { sayIssue, okSay } = await import('./rivalmind.js');
+  // Notizen mit englischem Dezimalpunkt (aus dem Prompt abgeschrieben) waren die Prüffehler der Statistik: jetzt Ablehnung
+  assert.match(String(sayIssue('Leitzins bei 2.65 % – ich bleibe vorsichtig.')), /Dezimal|Punkt|Komma|2\.65/i);
+  assert.equal(sayIssue('Leitzins bei 2,65 % – ich bleibe vorsichtig.'), null);
+  assert.equal(okSay('Leitzins bei 2.65 % – ich bleibe vorsichtig.'), null);
+  const { srv, seen, llm } = await fakeLlm((prompt) => (prompt.includes('Schätze die Lage')
+    ? { mood: 0.2, risk: 0.5, sectors: { energy: 0.5 }, note: 'Energie bleibt mein Thema, der Rest wartet.' } : { text: 'Starker Zug, Respekt!' }));
+  try {
+    const ctx = setup();
+    const { g } = ctx;
+    await player(g, 'Anna');
+    settings.game.rivalsLlmPerHour = 500;
+    settings.game.rivalsLlm = true;   // ein früherer Test schaltet es über g.cfg ab
+    await step(ctx, 2);
+    g.rivals.mind.setLlm(llm);
+    const max = g.rivals.active().find((p) => p.rival.char === 'max');
+    const n0 = seen.length;
+    await g.rivals.mind.requestView(max);
+    assert.equal(seen.length, n0 + 1);
+    const prompt = seen.at(-1);
+    const konj = prompt.split('\n').find((l) => l.startsWith('Konjunktur'));
+    assert.ok(konj && !/\d\.\d/.test(konj) && /\d,\d/.test(konj), `Zahlen im Prompt mit Komma: ${konj}`);
+    // nichts Neues: kein zweiter Aufruf, das Lagebild bleibt frisch
+    const v2 = await g.rivals.mind.requestView(max);
+    assert.equal(seen.length, n0 + 1, 'kein Aufruf bei gleicher Lage');
+    assert.equal(v2.note, 'Energie bleibt mein Thema, der Rest wartet.');
+    assert.equal(g.rivals.mind.stats.reused, 1);
+    // neue Meldung: neues Lagebild
+    g.addNews({ id: 'neu-1', title: 'Hafenstreik in Laugenhafen', source: 'Test', real: false, sentiment: -0.5, sectors: ['energy'], ts: Date.now() }, false);
+    await g.rivals.mind.requestView(max);
+    assert.equal(seen.length, n0 + 2, 'neue Lage, neuer Aufruf');
+    // Wiederverwenden abschaltbar
+    settings.game.rivalsLlmViewReuse = 0;
+    await g.rivals.mind.requestView(max);
+    assert.equal(seen.length, n0 + 3);
+    // Kommentare: höchstens einer je Rivale im Abstand rivalsLlmCommentMin, sonst die Vorlage
+    const posted = [];
+    const k0 = seen.length;
+    await g.rivals.mind.say(max, 'Test-Situation eins', (t) => posted.push(t), 'Vorlage eins');
+    await g.rivals.mind.say(max, 'Test-Situation zwei', (t) => posted.push(t), 'Vorlage zwei');
+    await settle();
+    assert.equal(seen.length - k0, 1, 'zweiter Kommentar ohne Aufruf');
+    assert.ok(posted.includes('Vorlage zwei'), JSON.stringify(posted));
+    assert.equal(g.rivals.mind.stats.gedrosselt, 1);
+  } finally {
+    settings.game.rivalsLlmPerHour = 60; settings.game.rivalsLlmViewReuse = 4;
+    srv.close();
+  }
+});

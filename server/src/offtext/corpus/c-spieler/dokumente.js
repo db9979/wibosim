@@ -405,7 +405,8 @@ export const MAERKTE_DOKS = {
   // ==================================================================== Konzernereignis (2 Abschnitte)
   mktKonzern: {
     label: 'Konzernereignis: Mitteilung und Einordnung', llm: 'mktKonzern', len: [120, 1100],
-    check: { facts: (d) => J(d), forbid: FORBID },
+    // die Meldung steht wörtlich im Text („sucht Wachstum durch Zukauf“): Wortlaut der Firma, keine Empfehlung des Bestands
+    check: { facts: (d) => J(d), forbid: FORBID, zitat: (d) => [d.meldung] },
     vars: (d) => ({ meld: String(d.meldung ?? '').replace(/[.\s]+$/, ''), wer: d.issuer ?? d.firma, doppelt: !!(d.issuer ?? d.firma) && String(d.meldung ?? '').startsWith(d.issuer ?? d.firma), [`k_${d.kind}`]: true, auf: !!d.aufschlag, zus: d.art === 'Zusammenlegung' }),
     rules: {
       ...DOKREGELN,

@@ -5,7 +5,11 @@
 //   Stufe 2 – Lagebild: alle 30–60 Minuten liest jeder Rivale Nachrichten, Konjunktur, Gesetzgebung und Kurse und legt
 //             eine Einschätzung je Branche/Anlage fest; die Handelsregeln setzen sie um (gewichten, meiden, Überzeugungs-Trades)
 //   Stufe 3 – Politik: Abstimmungsentscheidung mit Begründung als Debattenbeitrag
-// Alles mit Stundenbudget, höchstens zwei gleichzeitigen Anfragen und strenger Prüfung jeder Antwort.
+// Alles mit Stundenbudget, höchstens zwei gleichzeitigen Anfragen und strenger Prüfung jeder Antwort (dieselbe Textprüfung
+// wie die Textstatistik; eine verworfene Antwort fragt der Hub einmal mit dem Grund als Hinweis neu).
+// Sparsam: Ein Lagebild wird nur neu erfragt, wenn sich die öffentliche Lage merklich geändert hat (Fingerabdruck aus
+// Indexbewegung, Leitzins, Meldungen, Gesetzgebung und eigenen Positionen) – sonst gilt das alte weiter, höchstens
+// rivalsLlmViewReuse-mal so lange wie das Intervall. Kommentare je Rivale höchstens alle rivalsLlmCommentMin Minuten.
 // Fällt das Sprachmodell aus, spielen die Rivalen nach ihren Regeln weiter.
 // Die Rivalen bekommen nur öffentliche Informationen – nie den inneren Wert.
 import { SECTORS } from './world.js';
@@ -13,6 +17,8 @@ import { clamp } from './util.js';
 import { textSlip } from './textcheck.js';
 import { kiIssue, SELF_RE } from './kicheck.js';
 import { offRender } from './offtext/index.js';   // Lagebild und Abstimmungsbegründung ohne Sprachmodell (corpus/c-spieler/rivalen.js)
+import { textIssue } from './offtext/check.js';   // dieselbe Prüfung wie die Textstatistik (Prüffehler)
+import { fnv } from './offtext/engine.js';
 
 const MIN = 60_000;
 const ASSETS = ['OEL', 'GAS', 'GOLD', 'USD', 'WIB10', 'WIB2', 'WIBC'];
@@ -20,6 +26,8 @@ const MAX_INFLIGHT = 2;
 /** Anlagen im Lagebild ohne Sprachmodell (Nominativ, wie sie im Satz stehen) */
 const ANL_NAME = { OEL: 'Rohöl', GAS: 'Erdgas', GOLD: 'Gold', USD: 'der Dollar', WIB10: 'die zehnjährige Staatsanleihe', WIB2: 'die zweijährige Staatsanleihe', WIBC: 'der WiboCoin' };
 const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+/** Zahl mit deutschem Dezimalkomma für den Prompt („2,5“ statt „2.5“ – das Modell übernimmt sonst den Punkt) */
+const dz = (x, d = 1) => (Number.isFinite(Number(x)) ? Number(x).toFixed(d).replace('.', ',') : '–');
 const fin = (x) => (Number.isFinite(Number(x)) && x !== null ? Number(x) : null);
 
 /** Letzte Rückfalllinie der Abstimmungsbegründung (feste Vorlage), wenn der Offline-Bestand nichts liefert */
@@ -43,6 +51,20 @@ export function cleanSay(t, max = 220) {
   return s.length >= 4 ? s : null;
 }
 
+/**
+ * Grund, warum ein Text des Modells nicht veröffentlicht wird (null = in Ordnung): erst die Säuberung von cleanSay, dann
+ * dieselbe Prüfung, mit der die Textstatistik Modelltexte zählt (offtext/check.js textIssue) – so kommt kein Text mit
+ * Prüffehler mehr durch.
+ */
+export function sayIssue(t, max = 220) {
+  if (t == null || String(t).trim() === '') return 'leer';
+  const s = cleanSay(t, max);
+  if (!s) return 'Sprachfehler oder unbrauchbar';
+  try { return textIssue(s, {}); } catch { return null; }
+}
+/** cleanSay mit Textprüfung: der gesäuberte Text oder null */
+export const okSay = (t, max = 220) => (sayIssue(t, max) ? null : cleanSay(t, max));
+
 /** Lagebild prüfen: nur bekannte Schlüssel, Zahlen begrenzt */
 export function validateView(o) {
   if (!o || typeof o !== 'object') return null;
@@ -52,7 +74,7 @@ export function validateView(o) {
   for (const [k, v] of Object.entries(o.assets ?? o.anlagen ?? {})) { const x = n(v); if (ASSETS.includes(k) && x !== null && Math.abs(x) >= 0.1) assets[k] = Math.round(x * 100) / 100; }
   const mood = n(o.mood ?? o.stimmung);
   const risk = n(o.risk ?? o.risiko, 0, 1);
-  const note = cleanSay(o.note ?? o.notiz, 180);
+  const note = okSay(o.note ?? o.notiz, 180);
   if (mood === null && !Object.keys(sectors).length && !Object.keys(assets).length) return null;
   return { mood: mood ?? 0, risk: risk ?? 0.5, sectors, assets, note };
 }
@@ -101,28 +123,28 @@ export class RivalMind {
   #context(p) {
     const g = this.g;
     const m = g.econ.publicMacro();
-    const pct = (a, b) => (b ? ((a / b - 1) * 100).toFixed(1) : '0.0');
+    const pct = (a, b) => (b ? dz((a / b - 1) * 100) : '0,0');
     const bySec = {};
     for (const s of g.stocks.values()) {
       if (s.kind !== 'stock' || s.delisted) continue;
       (bySec[s.sector] ??= []).push(s.last / s.prevClose - 1);
     }
-    const sectors = Object.entries(bySec).map(([k, v]) => `${k} (${SECTORS[k].name}) ${(v.reduce((a, b) => a + b, 0) / v.length * 100).toFixed(1)} %`).join(', ');
-    const assets = ASSETS.filter((k) => g.stocks.has(k)).map((k) => { const s = g.stocks.get(k); return `${k} ${s.last.toFixed(2)} (${pct(s.last, s.prevClose)} %)`; }).join(', ');
+    const sectors = Object.entries(bySec).map(([k, v]) => `${k} (${SECTORS[k].name}) ${dz(v.reduce((a, b) => a + b, 0) / v.length * 100)} %`).join(', ');
+    const assets = ASSETS.filter((k) => g.stocks.has(k)).map((k) => { const s = g.stocks.get(k); return `${k} ${dz(s.last, 2)} (${pct(s.last, s.prevClose)} %)`; }).join(', ');
     const since = Date.now() - 24 * 3_600_000;
     const news = g.news.filter((n) => n.ts >= since && !n.analysis?.followUp).slice(0, 8).map((n) => {
       const t = Object.entries(n.analysis?.topics ?? {}).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v}`).join(' ');
       return `- ${String(n.title).slice(0, 140)}${t ? ` [${t}]` : ''}`;
     }).join('\n') || '- (keine wichtigen Meldungen)';
-    const bills = (g.pol.pipeline ?? []).slice(0, 5).map((e) => `- ${e.bill.title}: Stufe ${e.stage}, Chance ${Math.round((e.p ?? 0.5) * 100)} %, Wirkung ${Object.entries(e.bill.effects ?? {}).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${(v * 100).toFixed(1)} %`).join(', ')}`).join('\n') || '- (nichts in Arbeit)';
+    const bills = (g.pol.pipeline ?? []).slice(0, 5).map((e) => `- ${e.bill.title}: Stufe ${e.stage}, Chance ${Math.round((e.p ?? 0.5) * 100)} %, Wirkung ${Object.entries(e.bill.effects ?? {}).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${dz(v * 100)} %`).join(', ')}`).join('\n') || '- (nichts in Arbeit)';
     const eq = Math.max(1, g.equity(p));
     const pos = Object.entries(p.positions ?? {}).filter(([, x]) => x.qty).map(([sym, x]) => {
       const s = g.stocks.get(sym);
       return `${sym}${s.kind === 'stock' ? `/${s.sector}` : ''} ${x.qty > 0 ? 'long' : 'short'} ${Math.round(Math.abs(x.qty) * s.last / eq * 100)} %`;
     }).slice(0, 8).join(', ') || 'nur Bargeld';
     const idx = g.index();
-    return `Leitindex ${Math.round(idx.value)} (${idx.change.toFixed(1)} % heute).
-Konjunktur (veröffentlicht): Leitzins ${m.rate?.toFixed?.(2)} %, Inflation ${m.inflation?.toFixed?.(1)} % (Ziel ${m.targets.inflation}), Wachstum ${m.gdp?.toFixed?.(1)} %, Arbeitslosigkeit ${m.unemployment?.toFixed?.(1)} %${m.indicators ? `, Einkaufsmanagerindex ${m.indicators.pmi?.toFixed?.(1)}` : ''}${m.gas ? `, Gasspeicher ${Math.round(m.gas.storage * 100)} % (üblich ${Math.round(m.gas.norm * 100)} %, ${m.gas.month})` : ''}${m.cb?.hint ? `, Zentralbank: ${m.cb.hint}` : ''}.
+    return `Leitindex ${Math.round(idx.value)} (${dz(idx.change)} % heute).
+Konjunktur (veröffentlicht): Leitzins ${dz(m.rate, 2)} %, Inflation ${dz(m.inflation)} % (Ziel ${dz(m.targets?.inflation)} %), Wachstum ${dz(m.gdp)} %, Arbeitslosigkeit ${dz(m.unemployment)} %${m.indicators ? `, Einkaufsmanagerindex ${dz(m.indicators.pmi)}` : ''}${m.gas ? `, Gasspeicher ${Math.round(m.gas.storage * 100)} % (üblich ${Math.round(m.gas.norm * 100)} %, ${m.gas.month})` : ''}${m.cb?.hint ? `, Zentralbank: ${m.cb.hint}` : ''}.
 Branchen heute: ${sectors}.
 Anlagen: ${assets} (OEL Rohöl, GAS Erdgas, GOLD, USD Dollar, WIB2/WIB10 Staatsanleihen, WIBC WiboCoin – Krypto).
 Nachrichten (24 h):
@@ -141,26 +163,60 @@ Dein Depot: ${pos}.`;
     if (due) this.requestView(due);
   }
 
+  /**
+   * Fingerabdruck der öffentlichen Lage eines Rivalen: Indexbewegung (halbe Prozentpunkte), Leitzins (Viertelpunkte),
+   * Meldungen der letzten 24 Stunden, erste Vorlage im Parlament samt Stufe, eigene Positionen (Richtung). Gleicher
+   * Fingerabdruck = nichts Neues, das ein neues Lagebild rechtfertigt.
+   */
+  viewSig(p) {
+    const g = this.g;
+    const idx = g.index?.() ?? {};
+    const m = g.econ?.publicMacro?.() ?? {};
+    const since = Date.now() - 24 * 3_600_000;
+    const news = (g.news ?? []).filter((n) => n.ts >= since && !n.analysis?.followUp).slice(0, 8).map((n) => n.id).join(',');
+    const bill = (g.pol?.pipeline ?? [])[0];
+    const pos = Object.entries(p.positions ?? {}).filter(([, x]) => x.qty).map(([sym, x]) => `${sym}${x.qty > 0 ? '+' : '-'}`).sort().join(',');
+    return fnv(`${Math.round((Number(idx.change) || 0) * 2)}|${Math.round((Number(m.rate) || 0) * 4)}|${news}|${bill?.bill?.title ?? ''}:${bill?.stage ?? ''}|${pos}`).toString(36);
+  }
+
   async requestView(p) {
+    // nichts Neues seit dem letzten Lagebild des Modells: das alte gilt weiter (kein Aufruf), höchstens rivalsLlmViewReuse Intervalle lang
+    let sig = null;
+    try { sig = this.viewSig(p); } catch { sig = null; }
+    const old = p.rival?.mem?.view;
+    const every = Math.max(5, this.cfg.rivalsLlmViewMin ?? 45) * MIN / (this.g.clock?.turbo ? 4 : 1);
+    const reuse = Math.max(0, Number(this.cfg.rivalsLlmViewReuse ?? 4) || 0);   // 0 = immer neu fragen
+    if (reuse > 0 && sig && old?.sig === sig && Date.now() - (old.asked ?? old.at ?? 0) < reuse * every) {
+      old.at = Date.now();
+      this.stats.reused = (this.stats.reused ?? 0) + 1;
+      return old;
+    }
     if (!this.#take('view')) return null;
     p.rival.mem.viewPending = true;
     try {
       // Daten des Offline-Lagebilds: für Schattenmodus/Lernen der Werkstatt und als Notiz, falls das Modell keine liefert
       let lage = null;
       try { lage = this.lageDaten(p); } catch { lage = null; }
-      const werkText = lage ? { off: { id: 'rivalen.lagebild', data: lage }, template: null, text: (o) => cleanSay(o?.note ?? o?.notiz, 180) } : undefined;
+      const werkText = lage ? { off: { id: 'rivalen.lagebild', data: lage }, template: null, text: (o) => okSay(o?.note ?? o?.notiz, 180) } : undefined;
       const out = await this.#ask('view', p, `${this.#context(p)}
 
 Schätze die Lage aus Sicht deines Charakters ein. Antworte als JSON:
 {"mood": Zahl −1…+1 (Gesamtmarkt), "risk": Zahl 0…1 (wie viel Risiko du jetzt nimmst),
  "sectors": {Branchenschlüssel: Zahl −1…+1, nur wo du eine klare Meinung hast; Schlüssel: ${Object.keys(SECTORS).join(', ')}},
  "assets": {"OEL"|"GAS"|"GOLD"|"USD"|"WIB10"|"WIB2"|"WIBC": Zahl −1…+1, nur bei klarer Meinung},
- "note": "dein Lagebild in einem Satz, höchstens 160 Zeichen, in deinem Ton"}`, { temperature: 0.4, maxTokens: 350, werkText });
+ "note": "dein Lagebild in einem Satz, höchstens 160 Zeichen, in deinem Ton"}`, { temperature: 0.4, maxTokens: 350, werkText,
+        validate: (o, why = () => null) => {
+          const raw = o?.note ?? o?.notiz;
+          const bad = raw != null && String(raw).trim() ? sayIssue(raw, 180) : null;
+          if (bad) return why(`Notiz: ${bad}`);
+          return validateView(o) ?? why('Lagebild unbrauchbar: keine Einschätzung');
+        } });
       const v = validateView(out);
       if (!v) { if (out) { this.stats.failed++; this.stats.lastError = 'Lagebild unbrauchbar'; } return null; }
       if (!this.g.players.has(p.id)) return null;
       if (!v.note && lage) v.note = this.#offNote(p, lage);
-      p.rival.mem.view = { ...v, at: Date.now() };
+      const now = Date.now();
+      p.rival.mem.view = { ...v, at: now, asked: now, ...(sig ? { sig } : {}) };
       this.g.markDirty(p);
       if (v.note) this.#note(p, 'Lagebild', v.note);
       return v;
@@ -221,7 +277,9 @@ Schätze die Lage aus Sicht deines Charakters ein. Antworte als JSON:
     try {
       const d = data ?? this.lageDaten(p);
       // Ein Zitat oder Name, an dem jeder Versuch scheitert, kostet nicht das ganze Lagebild: zweiter Versuch ohne Meldung
-      return offRender(this.g, 'rivalen.lagebild', d, { key: `rl|${p.id}` })?.text
+      // Der erste Versuch mit Meldung ist ein Vorversuch: scheitert er, zählt die Werkstatt keinen Ausfall (es folgt ja der
+      // zweite ohne Meldung) – sonst stand ein gelungenes Lagebild als Ausfall in der Textstatistik
+      return offRender(this.g, 'rivalen.lagebild', d, { key: `rl|${p.id}`, ...(d?.meldung ? { vorversuch: true } : {}) })?.text
         ?? (d?.meldung ? offRender(this.g, 'rivalen.lagebild', { ...d, meldung: null }, { key: `rl|${p.id}` })?.text : null) ?? null;
     } catch { return null; }
   }
@@ -251,11 +309,17 @@ Schätze die Lage aus Sicht deines Charakters ein. Antworte als JSON:
    * post(text) erledigt das Veröffentlichen (Kommentar, Benachrichtigung …).
    */
   async say(p, situation, post, fallback = null) {
+    // je Rivale höchstens ein Kommentar des Modells alle rivalsLlmCommentMin Minuten (sonst der feste Spruch)
+    const mem = p.rival?.mem;
+    const gap = Math.max(0, Number(this.cfg.rivalsLlmCommentMin ?? 30) || 0) * MIN / (this.g.clock?.turbo ? 4 : 1);
+    if (this.on && mem && gap && Date.now() - (mem.sayAt ?? 0) < gap) { this.stats.gedrosselt = (this.stats.gedrosselt ?? 0) + 1; if (fallback) post(fallback); return; }
     if (!this.#take('comment')) { if (fallback) post(fallback); return; }
+    if (mem) mem.sayAt = Date.now();
     const out = await this.#ask('comment', p, `${situation}
 
-Schreib dazu einen kurzen Kommentar (ein bis zwei Sätze, höchstens 200 Zeichen) in deinem Ton. JSON: {"text": "…"}`, { temperature: 0.9, maxTokens: 160 });
-    const t = cleanSay(out?.text);
+Schreib dazu einen kurzen Kommentar (ein bis zwei Sätze, höchstens 200 Zeichen) in deinem Ton. JSON: {"text": "…"}`, { temperature: 0.9, maxTokens: 160,
+      validate: (o, why = () => null) => { const bad = sayIssue(o?.text); return bad ? why(`Kommentar: ${bad}`) : o; } });
+    const t = okSay(out?.text);
     if (t) { this.#note(p, 'Kommentar', t); post(t); } else if (fallback) post(fallback);
   }
 
@@ -269,21 +333,22 @@ Schreib dazu einen kurzen Kommentar (ein bis zwei Sätze, höchstens 200 Zeichen
     // ohne Sprachmodell (oder ohne Budget): Entscheidung nach Regel, Begründung aus dem Offline-Bestand
     if (!this.#take('politics')) { done(ruleYes, this.voteReason(p, e, ruleYes, expo)); return; }
     const b = e.bill;
-    const eff = Object.entries(b.effects ?? {}).map(([k, v]) => `${SECTORS[k]?.name ?? k} ${v > 0 ? '+' : ''}${(v * 100).toFixed(1)} % Gewinnwirkung`).join(', ') || 'keine direkte Branchenwirkung';
+    const eff = Object.entries(b.effects ?? {}).map(([k, v]) => `${SECTORS[k]?.name ?? k} ${v > 0 ? '+' : ''}${dz(v * 100)} % Gewinnwirkung`).join(', ') || 'keine direkte Branchenwirkung';
     const mine = Object.entries(expo).map(([k, v]) => `${SECTORS[k]?.name ?? k}: ${v > 0 ? 'long' : 'short'} ${Math.round(Math.abs(v)).toLocaleString('de-DE')} €`).join(', ') || 'keine Positionen in betroffenen Branchen';
     const party = this.g.gov?.partyOf(p);
     // Offline-Gegenstück (Werkstatt: Schattenmodus/Lernen) mit der Entscheidung nach Regel
     // (nur, wenn das Modell genauso entscheidet – sonst passte das Gegenstück nicht zum Text)
-    const werkText = { off: { id: 'rivalen.abstimmung', data: this.voteData(p, e, ruleYes, expo) }, template: null, text: (o) => (String(o?.yes).toLowerCase() === String(ruleYes) ? cleanSay(o?.reason) : null) };
+    const werkText = { off: { id: 'rivalen.abstimmung', data: this.voteData(p, e, ruleYes, expo) }, template: null, text: (o) => (String(o?.yes).toLowerCase() === String(ruleYes) ? okSay(o?.reason) : null) };
     const out = await this.#ask('politics', p, `Im Parlament von Wiborien wird abgestimmt über: „${b.title}“.
 Politische Achse: ${b.axis}. Wirkung: ${eff}. Kosten für den Haushalt: ${b.cost ?? 0}. Rechtliches Risiko: ${b.legal ?? 0}.
 Aktuelle Chance auf Annahme: ${Math.round((e.p ?? 0.5) * 100)} %.
 Deine Partei: ${party?.name ?? 'keine'}. Dein Depot in betroffenen Branchen: ${mine}.
 
-Wie stimmst du ab? Begründe kurz in deinem Ton (Debattenbeitrag, höchstens 200 Zeichen). JSON: {"yes": true|false, "reason": "…"}`, { temperature: 0.6, maxTokens: 200, werkText });
+Wie stimmst du ab? Begründe kurz in deinem Ton (Debattenbeitrag, höchstens 200 Zeichen). JSON: {"yes": true|false, "reason": "…"}`, { temperature: 0.6, maxTokens: 200, werkText,
+      validate: (o, why = () => null) => { const bad = o?.reason != null && String(o.reason).trim() ? sayIssue(o.reason) : null; return bad ? why(`Begründung: ${bad}`) : o; } });
     const yes = typeof out?.yes === 'boolean' ? out.yes : String(out?.yes).toLowerCase() === 'true' ? true : String(out?.yes).toLowerCase() === 'false' ? false : null;
     if (yes === null) { done(ruleYes, this.voteReason(p, e, ruleYes, expo)); return; }
-    const reason = cleanSay(out?.reason);
+    const reason = okSay(out?.reason);
     if (reason) this.#note(p, `Abstimmung (${yes ? 'Ja' : 'Nein'})`, reason);
     done(yes, reason ?? this.voteReason(p, e, yes, expo));
   }

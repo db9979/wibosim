@@ -259,7 +259,7 @@ export class Rivals {
       if (sym && p) {
         const s = this.g.stocks.get(sym);
         this.#reserveComment();
-        this.mind.say(p, `Eilmeldung: „${String(n.title).slice(0, 200)}“. Betroffen ist u. a. ${s.name} (${s.symbol}), Kurs ${s.last.toFixed(2)} €. Kommentiere die Meldung aus deiner Sicht als Anleger.`,
+        this.mind.say(p, `Eilmeldung: „${String(n.title).slice(0, 200)}“. Betroffen ist u. a. ${s.name} (${s.symbol}), Kurs ${s.last.toFixed(2).replace('.', ',')} €. Kommentiere die Meldung aus deiner Sicht als Anleger.`,
           (t) => this.#post(p, `stock:${sym}`, t)).catch(() => {});
       }
     }
@@ -759,7 +759,7 @@ export class Rivals {
     if (!this.mind.on) { this.#post(p, `stock:${s.symbol}`, txt); return; }
     const what = { buy: 'gekauft', sell: 'verkauft', short: 'leerverkauft (short)' }[kind] ?? 'gehandelt';
     const v = this.mind.view(p);
-    this.mind.say(p, `Du hast gerade ${s.name} (${s.symbol}) ${what}, Kurs ${s.last.toFixed(2)} €, heute ${((s.last / s.prevClose - 1) * 100).toFixed(1)} %.${n ? ` Anlass: die Meldung „${String(n.title).slice(0, 160)}“.` : ''}${v?.note ? ` Dein Lagebild: ${v.note}` : ''}`,
+    this.mind.say(p, `Du hast gerade ${s.name} (${s.symbol}) ${what}, Kurs ${s.last.toFixed(2).replace('.', ',')} €, heute ${((s.last / s.prevClose - 1) * 100).toFixed(1).replace('.', ',')} %.${n ? ` Anlass: die Meldung „${String(n.title).slice(0, 160)}“.` : ''}${v?.note ? ` Dein Lagebild: ${v.note}` : ''}`,
       (t) => this.#post(p, `stock:${s.symbol}`, t), txt).catch(() => {});
   }
   #comment(p, target, text) {

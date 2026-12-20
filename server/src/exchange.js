@@ -943,7 +943,7 @@ export class Exchange {
     if (lvl <= this.marketHaltLevel) return;
     this.marketHaltLevel = lvl;
     for (const s of this.g.stocks.values()) { if (s.allDay) continue; s.volaEndsAt = 0; this.startVola(s, `marktweite Unterbrechung Stufe ${lvl}`, lvl === 1 ? 3 : 6, { kind: 'marktweit' }); }
-    const txt = `Marktweite Handelsunterbrechung (Stufe ${lvl}): WIBO-10 ${(ch * 100).toFixed(1)} %`;
+    const txt = `Marktweite Handelsunterbrechung (Stufe ${lvl}): WIBO-10 ${(ch * 100).toFixed(1).replace('.', ',')} %`;
     this.g.log('halt', txt);
     this.g.diag?.count('handel', 'marktweiteUnterbrechung');
     try { this.g.health?.onMarketHalt(); } catch { /* nur messen */ }
