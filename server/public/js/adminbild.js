@@ -218,8 +218,8 @@ function tile(x) {
     : `<span class="bild-pic bild-gone" aria-hidden="true">${esc(stl)}</span>`;
   const check = x.checkedBy === 'auto' ? (x.status === 'ok' ? 'vom Prüfmodell freigegeben' : 'vom Prüfmodell verworfen') : x.checkedBy === 'admin' ? 'von der Spielleitung verworfen' : 'ungeprüft';
   const btns = [
-    x.status === 'ok' ? `<button type="button" class="btn sell small" data-a="bildReject" data-id="${int(x.id)}">Verwerfen</button>` : '',
-    (x.kind === 'news' || x.kind === 'zeitung' || x.kind === 'firmen' || x.kind === 'firmszenen' || x.kind === 'orte' || x.kind === 'personen' || x.kind === 'szenen' || x.kind === 'motive') && x.inList ? `<button type="button" class="btn ghost small" data-a="bildRegen" data-id="${int(x.id)}">Neu erzeugen</button>` : '',
+    x.status === 'ok' ? `<button type="button" class="btn sell small" data-a="bildReject" data-id="${Math.trunc(Number(x.id)) || 0}">Verwerfen</button>` : '',
+    (x.kind === 'news' || x.kind === 'zeitung' || x.kind === 'firmen' || x.kind === 'firmszenen' || x.kind === 'orte' || x.kind === 'personen' || x.kind === 'szenen' || x.kind === 'motive') && x.inList ? `<button type="button" class="btn ghost small" data-a="bildRegen" data-id="${Math.trunc(Number(x.id)) || 0}">Neu erzeugen</button>` : '',
   ].join('');
   return `<div class="adm-tile bild-tile">${pic}
     <p class="small"><b>${esc(x.kindLabel)}</b> · <span class="${stc}">${esc(stl)}</span>${x.current ? ' · <span class="badge-s">im Spiel</span>' : ''}</p>

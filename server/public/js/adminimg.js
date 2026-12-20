@@ -22,7 +22,7 @@ function tileHtml(x) {
   const pic = x.file
     ? `<img class="aimg-pic ${x.kind === 'logo' ? 'sq' : 'round'}" src="/img/${esc(x.file)}" width="96" height="96" alt="${esc(kind)} von ${esc(x.owner)}" loading="lazy" decoding="async">`
     : '<span class="aimg-pic aimg-gone" aria-hidden="true">entfernt</span>';
-  const btn = (op, label, cls = 'ghost') => `<button type="button" class="btn ${cls} small" data-ai="${op}" data-id="${int(x.id)}">${label}</button>`;
+  const btn = (op, label, cls = 'ghost') => `<button type="button" class="btn ${cls} small" data-ai="${op}" data-id="${Math.trunc(Number(x.id)) || 0}">${label}</button>`;
   const ops = x.status === 'pending' ? `${btn('approve', 'Freigeben', 'buy')}${btn('reject', 'Ablehnen …', 'sell')}`
     : x.status === 'ok' ? `${btn('remove', 'Entfernen …', 'sell')}${x.reports.length ? btn('dismiss', 'Meldungen unbedenklich') : ''}` : '';
   return `<div class="adm-tile aimg">

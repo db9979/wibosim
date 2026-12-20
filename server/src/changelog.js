@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.242.1', date: '2026-12-20', title: 'Korrekturen: Firmenfotos, Neu erzeugen, Anleihen', items: [
+    { type: 'fix', text: 'Firmenszenen werden im ganzen Bildformat gezeigt statt oben und unten abgeschnitten.' },
+    { type: 'fix', text: 'Admin: „Neu erzeugen“ und „Verwerfen“ funktionierten bei Bildern ab Nummer 1.000 nicht („Bild nicht gefunden“), ebenso Moderationsknöpfe mit hohen Nummern. Behoben.' },
+    { type: 'fix', text: 'Personenfotos: Lehnt der Bilddienst das Bearbeiten mit einem Serverfehler ab, wird das Foto beim zweiten Versuch als PNG geschickt, was viele Dienste verlangen.' },
+    { type: 'fix', text: 'Meine Firma: Beim Ausgeben einer Anleihe wurde der Nennwert falsch umgerechnet.' },
+  ] },
   { version: '0.242.0', date: '2026-12-20', title: 'Meine Firma: Firmenszenen als Fotos', items: [
     { type: 'neu', text: 'Meine Firma zeigt jetzt Fotos vom Bildmodell: Werkshalle oder Büro im Cockpit, dazu passende Bilder in sieben Bereichen – Vorstandssitzung, Hauptversammlung, Produkt, Markteinführung, Lager und Logistik, Betriebsversammlung und Spatenstich. Die Szenen wachsen mit der Firmenstufe, von der Garage bis zum Konzern.' },
     { type: 'neu', text: 'Antippen öffnet die Großansicht. Alle Fotos sind als Symbolbild gekennzeichnet, zeigen keine echten Marken oder Namen und lassen sich wie alle KI-Bilder in den Einstellungen abschalten. Im Vorstandsbereich erscheinen vorhandene Porträts der Schlüsselpersonen.' },

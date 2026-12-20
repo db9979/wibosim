@@ -42,6 +42,7 @@ async function mockModel({ editStatus = 200 } = {}) {
         const field = (n) => new RegExp(`name="${n}"\\r\\n\\r\\n([^\\r]*)`).exec(t)?.[1] ?? null;
         call.body = { model: field('model'), prompt: field('prompt'), size: field('size'), n: field('n'), response_format: field('response_format') };
         call.image = /name="image"; filename="[^"]+"\r\nContent-Type: image\/jpeg/i.test(t) && raw.includes(Buffer.from([0xff, 0xd8, 0xff]));
+        call.png = /name="image"; filename="person\.png"\r\nContent-Type: image\/png/i.test(t) && raw.includes(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
       } else { try { call.body = JSON.parse(raw.toString() || 'null'); } catch { call.body = null; } }
       calls.push(call);
       if (req.url === '/v1/images/edits' && editStatus !== 200) { res.writeHead(editStatus, { 'content-type': 'application/json' }); res.end('{"error":"not supported"}'); return; }
@@ -297,6 +298,7 @@ test('Personen: Serverfehler beim Bearbeiten lösen nie die Sicherung aus, einma
   assert.equal(ed[0].body.size, '1024x1024');
   assert.equal(ed[1].body.size, null, 'schlanke Wiederholung ohne Zusatzfelder');
   assert.equal(ed[1].body.response_format, null);
+  assert.ok(ed[1].png && !ed[0].png, 'schlanke Wiederholung schickt das Foto als PNG');
   assert.equal(gen.status().personen.edits, false);
   assert.ok(Object.values(gen.person.view()).every((e) => Object.keys(e).join() === 'ernst'));
 });

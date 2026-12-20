@@ -57,9 +57,9 @@ function dmReportsHtml() {
     <p class="small"><b>${esc(r.reporter)}</b> meldet eine Nachricht von <b>${esc(r.sender ?? '–')}</b> an ${esc(r.recipient ?? '–')} · ${when(r.ts)}${r.reason ? ` · Grund: ${esc(r.reason)}` : ''}${r.senderMuted ? ' · <span class="down">Absender ist stummgeschaltet</span>' : ''}</p>
     ${r.ai ? `<p class="small spk-hint f-${esc(r.ai.flag)}" role="note">${r.ai.by === 'offline' ? '<span class="ki-badge" title="Feste Musterprüfung ohne Sprachmodell – keine Entscheidung">Regel</span>' : '<span class="ki-badge" title="Hinweis vom Sprachmodell – keine Entscheidung">KI</span>'} Einschätzung: <b>${esc(r.ai.label)}</b>${r.ai.why ? ` – ${esc(r.ai.why)}` : ''} <span class="muted">(nur ein Hinweis; entscheiden musst du)</span></p>` : ''}
     <ol class="dmr-ctx">${r.context.map((c) => `<li class="${c.reported ? 'hit' : ''}${c.deleted ? ' gone' : ''}"><span class="muted small">${when(c.ts)} · ${esc(c.from)}</span><span>${esc(c.text)}</span></li>`).join('')}</ol>
-    <div class="btn-row"><button type="button" class="btn ghost small" data-a="dmr" data-op="dismiss" data-id="${int(r.id)}">Unbedenklich</button>
-      <button type="button" class="btn sell small" data-a="dmr" data-op="delete" data-id="${int(r.id)}">Nachricht löschen</button>
-      <button type="button" class="btn sell small" data-a="dmr" data-op="mute" data-id="${int(r.id)}">Löschen + 24 h stummschalten</button></div></div>`).join('');
+    <div class="btn-row"><button type="button" class="btn ghost small" data-a="dmr" data-op="dismiss" data-id="${Math.trunc(Number(r.id)) || 0}">Unbedenklich</button>
+      <button type="button" class="btn sell small" data-a="dmr" data-op="delete" data-id="${Math.trunc(Number(r.id)) || 0}">Nachricht löschen</button>
+      <button type="button" class="btn sell small" data-a="dmr" data-op="mute" data-id="${Math.trunc(Number(r.id)) || 0}">Löschen + 24 h stummschalten</button></div></div>`).join('');
 }
 
 export function moderationHtml() {

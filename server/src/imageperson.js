@@ -249,6 +249,15 @@ export function editPrompt(expr, { variant = 0 } = {}) {
 }
 
 // ---------------------------------------------------------------- Datei
+/** JPEG → PNG gleicher Größe (für Dienste, die zum Bearbeiten nur PNG annehmen); misslingt es, null */
+export function jpegToPng(buf) {
+  try {
+    Resvg ??= require('@resvg/resvg-js').Resvg;
+    const info = inspectImage(buf, { maxBytes: MAX_IN });
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${info.w}" height="${info.h}"><image x="0" y="0" width="${info.w}" height="${info.h}" href="data:${info.mime};base64,${info.data.toString('base64')}"/></svg>`;
+    return Buffer.from(new Resvg(svg, { fitTo: { mode: 'original' } }).render().asPng());
+  } catch { return null; }
+}
 /** Bilddatei des Modells → JPEG 512 × 512 (mittig füllend zugeschnitten, neu kodiert, ohne Metadaten) */
 export function toSquareJpeg(buf) {
   const info = inspectImage(buf, { maxBytes: MAX_IN });
@@ -546,7 +555,9 @@ export class PersonImages {
     if (op === 'edits') {
       body = new FormData();
       body.append('model', c.editModel || c.model);
-      body.append('image', new Blob([image], { type: 'image/jpeg' }), 'person.jpg');
+      // schlanke Wiederholung als PNG: manche Dienste nehmen zum Bearbeiten nur PNG an und antworten sonst mit einem Serverfehler
+      const png = lean ? jpegToPng(image) : null;
+      body.append('image', png ? new Blob([png], { type: 'image/png' }) : new Blob([image], { type: 'image/jpeg' }), png ? 'person.png' : 'person.jpg');
       body.append('prompt', prompt);
       if (!lean) {
         body.append('size', PERSON_SIZE);

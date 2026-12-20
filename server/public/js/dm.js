@@ -58,8 +58,8 @@ function bubbles() {
     const day = new Date(m.ts).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
     const sep = day !== lastDay ? `<li class="dm-day">${esc(day)}</li>` : '';
     lastDay = day;
-    return `${sep}<li class="dm-msg ${m.mine ? 'mine' : 'theirs'}" data-mid="${int(m.id)}"><div class="dm-bubble"><p>${esc(m.text)}</p>
-      <span class="dm-meta">${esc(time(m.ts))}${m.mine ? '' : ` · <button type="button" class="linkish" data-dm="report" data-mid="${int(m.id)}">Melden</button>`}</span></div></li>`;
+    return `${sep}<li class="dm-msg ${m.mine ? 'mine' : 'theirs'}" data-mid="${Math.trunc(Number(m.id)) || 0}"><div class="dm-bubble"><p>${esc(m.text)}</p>
+      <span class="dm-meta">${esc(time(m.ts))}${m.mine ? '' : ` · <button type="button" class="linkish" data-dm="report" data-mid="${Math.trunc(Number(m.id)) || 0}">Melden</button>`}</span></div></li>`;
   }).join('');
 }
 
