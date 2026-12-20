@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.244.0', date: '2026-12-20', title: 'Texte: abwechslungsreicher, weniger Ersatztexte, weniger Ausfälle', items: [
+    { type: 'besser', text: 'Coach-Tipps, „Warum bewegt sich der Markt?“ und der Saisonrückblick beginnen deutlich abwechslungsreicher; auch Texte vom Sprachmodell bekommen je Lage einen anderen Einstieg.' },
+    { type: 'besser', text: 'Sprachmodell gerechter verteilt: Keine Textart darf mehr das ganze Stundenbudget belegen. Rivalen nutzen ihre Markteinschätzung weiter, wenn sich nichts geändert hat, und Nachrichten, die ohnehin zusammengefasst werden, fragen das Modell nicht mehr an. Dadurch kommen Politik, Presse und Firmen wieder öfter zum Zug.' },
+    { type: 'besser', text: 'Admin: neue Einstellungen für die gerechte Verteilung (Anteil je Textart, Anteil an der Warteschlange, optionale Obergrenze je Stunde) und für Rivalen (Wiederverwendung der Markteinschätzung, Abstand der Kommentare).' },
+    { type: 'fix', text: 'Ausfälle behoben: Zitierte Nachrichtentitel mit Wörtern wie „Kursziel“ oder „kauft“ ließen Marktanalysen und Konzernmeldungen durchfallen; Börsenkürzel wurden für echte Städte gehalten; Firmenwochen waren zu lang; Versionsnummern von Produkten galten als englische Dezimalpunkte.' },
+    { type: 'fix', text: 'Meldungstitel zu Rating, Zinsentscheid, Quartalszahlen und Handelsaussetzung schreiben Dezimalzahlen mit Komma.' },
+    { type: 'fix', text: 'Texte des Vorstands: Jede Firma spricht immer über dasselbe Geschäft und dieselben Kunden, der Firmenname steht nicht mehr in jedem Satz, Grammatikfehler korrigiert.' },
+    { type: 'fix', text: 'Admin-Textstatistik: Coach-Tipps, die nur mit neuen Zahlen aufgefrischt werden, zählen nicht mehr als neue Texte; ein gelungener zweiter Versuch zählt nicht als Ausfall.' },
+  ] },
   { version: '0.243.1', date: '2026-12-20', title: 'Meine Firma: Kopfbilder schmaler', items: [
     { type: 'besser', text: 'Meine Firma: Die Fotos oben in den Bereichen sind deutlich schmaler und nehmen nicht mehr die halbe Seite ein; Tippen zeigt sie weiter groß.' },
   ] },
