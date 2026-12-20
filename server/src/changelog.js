@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.243.1', date: '2026-12-20', title: 'Meine Firma: Kopfbilder schmaler', items: [
+    { type: 'besser', text: 'Meine Firma: Die Fotos oben in den Bereichen sind deutlich schmaler und nehmen nicht mehr die halbe Seite ein; Tippen zeigt sie weiter groß.' },
+  ] },
   { version: '0.243.0', date: '2026-12-20', title: 'Meine Firma: Texte des Vorstands', items: [
     { type: 'neu', text: 'Meine Firma: Der Vorstand schreibt jetzt selbst – Brief an die Aktionäre nach dem Geschäftsjahr, Quartalsausblick mit Chancen und Risiken, Personalmeldungen, Krisenerklärungen, Produktstarts, Antworten auf Analystenfragen und die Rede zur Hauptversammlung.' },
     { type: 'neu', text: 'Jeder Text nennt nur Zahlen, die es in der Firma wirklich gibt. Texte vom Sprachmodell werden darauf geprüft und sonst durch eine Vorlage ersetzt. Gekennzeichnet ist, ob ein Text eine Vorlage ist oder vom Sprachmodell formuliert wurde.' },
