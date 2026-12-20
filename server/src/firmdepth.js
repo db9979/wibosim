@@ -195,6 +195,7 @@ export function launch(F, pf, s, x, rel, { succOf = null } = {}) {
   pf.products.push(p);
   // Name und Kurzbeschreibung: Vorlage sofort, das Sprachmodell schlägt einen Marktnamen vor (Gründer kann umbenennen)
   try { A.product(F, pf, p); } catch (e) { console.warn('[firma/ki]', e.message); }
+  F.txLaunch?.(pf, p, x);   // Paket 4: Pressetext zur Markteinführung (firmtexte.js, ohne Spielwirkung)
   // Lieferkette Stufe 0: Preisklasse (Wahl bei der Markteinführung), Stückliste, Lagerart, Qualität aus der Projektführung
   if (F.sc) SC.ensureProduct(F, pf, s, p, { launch: true, cls: x.cls, project: x });
   // Nachfolger: der Vorgänger fällt sofort auf seinen Rest und wird mit „abgelöst durch …“ ausgemustert

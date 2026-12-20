@@ -9,6 +9,8 @@
 //   leitstand.js Admin-Leitstand: Tageszusammenfassung aus Kennzahlen, Durchsagen der Spielleitung
 //   marktanalyse.js Marktanalyse im Leitstand: Einschätzung, warum sich der Markt bewegt (marketwhy.js)
 //   pruefung.js  Vorprüfung der Pressemitteilungen ohne Sprachmodell (firmai.js pressScan, Zweck firmpressecheck)
+//   firmtexte.js Paket 4: Brief an die Aktionäre, Quartalsausblick, Personalmeldungen, Krisenerklärungen, Produktstart,
+//                Fragen der Analysten mit Antworten, Rede zur Hauptversammlung (firmtexte.js im Server)
 //   gemeinsam.js gemeinsame Muster und Regeln des Gebiets
 //   beispiele.js Beispieldaten (Prüfwerkzeug und Tests)
 // Aufbau, Regel-Syntax, Tests und Zielwerte: docs/OFFLINE-TEXTE.md (Abschnitt Gebiet D).
@@ -22,10 +24,11 @@ import { NETZ } from './netz.js';
 import { LEITSTAND } from './leitstand.js';
 import { PRUEFUNG } from './pruefung.js';
 import { MARKTANALYSE } from './marktanalyse.js';
+import { FIRMTEXTE } from './firmtexte.js';
 
 export default {
   gebiet: 'D',
   name: 'Spielerfirma & Admin',
-  zwecke: { ...VORSTAND, ...KAPITAL, ...BETRIEB, ...PERSONAL, ...ZEITUNG, ...NETZ, ...LEITSTAND, ...PRUEFUNG, ...MARKTANALYSE },
+  zwecke: { ...VORSTAND, ...KAPITAL, ...BETRIEB, ...PERSONAL, ...ZEITUNG, ...NETZ, ...LEITSTAND, ...PRUEFUNG, ...MARKTANALYSE, ...FIRMTEXTE },
   regeln: REGELN,
 };

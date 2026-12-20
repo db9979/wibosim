@@ -62,6 +62,7 @@ import * as SLS from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb (Anfra
 import * as ROL from './firmroles.js';   // Lieferkette Stufe 4: Zuständigkeiten im Gründerteam (registriert sich bei firmsc.js)
 import * as B2B from './firmb2b.js';
 import * as ACC from './firmacc.js';
+import * as TXT from './firmtexte.js';   // Paket 4: Firmentexte (Brief, Ausblick, Personal, Krisen, Produktstart, Telefonkonferenz, Rede; ohne Spielwirkung)
 import * as Z from './firmzahl.js';   // eine Zahl je Größe (Anzeige): berichtet, bereinigt, Sondereffekte, Mitarbeitende   // Buchhaltung (docs/FIRMA-BUCHHALTUNG.md): Stufe 1 Schattenbuchhaltung ohne Wirkung   // Lieferkette Stufe 4: Handel zwischen Spielerfirmen, Logistikfirmen als Spediteur
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 import { markPrice } from './offex.js';   // Bewertungskurs der Beteiligung (abends Mitte des Market Makers)
@@ -824,6 +825,7 @@ export class Firms {
     try { P.reportEnd(this, pf, s, q, cred); } catch (e) { console.warn('[firma/note]', pf.id, e.message); }   // Quartalsnote, Glaubwürdigkeit
     try { AN.quarter(this, pf, s); RK.quarter(this, pf, s); } catch (e) { console.warn('[firma/risiko]', pf.id, e.message); }   // Folgen der Anlässe, Zinsen, Kreditauflagen
     P1.quarter(this, pf, s, q);   // Paket 1: Patente, Großkunden, Telefonkonferenz, Bewertungsabschlag
+    try { TXT.quarter(this, pf, s, q); } catch (e) { console.warn('[firma/texte]', pf.id, e.message); }   // Paket 4: Firmentexte (ohne Spielwirkung)
     return cred;
   }
 
@@ -917,6 +919,7 @@ export class Firms {
     try { D.dayAll(this); BUY.dayAll(this); } catch (e) { console.warn('[firma/tiefe]', e.message); }
     try { SC.dayAll(this); } catch (e) { console.warn('[firma/lieferkette]', e.message); }   // Wochenzusammenfassung
     P1.dayAll(this);   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
+    for (const pf of this.list) { try { TXT.day(this, pf); } catch (e) { console.warn('[firma/texte]', pf.id, e.message); } }   // Paket 4: Personal, Tarif, Liquidität
     EXT.dayAll(this);   // [Paket Strategie] Wechselkurse, Zölle, Grünfonds
     try { this.league.newDay(); } catch (e) { console.warn('[firma/liga]', e.message); }   // Vorkaufsvorsprung: Fristen (firmleague.js)
     GR.dayAll(this);   // Saisonthema: Ankündigung, Branchenstimmung (fängt Fehler selbst)
@@ -1389,7 +1392,15 @@ export class Firms {
   adhoc(p, o) { return G.adhoc(this, p, o); }
   // Paket 1: Aktionärsanträge stehen mit auf der Tagesordnung, Stichtagsbestände, gekürzte Vergütung (firmactivist.js)
   agmPlan(p, o) { P1.agmPlanCheck(this, p, o); return G.agmPlan(this, p, o); }
-  agmItems(s) { const it = G.agmItems(this, s); return it ? P1.agmItems(this, s, it) : it; }
+  agmItems(s) {
+    const it0 = G.agmItems(this, s);
+    const it = it0 ? P1.agmItems(this, s, it0) : it0;
+    if (it?.length) { try { TXT.hvSpeech(this, s, it); } catch (e) { console.warn('[firma/texte]', e.message); } }   // Paket 4: Rede zur Hauptversammlung
+    return it;
+  }
+  /** Paket 4: Erklärung des Vorstands zur neuen Krise (firmops.openCrisis), Pressetext zur Markteinführung (firmdepth.launch) */
+  txCrisis(pf) { try { return TXT.crisis(this, pf); } catch (e) { console.warn('[firma/texte]', pf.id, e.message); return null; } }
+  txLaunch(pf, p, x) { try { return TXT.launch(this, pf, p, x); } catch (e) { console.warn('[firma/texte]', pf.id, e.message); return null; } }
   agmWeights(s) {
     const w = G.agmWeights(this, s);
     if (!w) return w;
@@ -1580,6 +1591,7 @@ export class Firms {
       depth: C.on(this) && pf.status !== 'ipo' && pf.status !== 'closed' ? { ...D.publicView(this, pf), buy: BUY.publicView(this, pf) } : null,
       info: I.publicView(this, pf, p),
       p1: C.on(this) ? P1.publicView(this, pf, p) : null,   // Paket 1
+      texte: TXT.publicView(this, pf),   // Paket 4: nur freigegebene Texte (notiert)
       head: this.#publicHead(pf, s),
       play: P.publicView(this, pf),
       plus: EXT.publicView(this, pf),   // [Paket Strategie]
@@ -1732,6 +1744,7 @@ export class Firms {
       info: I.view(this, pf, p),
       daily: (() => { try { return DL.view(this, pf); } catch (e) { console.warn('[firma/tageszahlen]', pf.id, e.message); return null; } })(),   // Tageszahlen (vertraulich)
       p1: C.on(this) && s?.fund ? P1.view(this, pf, p) : null,   // Paket 1
+      texte: TXT.view(this, pf),   // Paket 4: Firmentexte (Gründergruppe)
       play: C.on(this) ? P.view(this, pf, s) : null,
       plus: EXT.view(this, pf, p),   // [Paket Strategie]
       growth: GR.view(this, pf, p),   // Wachstum über Saisons

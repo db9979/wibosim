@@ -17,7 +17,8 @@ const def = (id) => REGISTRY.get(id).def;
 test('Gebiet D: alle Zwecke registriert und mit Beispiel-Daten', () => {
   for (const id of ['firmbrief', 'firmbrief.oeffentlich', 'firmcoach', 'firmantwort', 'firminvestor.brief', 'firminvestor', 'firmcallfragen', 'firmkrise', 'firmprojekt',
     'firmproduktname', 'firmpatentname', 'firmanlass', 'firmanlass.folge', 'firmlebenslauf', 'firmgewerkschaft', 'firmzeitung', 'wirtschaftsrat', 'firmmentor.tipp',
-    'firmrueckblick', 'firmliga', 'firmliga.saison', 'opsSummary', 'opsDraft', 'firmpressecheck.befund']) assert.ok(D.includes(id), id);
+    'firmrueckblick', 'firmliga', 'firmliga.saison', 'opsSummary', 'opsDraft', 'firmpressecheck.befund',
+    'firmaktionaersbrief', 'firmausblick', 'firmpersonalmeldung', 'firmkrisenerklaerung', 'firmproduktstart', 'firmanalystenfragen', 'firmanalystenfragen.antwort', 'firmhvrede']) assert.ok(D.includes(id), id);
   for (const id of D) assert.equal(typeof def(id).beispiel, 'function', id);
   assert.ok(!D.includes('firmpresseentwurf'), 'Entwurf der Pressemitteilung gehört zu Gebiet C');
 });

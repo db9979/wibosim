@@ -147,6 +147,13 @@ in Folge).
 | D · Spielerfirma & Admin | `firmgewerkschaft` | Spielerfirmen: Erklärung der Gewerkschaft | firmai.js | ja: `firmgewerkschaft` | 95.3–95.3 % versch., Eröffnung ≤ 2 % |
 | D · Spielerfirma & Admin | `firminvestor` | Spielerfirmen: Investorentag | firmops.js | ja: `firminvestor.brief`, `firminvestor` | 90.4–92.2 % versch., Eröffnung ≤ 16 %, feste Anrede vom Ziel ausgenommen |
 | D · Spielerfirma & Admin | `firmkrise` | Spielerfirmen: Krisenlage | firmai.js | ja: `firmkrise` | 92.6–92.6 % versch., Eröffnung ≤ 3 % |
+| D · Spielerfirma & Admin | `firmaktionaersbrief` | Spielerfirmen: Brief an die Aktionäre (Geschäftsjahr) | firmtexte.js | ja: `firmaktionaersbrief` | 96.4 % versch. (Paket 4) |
+| D · Spielerfirma & Admin | `firmausblick` | Spielerfirmen: Quartalsausblick (Chancen und Risiken) | firmtexte.js | ja: `firmausblick` | 97.7 % versch. (Paket 4) |
+| D · Spielerfirma & Admin | `firmpersonalmeldung` | Spielerfirmen: Personalmeldungen | firmtexte.js | ja: `firmpersonalmeldung` | 98.8 % versch. (Paket 4) |
+| D · Spielerfirma & Admin | `firmkrisenerklaerung` | Spielerfirmen: Krisenerklärung des Vorstands | firmtexte.js | ja: `firmkrisenerklaerung` | 97.4 % versch. (Paket 4) |
+| D · Spielerfirma & Admin | `firmproduktstart` | Spielerfirmen: Pressetext zur Markteinführung | firmtexte.js | ja: `firmproduktstart` | 97.3 % versch. (Paket 4) |
+| D · Spielerfirma & Admin | `firmanalystenfragen` | Spielerfirmen: Fragen und Antworten der Telefonkonferenz | firmtexte.js | ja: `firmanalystenfragen`, `firmanalystenfragen.antwort` | 94.2–99.7 % versch. (Paket 4) |
+| D · Spielerfirma & Admin | `firmhvrede` | Spielerfirmen: Rede zur Hauptversammlung | firmtexte.js | ja: `firmhvrede` | 92.4 % versch. (Paket 4) |
 | D · Spielerfirma & Admin | `firmlebenslauf` | Spielerfirmen: Lebensläufe | firmai.js | ja: `firmlebenslauf` | 99.3–99.3 % versch., Eröffnung ≤ 1 % |
 | D · Spielerfirma & Admin | `firmliga` | Spielerfirmen: Laudatio Unternehmer des Jahres | firmleague.js | ja: `firmliga`, `firmliga.saison` | 94.5–97.3 % versch., Eröffnung ≤ 21 % |
 | D · Spielerfirma & Admin | `firmpatentname` | Spielerfirmen: Patentnamen | firmip.js | ja: `firmpatentname` | 98.2–98.2 % versch., Eröffnung ≤ 1 % |
@@ -659,6 +666,7 @@ Umgestellt: 24 Offline-Zwecke für 20 Modell-Zwecke, Bestand in `server/src/offt
 | kapital.js | `firmantwort`, `firminvestor.brief`, `firminvestor` | firmai.js `idayAnswers`; firmops.js `letterText` (Aktionärsbrief), `holdIday` (Bericht der Börsenzeitung) |
 | kapital.js | `firmcallfragen` | firmcall.js `quarter` → `offQuestion` (Analystenfrage, endet mit „?“) |
 | betrieb.js | `firmkrise`, `firmprojekt`, `firmproduktname`, `firmpatentname` | firmai.js `crisis`, `product`; firmops.js `describe`; firmip.js `grant` (Titel je Firma eindeutig, sonst neuer Schlüssel) |
+| firmtexte.js | `firmaktionaersbrief`, `firmausblick`, `firmpersonalmeldung`, `firmkrisenerklaerung`, `firmproduktstart`, `firmanalystenfragen`, `firmanalystenfragen.antwort`, `firmhvrede` | firmtexte.js (Paket 4, ohne Spielwirkung) `quarter` (Ausblick, Brief mit Q4, Telefonkonferenz, Personal), `day` (Vorstand, Tarif, Liquidität), `crisis`, `launch`, `hvSpeech` |
 | betrieb.js | `firmanlass`, `firmanlass.folge` | firmanlass.js `open` (Lage, nennt den Namen), `quarter` (Folge der Entscheidung) |
 | personal.js | `firmlebenslauf`, `firmgewerkschaft` | firmai.js `cvs` (Name, keine Ziffern), `union` |
 | zeitung.js | `firmzeitung` | firmai.js `paper` (alle Arten; auch für Meldungen, die das Modul schon angelegt hat) |

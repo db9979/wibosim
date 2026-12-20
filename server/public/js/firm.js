@@ -34,6 +34,7 @@ import { riskBanners } from './firmrisk.js';   // Vorstandsanlass und Bankgespr�
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 import { dailyHtml, dailyLineHtml } from './firmdaily.js';   // Tageszahlen (Finanzen → Ergebnis, Zeile im Cockpit)
 import { liqHtml, guvHtml, driversHtml, bilanzHtml, kapitalflussHtml } from './firmbilanz.js';
+import { texteHtml } from './firmtexte.js';   // Paket 4: Texte des Vorstands je Bereich (ohne Spielwirkung)
 import { sceneHtml, areaSceneHtml, initFirmScene } from './firmscene.js';   // Paket 3: Firmenszenen (Fotos vom Bildmodell, ohne Spielwirkung)   // Hauptbuch: Liquidität, GuV, Euro-Treiber, Bilanz, Kapitalfluss (Bereich Finanzen)
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
@@ -559,7 +560,7 @@ function dangerHtml(f) {
 function vorstandHtml(f, v, k = 'sitzung') {
   if (k === 'aufsicht') { const sv = supervisoryHtml(f); return `${sv ? `<div class="grid2">${sv}</div>` : ''}${profileHtml(f)}${dangerHtml(f)}`; }
   if (k === 'verantwortung') return plusTabHtml(f, 'verantwortung');
-  if (k === 'hv' && f.status === 'listed') return `<div class="grid2">${agmHtml(f, v)}${actCardHtml(f)}</div>`;
+  if (k === 'hv' && f.status === 'listed') return `<div class="grid2">${agmHtml(f, v)}${actCardHtml(f)}</div>${texteHtml(f, 'vorstand/hv')}`;
   if (k === 'kapitalmarkt' && f.status === 'listed') return kapitalmarktHtml(f, v);
   return `${offerHtml(f)}
     <div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${budgetHtml(f)}${lobbyHtml(f)}</div>`;
@@ -597,6 +598,7 @@ function credCardHtml(f) {
 function kapitalmarktHtml(f, v) {
   return `${marketGlanceHtml(f)}
     <div class="grid2">${adhocHtml(f, v)}${credCardHtml(f)}${callCardHtml(f)}${dealHtml(f, v)}</div>
+    ${texteHtml(f, 'vorstand/kapitalmarkt')}
     ${publicGovHtml(f)}`;   // Hauptversammlung und Aktionärsanträge: eigener Unterreiter
 }
 
@@ -640,7 +642,7 @@ function berichteHtml(f, v, k) {
   if (k === 'wachstum') return growthTabHtml(f);
   if (k === 'ausland') return `${plusTabHtml(f, 'ausland')}${secHtml('toechter', 'Töchter', plusTabHtml(f, 'toechter'))}`;
   if (k === 'chronik') return legacyAreaHtml(f);   // [Vermächtnis]
-  return `${quartersHtml(f)}${reportsHtml(f)}`;
+  return `${quartersHtml(f)}${texteHtml(f, 'berichte/quartale', { max: 4 })}${reportsHtml(f)}`;
 }
 
 // ================================================================ Darstellung
