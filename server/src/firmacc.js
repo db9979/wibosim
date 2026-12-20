@@ -1387,7 +1387,7 @@ function lev0Of(pf, s) {
   const l = pf.levers ?? {};
   const out = {
     forschung: share(M.INVEST[l.invest]?.cost ?? 0) * E * pre,
-    ausrichtung: share(M.FOCUS[l.focus]?.cost ?? 0) * E * pre,
+    ausrichtung: share(M.alignCost(l)) * E * pre,
     werbung: share(pf.run?.ads ?? 0) * E * pre,
     standorte: share(pf.run?.sites ?? 0) * E * pre,
   };
@@ -1935,11 +1935,14 @@ const ebitdaYr = (b) => (b?.ebitdaQ ?? []).reduce((t, x) => t + x, 0);
  * Treasury auf Stufe 5 (im Abschluss): Investition nach Kapazität. Zwei Teile:
  *  - Bedarf: Sachanlagen wachsen mit dem Wachstum, das ohnehin im Plan steht (Grundpfad, Produkte, Standorte – ohne den
  *    Beitrag der Erweiterungen); Auslastung deutlich über Plan (d > 1 + R.CAP_D) verlangt zusätzliche Anlagen.
- *  - Erweiterung: der Hebel „Verschuldung“ setzt das Ziel des Erweiterungskapitals (levT × Jahres-EBITDA, wie bisher das
- *    Verschuldungsziel); die Lücke wird über R.XS_TAU Quartale gebaut. Nur Gebautes zählt (close5).
- * Den Bedarf bezahlt die Kasse (darüber Laufzeitkredit); die Erweiterung läuft als Investitionskredit bis zum
- * Kreditrahmen (Verschuldungsziel × EBITDA an Finanzschulden) – Zinsen im Plan wie beim bisherigen Pfad, die Kasse
- * bleibt Reserve. Während einer Liquiditätslücke wird nicht investiert.
+ *  - Erweiterung (Abschnitt 19): der Hebel „Verschuldung“ setzt das Ziel der Nettoschulden (levT × Jahres-EBITDA, höchstens
+ *    R.XS_BANK.lev × EBITDA); gebaut wird nach Plan (Lücke im Erweiterungskapital über R.XS_TAU Quartale), mindestens die
+ *    halbe Lücke der Nettoschulden zum Ziel wie beim Pfad des Verschuldungsziels, höchstens bis zum Ziel und nur, solange
+ *    die Note danach nicht schlechter als BB− ist (bankCap). Nur Gebautes zählt (close5).
+ * Den Bedarf bezahlt die Kasse (darüber Laufzeitkredit). Die Erweiterung bezahlt zuerst die freie Kasse, der Rest läuft als
+ * Investitionskredit (Zinsen im Plan); freie Kasse tilgt Investitionskredite. So liegt kein Geld brach, während die Firma
+ * für dieselbe Erweiterung Zinsen zahlt, und die Nettoschulden – Grundlage von Note, Zinsaufschlag und Kreditauflagen –
+ * zeigen die Erweiterung. Während einer Liquiditätslücke wird nicht investiert.
  */
 function treasury5(F, pf, s, { e = 0, day }) {
   const a = pf.acc, b = s.fund.bs, p5 = a.p5, drv = a.drv;
@@ -1948,26 +1951,54 @@ function treasury5(F, pf, s, { e = 0, day }) {
   const g0 = Math.max(0, (Number.isFinite(s.fund.g) ? s.fund.g : M.G_STAR) - (p5.gI ?? 0));
   const d = Number.isFinite(drv?.d) ? drv.d : 1;
   const need = av * (g0 / 4 + R.CAP_K * Math.max(0, d - 1 - R.CAP_D));
-  const target = Math.max(0, b.levT ?? 0) * Math.max(0, e);
+  // Rahmen: Nettoschulden laut Hebel „Verschuldung“ (Verschuldungsziel × Jahres-EBITDA), höchstens R.XS_BANK.lev × EBITDA;
+  // die Bank finanziert nur, solange die Note danach nicht schlechter als BB− ist (bankCap)
+  const target = Math.min(Math.max(0, b.levT ?? 0), R.XS_BANK.lev) * Math.max(0, e);
   const exp = Math.max(0, target - (p5.xs ?? 0) * (1 - 1 / R.XS_LIFE)) / R.XS_TAU;
   const now = effNdOf(a, b);
   const free = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a));
-  const room = Math.max(free, (b.levT ?? 0) * Math.max(0, e) - now);
+  const room = Math.max(free, target - now);
   const gap = liqOf(a).gap > 1;
   // Bedarf aus der Kasse (darüber Laufzeitkredit bis zum Rahmen); überschüssige Kasse tilgt Linie und Bankkredite
   const invN = gap ? 0 : Math.max(0, Math.min(need, room));
   steer(a, b, now + invN, { day, why: 'treasury', tag: 'Kapazität' });
-  // Erweiterung als Investitionskredit (Projektfinanzierung) bis zum Kreditrahmen: Zinsen im Plan wie beim bisherigen
-  // Pfad des Verschuldungsziels; die Kasse bleibt Liquiditätsreserve
-  const x = gap ? 0 : Math.max(0, Math.min(exp, target - finDebt(a)));
-  if (x > 1) capex(a, { what: R.ANL_KINDS.erweiterung.label, cost: x, life: R.ANL_KINDS.erweiterung.life, why: 'investition', fin: 'FK_INV', pool: 'erweiterung', day, text: 'Erweiterungsinvestition (Kapazität, Investitionskredit)' });
-  // über dem Rahmen (EBITDA gesunken): Investitionskredite aus freier Kasse tilgen
-  const over = finDebt(a) - target, cash = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a));
-  const rep = Math.min(Math.max(0, over), cash, Math.max(0, -(a.bal.FK_INV ?? 0)));
-  if (rep > 1) post(a, { why: 'treasury', kind: 'fin', cf: 'fin', day, text: 'Investitionskredit getilgt (über dem Kreditrahmen)', lines: [['FK_INV', rep], ['KASSE', -rep]] });
+  // Erweiterung (Abschnitt 19): Aufbau nach Plan, mindestens die halbe Lücke der Nettoschulden zum Rahmen (wie der Pfad
+  // des Verschuldungsziels), höchstens bis zum Rahmen. Bezahlt zuerst aus freier Kasse, der Rest als Investitionskredit –
+  // kein Kredit mit Zinsen, solange Geld ungenutzt in der Kasse liegt
+  const nd1 = effNdOf(a, b);
+  const want = gap ? 0 : Math.max(0, Math.min(Math.max(exp, 0.5 * (target - nd1)), target - nd1));
+  const free1 = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a));
+  const loanOf = (y) => Math.max(0, y - free1);
+  const { x, weak } = bankCap(s, a, want, loanOf);
+  let loan = 0;
+  if (x > 1) {
+    loan = loanOf(x);
+    if (loan > 1) post(a, { why: 'investition', kind: 'fin', cf: 'fin', day, text: `Investitionskredit: ${R.ANL_KINDS.erweiterung.label}`, lines: [['KASSE', loan], ['FK_INV', -loan]] });
+    capex(a, { what: R.ANL_KINDS.erweiterung.label, cost: x, life: R.ANL_KINDS.erweiterung.life, why: 'investition', pool: 'erweiterung', day, text: loan > 1 ? 'Erweiterungsinvestition (Kapazität, Kasse und Investitionskredit)' : 'Erweiterungsinvestition (Kapazität, aus der Kasse)' });
+  }
+  // freie Kasse tilgt Investitionskredite (Zinsen sparen; die Nettoschulden bleiben gleich)
+  const cash = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a));
+  const rep = Math.min(cash, Math.max(0, -(a.bal.FK_INV ?? 0)));
+  if (rep > 1) post(a, { why: 'treasury', kind: 'fin', cf: 'fin', day, text: 'Investitionskredit getilgt (freie Kasse)', lines: [['FK_INV', rep], ['KASSE', -rep]] });
   keepCash(a, day);
-  p5.qInv = { need: Math.round(need), exp: Math.round(exp), inv: Math.round(invN + (x > 1 ? x : 0)), x: Math.round(x > 1 ? x : 0), room: Math.round(Math.max(0, target - finDebt(a)) + free), xsT: Math.round(target) };
+  p5.qInv = { need: Math.round(need), exp: Math.round(exp), weak, inv: Math.round(invN + (x > 1 ? x : 0)), x: Math.round(x > 1 ? x : 0), free: Math.round(free1), loan: Math.round(loan > 1 ? loan : 0), room: Math.round(Math.max(0, target - effNdOf(a, b))), xsT: Math.round(target) };
   return null;
+}
+
+/**
+ * Kreditrahmen der Bank für die Erweiterung (R.XS_BANK): Note nach der Erweiterung (stetige Note mit den Nettoschulden
+ * und Schulden danach) nicht schlechter als BB−. Gibt die erlaubte Erweiterung x (≤ want) zurück; weak: schon heute keine.
+ */
+function bankCap(s, a, want, loanOf) {
+  if (!(want > 1)) return { x: 0, weak: false };
+  const f = s.fund, b = f.bs;
+  const nd0 = finDebt(a) - (a.bal.KASSE ?? 0), debt0 = finDebt(a);
+  const score = (y) => { try { const l = loanOf(y); return scoreNotch(s, { ...f, bs: { ...b, nd: nd0 + y, debt: debt0 + l, cash: (a.bal.KASSE ?? 0) - (y - l) } }); } catch { return Infinity; } };
+  if (!(score(0) < R.XS_BANK.n)) return { x: 0, weak: true };
+  if (score(want) < R.XS_BANK.n) return { x: want, weak: false };
+  let lo = 0, hi = want;
+  for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (score(mid) < R.XS_BANK.n) lo = mid; else hi = mid; }
+  return { x: lo, weak: false };
 }
 
 /** Abschluss auf Stufe 5 (aus close4, nach dem Quartalsbericht): offenes Ergebnis zurücksetzen, Wachstum aus Investitionen */
@@ -1978,12 +2009,16 @@ function close5(F, pf, s, rep, q) {
   // Erweiterungskapital: verliert 1/XS_LIFE je Quartal, wächst um die gebaute Erweiterung
   p5.xs = Math.max(0, (p5.xs ?? 0) * (1 - 1 / R.XS_LIFE) + x);
   const e = ebitdaYr(s.fund.bs);
-  const gT = e > 0 ? R.giOf(p5.xs / e) : (p5.gI ?? 0);
+  // Wachstum aus dem Teil der gebauten Erweiterungen, den Nettoschulden tragen (Abschnitt 19): was einbehaltener Gewinn
+  // bezahlt, wirkt schon über den Hebel Dividende (PAYOUT_BOOST)
+  const nd = Math.max(0, effNdOf(a, s.fund.bs));
+  p5.xsD = Math.min(p5.xs, nd);
+  const gT = e > 0 ? R.giOf(p5.xsD / e) : (p5.gI ?? 0);
   p5.gI = (p5.gI ?? 0) + (gT - (p5.gI ?? 0)) * R.GI_STEP;
   const L = liqOf(a, perOf(F, pf, s));
   const ford = Math.max(0, a.bal.UV_FORD ?? 0), lul = Math.max(0, -(a.bal.VB_LUL ?? 0));
   const U = Math.max(1, rep.guv?.ERL ?? 0), Cm = Math.max(1, (rep.guv?.MAT ?? 0) + (rep.guv?.ENER ?? 0) + (rep.guv?.LOG ?? 0));
-  const h = { label: q?.label ?? null, need: p5.qInv?.need ?? 0, exp: p5.qInv?.exp ?? 0, inv: Math.round(inv), x: Math.round(x), xs: Math.round(p5.xs), k: e > 0 ? Math.round((p5.xs / e) * 100) / 100 : null, gT: Math.round(gT * 1e4) / 1e4, gI: Math.round(p5.gI * 1e4) / 1e4, dso: Math.round((ford / U) * 910) / 10, dpo: Math.round((lul / Cm) * 910) / 10, coll: Math.round(p5.q?.coll ?? 0), pay: Math.round(p5.q?.pay ?? 0), reserve: Math.round(L.reserve), gap: Math.round(L.gap) };
+  const h = { label: q?.label ?? null, need: p5.qInv?.need ?? 0, exp: p5.qInv?.exp ?? 0, inv: Math.round(inv), x: Math.round(x), loan: p5.qInv?.loan ?? 0, free: p5.qInv?.free ?? 0, weak: !!p5.qInv?.weak, nd: Math.round(nd), xs: Math.round(p5.xs), k: e > 0 ? Math.round((p5.xs / e) * 100) / 100 : null, kD: e > 0 ? Math.round((p5.xsD / e) * 100) / 100 : null, gT: Math.round(gT * 1e4) / 1e4, gI: Math.round(p5.gI * 1e4) / 1e4, dso: Math.round((ford / U) * 910) / 10, dpo: Math.round((lul / Cm) * 910) / 10, coll: Math.round(p5.q?.coll ?? 0), pay: Math.round(p5.q?.pay ?? 0), reserve: Math.round(L.reserve), gap: Math.round(L.gap) };
   p5.hist = [h, ...(p5.hist ?? [])].slice(0, 4);
   p5.q = { coll: 0, pay: 0 };
   rep.s5 = h;
@@ -2138,7 +2173,7 @@ function liqView(F, pf, s) {
     coll: Math.round(p5.q?.coll ?? 0), pay: Math.round(p5.q?.pay ?? 0),
     case: lq.case ? { ...lq.case, left: lq.case.due - (F.g.day ?? 0), options: liqOptions(F, pf, s) } : null, log: lq.log ?? [], n: lq.n ?? 0,
     pen: R.LIQ.pen, grace: R.LIQ.grace, ext: R.LIQ.ext,
-    gI: Math.round((p5.gI ?? 0) * 1e4) / 1e4, xs: Math.round(p5.xs ?? 0), k: ebitdaYr(s.fund.bs) > 0 ? Math.round(((p5.xs ?? 0) / ebitdaYr(s.fund.bs)) * 100) / 100 : null, inv: p5.qInv ?? null, hist: p5.hist ?? [], debtBoost: M.DEBT[pf.levers?.debt]?.boost ?? 0,
+    gI: Math.round((p5.gI ?? 0) * 1e4) / 1e4, xs: Math.round(p5.xs ?? 0), k: ebitdaYr(s.fund.bs) > 0 ? Math.round(((p5.xs ?? 0) / ebitdaYr(s.fund.bs)) * 100) / 100 : null, xsD: Number.isFinite(p5.xsD) ? Math.round(p5.xsD) : null, kD: Number.isFinite(p5.xsD) && ebitdaYr(s.fund.bs) > 0 ? Math.round((p5.xsD / ebitdaYr(s.fund.bs)) * 100) / 100 : null, inv: p5.qInv ?? null, hist: p5.hist ?? [], debtBoost: R.giOf(Math.min(Math.max(0, M.DEBT[pf.levers?.debt]?.levT ?? 0), R.XS_BANK.lev)),
   };
 }
 

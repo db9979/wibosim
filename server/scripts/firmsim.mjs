@@ -269,7 +269,8 @@ async function firmJob(job, g, clock, settings, B) {
       tier: pf.growth?.tier ?? 0, tierDays: (pf.growth?.hist ?? []).map((h) => [h.tier, h.day - fm.d0]), ipoAfter: pf.ipoDay != null ? pf.ipoDay - fm.d0 : null,
       revSum: (s ?? g.firm.stockOf(pf))?.fund?.quarters?.reduce((a, q) => a + (Number.isFinite(q.revOld ?? q.revenue) ? (q.revOld ?? q.revenue) : 0), 0) ?? null,
       revLedSum: (s ?? g.firm.stockOf(pf))?.fund?.quarters?.reduce((a, q) => a + (Number.isFinite(q.revLed) ? q.revLed : 0), 0) ?? null,
-      d: pf.acc?.drv?.d ?? null, b4: !!pf.acc?.p4?.b, accErr: pf.acc?.err ?? 0, tarifW: pf.labor?.last?.w ?? null, tarifStrikes: pf.labor?.strikes ?? 0, turnover: pf.labor?.turnover ?? null,
+      d: pf.acc?.drv?.d ?? null, b4: !!pf.acc?.p4?.b, gI: pf.acc?.p5?.gI ?? null, g: (s ?? g.firm.stockOf(pf))?.fund?.g ?? null, k: pf.acc?.p5?.hist?.[0]?.kD ?? pf.acc?.p5?.hist?.[0]?.k ?? null,
+      lev: (() => { const b = (s ?? g.firm.stockOf(pf))?.fund?.bs; const e = (b?.ebitdaQ ?? []).reduce((t, x) => t + x, 0); return b && e > 0 ? (b.nd ?? 0) / e : null; })(), cashM: ((s ?? g.firm.stockOf(pf))?.fund?.bs?.cash ?? 0) / 1e6, debtM: ((s ?? g.firm.stockOf(pf))?.fund?.bs?.debt ?? 0) / 1e6, accErr: pf.acc?.err ?? 0, tarifW: pf.labor?.last?.w ?? null, tarifStrikes: pf.labor?.strikes ?? 0, turnover: pf.labor?.turnover ?? null,
     };
   });
   credit.end = X.bondValue(g.firm, inv.id);

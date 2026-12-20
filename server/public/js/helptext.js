@@ -578,7 +578,7 @@ export const CARD_HELP = {
     match: ['Liquidität', 'Gewinn- und Verlustrechnung', 'Euro-Treiber', 'Bilanz', 'Kapitalfluss'], title: 'Meine Firma: Buchhaltung', chapter: 'firma', terms: ['Bilanz', 'Gewinn- und Verlustrechnung', 'Kapitalfluss', 'Vorräte', 'Zahlungsunfähigkeit', 'Kreditlinie'],
     what: 'Im Bereich „Finanzen“ zeigt die Firma ihre Bücher (Reiter Kasse & Liquidität, Ergebnis, Bilanz & Kapitalfluss): Liquidität, Gewinn- und Verlustrechnung, Euro-Treiber, Bilanz und Kapitalfluss. Alles kommt aus einem Hauptbuch mit doppelter Buchführung; Umsatz und Kosten werden jeden Handelstag gebucht.',
     how: ['Liquidität: Kasse, gezogene Kreditlinie und Reserve, Forderungen an die Kundschaft und Verbindlichkeiten bei Lieferanten mit ihren Zahlungszielen, dazu Investitionen nach Kapazitätsbedarf. Droht die Zahlungsunfähigkeit, stehen hier Frist und Antworten.', 'Gewinn- und Verlustrechnung: Plan des laufenden Quartals, bisher gebucht, letztes Quartal – mit Einmaleffekten und bereinigtem Ergebnis.', 'Euro-Treiber: Menge, Stückpreis und Kosten je Einheit jeder Umsatzlinie, Fixkosten in Euro, Vorräte aus Einkauf und Verbrauch.', 'Bilanz: Aktiva und Passiva mit Vorquartal und Anlagenspiegel.', 'Kapitalfluss: wie sich die Kasse verändert hat, nach laufendem Geschäft, Investitionen und Finanzierung.'],
-    effect: 'Gewinn und Kasse laufen auseinander: Die Kundschaft zahlt später, Lieferanten werden später bezahlt, Vorräte binden Geld. Wachstum kommt aus gebauten Erweiterungen; der Hebel „Verschuldung“ legt fest, wie viel davon die Firma über Investitionskredite baut. Reicht die Kreditlinie nicht, droht nach Warnung und Frist die Zahlungsunfähigkeit.',
+    effect: 'Gewinn und Kasse laufen auseinander: Die Kundschaft zahlt später, Lieferanten werden später bezahlt, Vorräte binden Geld. Wachstum kommt aus gebauten Erweiterungen, soweit Nettoschulden sie tragen; der Hebel „Verschuldung“ legt das Ziel der Nettoschulden fest. Erweiterungen bezahlt zuerst die freie Kasse, dann ein Investitionskredit – die Bank finanziert höchstens bis zum 3,5-fachen EBITDA und nur, solange die Note danach nicht schlechter als BB− ist. Reicht die Kreditlinie nicht, droht nach Warnung und Frist die Zahlungsunfähigkeit.',
     tip: 'Fällt die Reserve, rechtzeitig gegensteuern: Verschuldungsziel senken (weniger Investition), Dividende kürzen oder Geld nachschießen – vor der Überziehung ist das billiger als danach.',
   },
   firmatageszahlen: {
@@ -1409,9 +1409,10 @@ export const MANUAL = [
         'Eine echte Firma braucht mehr als 25.000 €. Die Wiborische Gründerbank ergänzt deine Einlage deshalb im Verhältnis 1 : 2.000 durch Förderkredite und stille Beteiligungen.',
         'Dein <b>Beteiligungswert</b> = deine Aktien × Kurs ÷ 2.000. Vor dem Börsengang zählt statt des Kurses der Buchwert je Aktie.',
       ], note: 'Der Beteiligungswert zählt in die normale Rangliste. Gewertet wird nur seine Veränderung seit Saisonbeginn, damit gebundenes Kapital fair zählt.' },
-      { h: 'Startup-Phase', text: 'Vier Hebel bestimmen das Geschäftsmodell:', defs: [
-        ['Preis', 'Masse: mehr Absatz, konjunkturabhängiger. Premium: höhere Marge, ruhiger.'],
+      { h: 'Startup-Phase', text: 'Vier Hebel bestimmen das Geschäftsmodell, dazu gilt für den Vorsprung im Wachstum:', defs: [
+        ['Preis', 'Masse: mehr Absatz bei geringerer Marge, konjunkturabhängiger. Premium: höhere Marge, ruhiger.'],
         ['Investitionen', 'Gewinn mitnehmen, normal oder offensiv. Forschung zahlt sich verzögert und unsicher aus.'],
+        ['Vorsprung', 'Wachstum aus Preis, Forschung, Ausrichtung und Expansion holt der Wettbewerb mit der Zeit ein: Der Vorsprung läuft je Quartal um ein Zehntel aus, ein Viertel bleibt, solange der Hebel bleibt. Wer alles auf Wachstum stellt, stößt an Grenzen der Organisation: Über 4 Prozentpunkte hinaus wirkt nur die Hälfte, die Kosten laufen voll.'],
         ['Ausrichtung', 'Wachstum, Effizienz mit Sparprogramm (Streikgefahr) oder ausgewogen'],
         ['Verschuldung', 'wie viel Kredit die Firma aufnimmt'],
       ], note: 'Jedes Quartal kommen Zahlen, Bilanz und Bonität wie bei jeder Aktie.' },

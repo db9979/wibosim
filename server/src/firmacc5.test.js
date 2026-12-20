@@ -157,13 +157,13 @@ test('Umschalten von 4b auf 5 ohne Sprung, Forderungen und Verbindlichkeiten mit
       assert.ok(Math.abs(r.bilanz.aktiva - r.bilanz.passiva) < 1, 'Aktiva = Passiva');
       assert.ok(r.s5.dso > 0 && r.s5.dso < 200 && r.s5.dpo >= 0 && r.s5.dpo < 200, `${pf.symbol}: Zahlungsziele ${r.s5.dso} / ${r.s5.dpo} Tage`);
       assert.ok(r.s5.coll > 0 && r.s5.pay > 0, 'Zahlungen im Quartal');
-      assert.ok(r.s5.inv >= 0 && r.s5.inv <= r.s5.need + r.s5.exp + 1, 'Investition höchstens Bedarf plus geplante Erweiterung');
+      assert.ok(r.s5.inv >= 0 && r.s5.inv <= r.s5.need + r.s5.x + 1 && r.s5.loan <= r.s5.x + 1, 'Investition = Bedarf plus Erweiterung, Kredit höchstens die Erweiterung');
     }
     assert.ok(Number.isFinite(pf.acc.p5.gI) && pf.acc.p5.gI >= 0 && pf.acc.p5.gI <= R.GI_MAX + 1e-9, `${pf.symbol}: Wachstum aus Investitionen ${pf.acc.p5.gI}`);
-    // Wachstumsziel aus dem Erweiterungskapital je Jahres-EBITDA (Kurve durch die bisherigen Hebelpunkte)
+    // Wachstumsziel aus dem von Nettoschulden getragenen Erweiterungskapital je Jahres-EBITDA (Kurve durch die Hebelpunkte)
     const h0 = pf.acc.p5.hist[0];
-    assert.ok(h0.gT <= R.GI_MAX + 1e-9 && (h0.k == null || Math.abs(h0.gT - R.giOf(h0.k)) < 2e-4), `${pf.symbol}: Ziel ${h0.gT} bei ${h0.k}`);
-    assert.ok(h0.xs >= 0 && h0.x <= h0.exp + 1 && h0.inv <= h0.need + h0.x + 1, 'Bedarf plus Erweiterung');
+    assert.ok(h0.gT <= R.GI_MAX + 1e-9 && (h0.kD == null || Math.abs(h0.gT - R.giOf(h0.kD)) < 2e-4), `${pf.symbol}: Ziel ${h0.gT} bei ${h0.kD}`);
+    assert.ok(h0.xs >= 0 && h0.x >= 0 && h0.inv <= h0.need + h0.x + 1, 'Bedarf plus Erweiterung');
     const T = pf.acc.p5.T, F0 = pf.acc.bal.UV_FORD ?? 0;
     assert.ok(Math.abs(F0 - T.ford) <= 0.35 * Math.max(T.ford, 1) + 1, `${pf.symbol}: Forderungen ${F0} gegen Ziel ${T.ford}`);
   }
@@ -259,6 +259,9 @@ test('Zahlungsunfähigkeit: ohne Abhilfe und ohne Umschuldung ist die Firma nach
   const { pf } = firms[0];
   const a = pf.acc;
   R.LIQ.levMax = -1; R.LIQ.sellK = 0;   // Bank lehnt ab, nichts zu verkaufen
+  // ohne Kreditauflagen: die Kündigung der Bank (Verschuldungsziel gesenkt, Anlagen verkauft) schlösse die Lücke sonst
+  // nebenbei – hier geht es nur um den Weg über die Zahlungsunfähigkeit
+  settings.game.firmRisk = false;
   const L0 = ACC.liqOf(a);
   drain(g, pf, L0.reserve + 0.5 * L0.max + 1e6);
   day(g, 1, daily);
@@ -270,6 +273,7 @@ test('Zahlungsunfähigkeit: ohne Abhilfe und ohne Umschuldung ist die Firma nach
   assert.ok(a.p5?.liq?.case?.dead || pf.status === 'closed', 'zahlungsunfähig festgestellt');
   assert.equal(pf.status, 'closed', 'insolvent nach der Frist');
   assert.match(pf.ended?.reason ?? '', /insol/i);
+  delete settings.game.firmRisk;
   done();
 });
 
@@ -299,12 +303,11 @@ test('Investition nach Kapazität und Wachstum aus Investitionen, Kreditrahmen f
   const h = pf.acc.p5.hist;
   assert.ok(h.length >= 2 && h.every((x) => x.need >= 0 && x.inv >= 0));
   assert.ok(h.some((x) => x.inv > 0), 'investiert');
-  if (h.some((x) => x.x > 0)) assert.ok(-(pf.acc.bal.FK_INV ?? 0) > 0, 'Erweiterung über Investitionskredit');
+  for (const x of h) if (x.x > 1) assert.ok(Math.abs(x.loan - Math.max(0, x.x - x.free)) <= 2, 'Erweiterung zuerst aus freier Kasse, Rest über Investitionskredit');
   assert.ok(Math.abs(g0 - M.DEBT.mittel.boost) < 1e-12, 'Start beim Aufschlag des Hebels');
-  // Wachstum folgt der finanzierten Erweiterung: voll finanziert beim Hebelwert, sonst darunter
-  const full = h.every((x) => x.x >= x.exp - 1);
-  if (full) assert.ok(Math.abs(pf.acc.p5.gI - M.DEBT.mittel.boost) < 0.003, `voll finanziert: ${pf.acc.p5.gI}`);
-  else assert.ok(pf.acc.p5.gI < M.DEBT.mittel.boost, 'gekürzte Erweiterung bringt weniger Wachstum');
+  // Wachstum folgt der von Nettoschulden getragenen Erweiterung (Abschnitt 19): Ziel aus der Kurve, je Abschluss ein Viertel
+  for (const x of h) if (x.kD != null) assert.ok(x.kD <= x.k + 0.01 && Math.abs(x.gT - R.giOf(x.kD)) < 2e-4, `Ziel ${x.gT} bei ${x.kD}`);
+  assert.ok(pf.acc.p5.gI >= 0 && pf.acc.p5.gI <= R.GI_MAX, `Wachstum ${pf.acc.p5.gI}`);
   const s = g.firm.stockOf(pf);
   const lev0 = pf.levers.debt;
   g.firm.setDebtLever(pf, s, 'hoch');

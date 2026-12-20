@@ -79,9 +79,9 @@ export function gradeHtml(f) {
 
 /** Hebel-Vorschau bei der Gründung („Premium + offensiv: …“) – kurze Wirkung je Kombination, ohne Zahlenversprechen */
 const LEVER_FX = {
-  price: { masse: ['mehr Absatz', 'schwankt mit der Konjunktur'], premium: ['hohe Marge und ruhigeres Geschäft', 'weniger Absatz'] },
+  price: { masse: ['mehr Absatz', 'weniger Marge, schwankt mit der Konjunktur'], premium: ['hohe Marge und ruhigeres Geschäft', 'weniger Absatz'] },
   invest: { gewinn: ['kaum Investitionskosten', 'kleines Budget, wenig Wachstum'], normal: ['laufende Forschung', 'normales Budget'], offensiv: ['großes Budget für Projekte', 'teuer und unsicher'] },
-  focus: { ausgewogen: ['', ''], wachstum: ['Marktanteile vor Marge', ''], effizienz: ['niedrigere Kosten', 'weniger Wachstum'] },
+  focus: { ausgewogen: ['', ''], wachstum: ['Marktanteile vor Marge', 'der Vorsprung läuft aus, die Kosten bleiben'], effizienz: ['niedrigere Kosten', 'weniger Wachstum'] },
   debt: { netcash: ['kein Zinsrisiko', ''], niedrig: ['solide Bilanz', ''], mittel: ['etwas Hebel', 'Zinsen drücken die Bonität'], hoch: ['viel Hebel', 'riskant für die Bonität'] },
 };
 export function leverPreview(l, cat) {
@@ -90,5 +90,5 @@ export function leverPreview(l, cat) {
   for (const k of ['price', 'invest', 'focus', 'debt']) { const fx = LEVER_FX[k]?.[l[k]]; if (fx?.[0]) plus.push(fx[0]); if (fx?.[1]) minus.push(fx[1]); }
   const budget = { gewinn: 'klein (×0,6)', normal: 'normal (×1)', offensiv: 'groß (×1,5)' }[l.invest] ?? 'normal';
   return `<div class="ff-lever" role="status" aria-live="polite"><p class="small"><b>${esc(lbl('price', l.price))} + ${esc(lbl('invest', l.invest))}</b>${l.focus !== 'ausgewogen' ? ` + ${esc(lbl('focus', l.focus))}` : ''}: ${esc(plus.join(', '))}${minus.length ? ` – dafür ${esc(minus.join(', '))}` : ''}.</p>
-    <p class="muted small">Investitionsbudget je Quartal: ${budget}. Jede Wirkung kommt verzögert und mit Zufall; nach jedem Quartalsbericht könnt ihr umsteuern.</p></div>`;
+    <p class="muted small">Investitionsbudget je Quartal: ${budget}. Jede Wirkung kommt verzögert und mit Zufall; der Wettbewerb holt einen Vorsprung im Wachstum mit der Zeit ein. Nach jedem Quartalsbericht könnt ihr umsteuern.</p></div>`;
 }
