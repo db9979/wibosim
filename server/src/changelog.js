@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.243.0', date: '2026-12-20', title: 'Meine Firma: Texte des Vorstands', items: [
+    { type: 'neu', text: 'Meine Firma: Der Vorstand schreibt jetzt selbst – Brief an die Aktionäre nach dem Geschäftsjahr, Quartalsausblick mit Chancen und Risiken, Personalmeldungen, Krisenerklärungen, Produktstarts, Antworten auf Analystenfragen und die Rede zur Hauptversammlung.' },
+    { type: 'neu', text: 'Jeder Text nennt nur Zahlen, die es in der Firma wirklich gibt. Texte vom Sprachmodell werden darauf geprüft und sonst durch eine Vorlage ersetzt. Gekennzeichnet ist, ob ein Text eine Vorlage ist oder vom Sprachmodell formuliert wurde.' },
+    { type: 'neu', text: 'Börsennotierte Firmen zeigen Aktionärsbrief, Produktstarts, Analystenfragen und HV-Rede auch auf ihrer öffentlichen Seite; Ausblick und interne Lage bleiben vertraulich.' },
+    { type: 'besser', text: 'Admin: jede Textart einzeln schaltbar (Gruppe „Spielerfirmen: KI-Texte“), gemeinsames Stundenlimit.' },
+  ] },
   { version: '0.242.1', date: '2026-12-20', title: 'Korrekturen: Firmenfotos, Neu erzeugen, Anleihen', items: [
     { type: 'fix', text: 'Firmenszenen werden im ganzen Bildformat gezeigt statt oben und unten abgeschnitten.' },
     { type: 'fix', text: 'Admin: „Neu erzeugen“ und „Verwerfen“ funktionierten bei Bildern ab Nummer 1.000 nicht („Bild nicht gefunden“), ebenso Moderationsknöpfe mit hohen Nummern. Behoben.' },
