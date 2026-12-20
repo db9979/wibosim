@@ -15,6 +15,7 @@ import * as EXT from './firmplus.js';   // [Paket Strategie] Bewerberqualität n
 import { adjustCands as legacyCands } from './firmlegacy.js';   // [Vermächtnis] Bewerber nach Firmentradition
 import * as NET from './firmnet.js';   // Mentor: etwas besserer Bewerberpool für den Mentee
 import * as SC from './firmsc.js';
+import * as Z from './firmzahl.js';   // Personal laut Hauptbuch (eine Kopfzahl)
 import * as SR from './scrules.js';   // Lieferkette Stufe 0: Stückliste, Preisklasse, Absatz, Lagerart, Qualität, Nachfolger
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
@@ -180,7 +181,7 @@ export function fillStarters(F, pf, s) {
   pf.startFill = 1;
   const capital = Object.values(pf.holders ?? {}).reduce((a, h) => a + (Number(h?.paid) || 0), 0);
   const out = starters(F, pf, s, { capital, fill: true });
-  if (out.length) F.tell?.(pf, `${out.length === 1 ? 'Ein Startprodukt' : `${out.length} Startprodukte`} für ${pf.name}`, `Wie neue Firmen hat ${pf.name} jetzt ${out.map((x) => x.name).join(' und ')} am Markt. Sie bilden das Stammgeschäft ab, das im Gewinnniveau schon steckt: ohne eigenes Zutun bleibt es gleich; Relaunch, Preisklasse und Nachfolger sind sofort möglich (Reiter „Produkte“).`);
+  if (out.length) F.tell?.(pf, `${out.length === 1 ? 'Ein Startprodukt' : `${out.length} Startprodukte`} für ${pf.name}`, `Wie neue Firmen hat ${pf.name} jetzt ${out.map((x) => x.name).join(' und ')} am Markt. Sie bilden das Stammgeschäft ab, das im Gewinnniveau schon steckt: ohne eigenes Zutun bleibt es gleich; Relaunch, Preisklasse und Nachfolger sind sofort möglich (Reiter „Produkte & Projekte“).`);
   return out;
 }
 /**
@@ -215,7 +216,7 @@ export function launch(F, pf, s, x, rel, { succOf = null } = {}) {
 }
 function retire(F, pf, x, how) {
   pf.products = pf.products.filter((y) => y !== x);
-  pf.prodOld = [{ name: x.name, day: F.g.day, launched: x.day, how, cur: x.cur, ...(x.cls ? { cls: x.cls } : {}) }, ...pf.prodOld].slice(0, 8);
+  pf.prodOld = [{ ...(x.id ? { id: x.id } : {}), name: x.name, day: F.g.day, launched: x.day, how, cur: x.cur, ...(x.cls ? { cls: x.cls } : {}) }, ...pf.prodOld].slice(0, 8);
 }
 /** Relaunch/Pflege: kostet, verlängert die Reife (im Rückgang: zurück in die Reife), höchstens PROD_CARE.max je Produkt */
 export function product(F, p, o = {}) {
@@ -731,10 +732,14 @@ function payView(F, pf, s, E, keys) {
   return {
     keys: sum, E: Math.round(E), shareE: E > 0 ? Math.round(sum / E * 1e4) / 1e4 : null, lastE, lastLabel: lastQ?.label ?? null, shareLast: lastE > 0 ? Math.round(sum / lastE * 1e4) / 1e4 : null,
     paid: keys.reduce((a, k) => a + k.paid, 0),
-    // Lohnsumme: das Spiel führt sie nicht getrennt (sie steckt in „Material, Belegschaft und Verwaltung“) – Schätzung
-    // aus Mitarbeitenden × üblichen Personalkosten je Kopf, dazu die Abweichung des Lohnniveaus vom Tarif
-    staff: { wage: pf.staff?.wage ?? 'markt', label: w.label, employees: s?.employees ?? null, extra: wageExtra, mood: pf.staff?.mood ?? null,
-      lohnQ: s?.employees ? Math.round(s.employees * LOHN_KOPF_Q + Math.max(0, wageExtra)) : null, lohnKopf: LOHN_KOPF_Q, lohnEst: true },
+    // Lohnsumme: ab Stufe 4 aus dem Hauptbuch (Zeile Personal der GuV, Beschäftigte der Euro-Treiber; firmzahl.js);
+    // vorher eine Schätzung aus Mitarbeitenden × üblichen Personalkosten je Kopf, dazu die Abweichung des Lohnniveaus
+    staff: (() => {
+      const led = Z.staffCost(F, pf, s);
+      const base = { wage: pf.staff?.wage ?? 'markt', label: w.label, extra: wageExtra, mood: pf.staff?.mood ?? null };
+      if (led) return { ...base, employees: led.N, lohnQ: led.lohnQ, persQ: led.persQ, yearWage: led.wage, last: led.last, lastLabel: led.lastLabel, lohnEst: false };
+      return { ...base, employees: s?.employees ?? null, lohnQ: s?.employees ? Math.round(s.employees * LOHN_KOPF_Q + Math.max(0, wageExtra)) : null, lohnKopf: LOHN_KOPF_Q, lohnEst: true };
+    })(),
     total: sum + wageExtra,
   };
 }

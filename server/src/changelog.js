@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.239.0', date: '2026-12-20', title: 'Buchhaltung Etappe 5 (zuschaltbar)', items: [
+    { type: 'neu', text: 'Spielerfirmen: Stufe 5 der Buchhaltung ist fertig und kann im Admin zugeschaltet werden: Rechnungen werden zu echten Forderungen und Verbindlichkeiten mit Zahlungsziel, Wachstum kommt aus Erweiterungsinvestitionen mit Investitionskredit.' },
+    { type: 'neu', text: 'Liquidität: neue Karte im Geld-Bereich mit gesichert, knapp oder Lücke. Bei einer Lücke gibt es eine Frist von zehn Tagen mit Hinweis und drei Antworten: umschulden, Anlagen verkaufen oder Kapitalerhöhung. Zahlungsunfähig wird eine Firma erst nach Ablauf der Frist.' },
+    { type: 'besser', text: 'Einkauf: der Bedarf richtet sich nach dem gebuchten Materialverbrauch. Holdings berücksichtigen beim Kaufpreis ihren Kreditrahmen.' },
+    { type: 'neu', text: 'Hilfe: neue Begriffe im Glossar (Bilanz, Gewinn- und Verlustrechnung, Kapitalfluss, Vorräte, Zahlungsunfähigkeit, Kreditlinie) und Erklärungen zu den Buchhaltungskarten.' },
+    { type: 'besser', text: 'Stufe 4b bleibt vorerst die Vorgabe, bis der Wert der Erweiterungen fein abgestimmt ist.' },
+  ] },
   { version: '0.238.0', date: '2026-12-20', title: 'Spielerfirmen: Vorräte, Preis und Menge, Anlaufkurve (Etappe 4b)', items: [
     { type: 'neu', text: 'Fünfte Etappe der Buchführung: Vorräte entstehen jetzt aus echten Bewegungen. Jeden Handelstag wird Material verbraucht und nach Bedarf nachgekauft; die Karte „Euro-Treiber“ zeigt Bestand, Ziel, Einkauf, Verbrauch und Reichweite in Tagen.' },
     { type: 'neu', text: 'Ausland, Töchter, Zukäufe, Staatsaufträge, Großkunden und Partnerlieferungen sind eigene Umsatzlinien. Patente senken die Materialkosten je Stück.' },

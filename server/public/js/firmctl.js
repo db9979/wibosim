@@ -7,10 +7,11 @@ import { esc, $, int, num, eur, frac, plural } from './util.js';
 import { depthTilesHtml, productsTabHtml, keysCardHtml, candsCardHtml, payCardHtml, shareMiniHtml, buyTabHtml } from './firmdepth.js';   // Tiefe: Produkte, Schlüsselpersonen, Zukäufe
 import { reportsHtml, pressHtml, publicInfoHtml } from './firminfo.js';   // Berichte, Pressemitteilungen (Überblick & Kommunikation)
 import { icon } from './icons.js';
+import { AREAS, SUBS, resolveArea, canonArea, visibleAreas, visibleSubs } from './firmareas.js';   // Paket 2: sechs Bereiche, Aliase
 import { dayLbl } from './days.js';
 import { mio, sMio, help, tidy, levelE } from './firmfmt.js';   // eine Skala für alle Firmenbeträge; Erklärungen aufklappbar am Kartenende
 import { p1TilesHtml, patentsTabHtml, clientsTabHtml } from './firmpaket1.js';   // Paket 1: Patente, Großkunden
-import { PLUS_SUBS, plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Paket Strategie] Verantwortung, Tarif, Ausland, Töchter
+import { plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Paket Strategie] Verantwortung, Tarif, Ausland, Töchter (Paket 2: verteilt auf Vorstand, Personal, Wachstum)
 import { growthTabHtml, growthTileHtml, longProjHtml } from './firmgrowth.js';   // Wachstum über Saisons
 import { netPartnerHtml } from './firmnet.js';   // Mentoring, Liefernetz, Hinweis Wirtschaftsrat
 import { anlassHtml, bankHtml, pickHtml, riskAct } from './firmrisk.js';   // Vorstandsanlässe, Bank und Preisrisiko, Stufenwahl
@@ -19,27 +20,37 @@ import { logistikTabHtml, logistikTileHtml, kapitalCardHtml } from './firmlog.js
 import { vertriebTabHtml, vertriebTileHtml } from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb
 import { rolesCardHtml, b2bCardHtml, b2bTileHtml } from './firmroles.js';   // Lieferkette Stufe 4: Zuständigkeiten, Handel mit Spielerfirmen
 
-// Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
-// Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
-export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand'], ['kapitalmarkt', 'Kapitalmarkt'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['strategie', 'Strategie'], ['berichte', 'Berichte']];   // [Paket Strategie] Bereich Strategie
-export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['einkauf', 'Einkauf'], ['logistik', 'Lager & Logistik'], ['vertrieb', 'Vertrieb'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']], strategie: [...PLUS_SUBS, ['wachstum', 'Wachstum']] };   // Paket 1: patente, kunden
-const ALIAS = { einkauf: 'geschaeft/einkauf', lieferkette: 'geschaeft/einkauf', logistik: 'geschaeft/logistik', lager: 'geschaeft/logistik', vertrieb: 'geschaeft/vertrieb', forderungen: 'geschaeft/vertrieb', kapitalbindung: 'geld', patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt', verantwortung: 'strategie/verantwortung', tarif: 'strategie/tarif', ausland: 'strategie/ausland', toechter: 'strategie/toechter', wachstum: 'strategie/wachstum' };
-AREAS.splice(AREAS.length - 1, 0, ['chronik', 'Chronik']);   // [Vermächtnis] Firmenchronik, Tradition, Nachfolge (firmlegacy.js)
+// Bereiche (Paket 2 „Sechs Bereiche“): Cockpit, Vorstand & Aufsicht, Geschäft, Personal, Finanzen, Wachstum & Berichte –
+// Aufteilung, Unterreiter und alte Adressen (Aliase) stehen rein in firmareas.js.
+export { AREAS, SUBS };
 export const TABS = AREAS;   // ältere Aufrufer
 let tab = 'uebersicht';
-let sub = { geschaeft: 'projekte', strategie: 'verantwortung' };
+const sub = Object.fromEntries(Object.entries(SUBS).map(([a, l]) => [a, l[0][0]]));
+let anchor = null;   // Abschnitt im Unterreiter, auf den eine alte Adresse zeigt (einmal anspringen)
 export const curTab = () => tab;
 export const curSub = () => sub[tab] ?? null;
-/** Bereich (und Unterbereich) setzen: 'geld', 'geschaeft/lage' oder ein alter Reiter-Schlüssel */
-export function setTab(t) {
-  const [a, b] = String(ALIAS[t] ?? t ?? '').split('/');
-  if (!AREAS.some(([k]) => k === a)) return false;
-  tab = a;
-  if (b && SUBS[a]?.some(([k]) => k === b)) sub[a] = b;
+/** Abschnitt, den die letzte Adresse anspringen soll (danach vergessen) */
+export const takeAnchor = () => { const a = anchor; anchor = null; return a; };
+/** Bereich (und Unterbereich) setzen: 'finanzen', 'geschaeft/lage' oder ein alter Schlüssel ('geld', 'team', 'strategie/tarif' …).
+ *  Ein bloßer Bereich öffnet seinen Einstieg – aus der Bereichsleiste (nav) den zuletzt gewählten Unterreiter. */
+export function setTab(t, { nav = false } = {}) {
+  const r = resolveArea(t);
+  if (!r) return false;
+  tab = r.area;
+  if (SUBS[tab]) sub[tab] = r.sub ?? (nav ? sub[tab] : SUBS[tab][0][0]);
+  anchor = r.anchor;
   return true;
 }
 /** Pfad für die Adresszeile (#gruender/<bereich>[/<unterbereich>]) */
 export const tabPath = () => (tab === 'uebersicht' ? '' : SUBS[tab] ? `${tab}/${sub[tab]}` : tab);
+/** Bereich und Unterreiter auf sichtbare stellen (z. B. „Hauptversammlung“ bei einer nicht notierten Firma, „Geschäft“ vor
+ *  dem Freischalten der Steuerung) – vor dem Zeichnen und vor dem Schreiben der Adresse */
+export function fitTab(f) {
+  if (!f) return;
+  if (!visibleAreas(f).some(([k]) => k === tab)) tab = 'uebersicht';
+  const vis = visibleSubs(f, tab);
+  if (SUBS[tab] && vis.length && !vis.some(([k]) => k === sub[tab])) sub[tab] = vis[0][0];
+}
 
 const pc = (x, d = 0) => frac(x, d);
 const sgnP = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : '−'}${num(Math.abs(x) * 100, d)} %` : '–');
@@ -49,38 +60,40 @@ const fv = (r) => r?.firm?.firm ?? null;   // Firmenansicht aus der Antwort (fü
 const dis = (f) => (f.isFounder ? '' : ' disabled');
 const onlyFounder = (f) => (f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>');
 
-/** offene Entscheidungen je Bereich (Badges) */
-function openBy(f) {
+/** offene Entscheidungen je Bereich und Unterreiter (Badges); alte Adressen der Meldungen über die Aliase */
+export function openBy(f) {
   const out = {};
   for (const x of f.info?.todo ?? []) {
     if (x.level === 'idea') continue;
-    const a = String(x.area ?? '').split('/')[0];
+    const c = canonArea(x.area ?? '');
+    if (!c || c === 'uebersicht') continue;
+    const a = c.split('/')[0];
     out[a] = (out[a] ?? 0) + 1;
-    if (x.area?.includes('/')) out[x.area] = (out[x.area] ?? 0) + 1;
+    out[c] = (out[c] ?? 0) + 1;
   }
   return out;
 }
-/** Bereichsleiste (klebt unter dem Firmenkopf), dazu die Unterreiter des Bereichs */
+/** Bereichsleiste (klebt unter dem Firmenkopf), dazu die Unterreiter des Bereichs (am Handy seitlich wischbar) */
 export function tabsHtml(f) {
-  // „Kapitalmarkt“ gibt es erst nach dem Börsengang (Handelsfenster, Hauptversammlung, Ad-hoc, Analysten, Aufsicht)
-  const list = (f.ctl ? AREAS : AREAS.filter(([k]) => ['uebersicht', 'vorstand', 'kapitalmarkt', 'geld', 'berichte'].includes(k))).filter(([k]) => k !== 'kapitalmarkt' || f.status === 'listed').filter(([k]) => k !== 'strategie' || f.plus);   // [Paket Strategie]
-  if (!list.some(([k]) => k === tab)) tab = 'uebersicht';
+  fitTab(f);
+  const list = visibleAreas(f);
   const n = openBy(f);
   const crisis = !!f.ctl?.crisis;
   const badge = (k) => (k === 'geschaeft' && crisis ? ' <span class="badge-s halt">Krise</span>' : n[k] ? ` <span class="badge-s halt" aria-label="${int(n[k])} offen">${int(n[k])}</span>` : '');
-  const subs = SUBS[tab] && f.ctl ? `<div class="firm-subtabs" role="tablist" aria-label="Unterbereiche">${SUBS[tab].filter(([k]) => (k !== 'logistik' || f.depth?.sc?.lg) && (k !== 'vertrieb' || f.depth?.sc?.sl)).map(([k, l]) => `<button type="button" role="tab" aria-selected="${sub[tab] === k}" data-act="firmTab" data-tab="${tab}/${k}">${esc(l)}${n[`${tab}/${k}`] ? ` <span class="badge-s halt">${int(n[`${tab}/${k}`])}</span>` : k === 'lage' && crisis ? ' <span class="badge-s halt">Krise</span>' : ''}</button>`).join('')}</div>` : '';
-  return `<nav class="firm-nav" id="firmNav" aria-label="Bereiche der Firma"><div class="tabs firm-tabs" role="tablist">${list.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="firmTab" data-tab="${k}">${esc(l)}${badge(k)}</button>`).join('')}</div>${subs}</nav>`;
+  const vis = visibleSubs(f, tab);
+  const subs = SUBS[tab] && vis.length > 1 ? `<div class="firm-subtabs" role="tablist" aria-label="Unterbereiche von ${esc(AREAS.find(([k]) => k === tab)?.[1] ?? '')}">${vis.map(([k, l]) => `<button type="button" role="tab" aria-selected="${sub[tab] === k}" data-act="firmTab" data-tab="${tab}/${k}">${esc(l)}${n[`${tab}/${k}`] ? ` <span class="badge-s halt">${int(n[`${tab}/${k}`])}</span>` : k === 'lage' && crisis ? ' <span class="badge-s halt">Krise</span>' : ''}</button>`).join('')}</div>` : '';
+  return `<nav class="firm-nav" id="firmNav" aria-label="Bereiche der Firma"><div class="tabs firm-tabs" role="tablist">${list.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="firmTab" data-nav="1" data-tab="${k}">${esc(l)}${badge(k)}</button>`).join('')}</div>${subs}</nav>`;
 }
 
 /** Kacheln im Cockpit: Kurzstand je Bereich, Klick öffnet ihn */
 export function tilesHtml(f) {
   const c = f.ctl, m = f.mkt;
-  if (!c) return f.fin ? `<div class="firm-tiles" id="firmTiles"><button type="button" class="firm-tile" data-act="firmTab" data-tab="geld"><small>Geld</small><b>${levelE() ? mio(f.fin.rate * levelE()) : pc(f.fin.rate)}</b><span>Ausschüttung je Quartal (${pc(f.fin.rate)})</span></button></div>` : '';
+  if (!c) return f.fin ? `<div class="firm-tiles" id="firmTiles"><button type="button" class="firm-tile" data-act="firmTab" data-tab="finanzen/finanzierung"><small>Finanzierung</small><b>${levelE() ? mio(f.fin.rate * levelE()) : pc(f.fin.rate)}</b><span>Ausschüttung je Quartal (${pc(f.fin.rate)})</span></button></div>` : '';
   const t = (k, label, big, small, cls = '') => `<button type="button" class="firm-tile${cls ? ` ${cls}` : ''}" data-act="firmTab" data-tab="${k}"><small>${esc(label)}</small><b>${big}</b><span>${small}</span></button>`;
   const all = `${t('geschaeft/projekte', 'Projekte', `${int(c.projects.length)} / ${int(c.projMax)}`, c.launches ? `${int(c.launches)} Produkt${c.launches === 1 ? '' : 'e'} eingeführt` : c.projects.length ? 'laufend' : 'keins in Arbeit')}
     ${t('geschaeft/lage', 'Lage & Krisen', c.crisis ? esc(c.crisis.title) : 'ruhig', c.crisis ? `Frist: noch ${int(Math.max(0, c.crisis.left))} T.` : `${int(m?.tenders?.open?.length ?? 0)} ${plural(m?.tenders?.open?.length ?? 0, 'Ausschreibung', 'Ausschreibungen')}`, c.crisis ? 'alert' : '')}
-    ${t('team', 'Team', esc(c.staff.moodText), `Stimmung ${int(c.staff.mood)} · ${int(c.sites.length)} Standort${c.sites.length === 1 ? '' : 'e'}`)}
-    ${t('geld', 'Geld', f.fin ? (levelE() ? mio(f.fin.rate * levelE()) : pc(f.fin.rate)) : `${int(c.hedges.length)} Absich.`, f.fin ? `Ausschüttung je Quartal (${pc(f.fin.rate)})` : `${m?.bonds?.filter((b) => b.status === 'live').length ?? 0} ${plural(m?.bonds?.filter((b) => b.status === 'live').length ?? 0, 'Anleihe', 'Anleihen')}${m?.subsidy ? ' · Förderung' : ''}`)}
+    ${t('personal/belegschaft', 'Personal', esc(c.staff.moodText), `Stimmung ${int(c.staff.mood)} · ${int(c.sites.length)} Standort${c.sites.length === 1 ? '' : 'e'}`)}
+    ${t('finanzen/finanzierung', 'Finanzierung', f.fin ? (levelE() ? mio(f.fin.rate * levelE()) : pc(f.fin.rate)) : `${int(c.hedges.length)} Absich.`, f.fin ? `Ausschüttung je Quartal (${pc(f.fin.rate)})` : `${m?.bonds?.filter((b) => b.status === 'live').length ?? 0} ${plural(m?.bonds?.filter((b) => b.status === 'live').length ?? 0, 'Anleihe', 'Anleihen')}${m?.subsidy ? ' · Förderung' : ''}`)}
     ${t('geschaeft/partner', 'Partner', `${int((m?.supply?.length ?? 0) + c.projects.filter((x) => x.jv).length)}`, m?.boardReq ? 'Antrag beim Aufsichtsrat' : m?.jvIn?.length ? `${int(m.jvIn.length)} Vorschlag/Vorschläge` : 'Verträge und Joint Ventures')}
     ${t('geschaeft/marke', 'Marke', int(c.brand.value), esc(c.brand.text))}
     ${depthTilesHtml(f)}
@@ -95,7 +108,7 @@ export function tilesHtml(f) {
 }
 
 // Reihenfolge für die eine Kachelreihe: erst alles mit Handlungsbedarf, dann die wichtigsten Bereiche
-const TILE_TOP = ['geschaeft/projekte', 'geschaeft/lage', 'produkte', 'team', 'geld', 'geschaeft/kunden'];
+const TILE_TOP = ['geschaeft/projekte', 'geschaeft/lage', 'geschaeft/produkte', 'personal/belegschaft', 'finanzen/finanzierung', 'geschaeft/kunden'];
 const TILE_MAX = 6;
 /** Kacheln aufteilen: eine Reihe mit höchstens sechs (Handlungsbedarf zuerst), der Rest unter „Weitere Bereiche“ (rein, testbar) */
 export function tilesSplitHtml(html) {
@@ -112,28 +125,33 @@ export function tilesSplitHtml(html) {
   return `<div class="firm-tiles fm-tiles-main" id="firmTiles">${main.map((x) => x.html).join('')}</div>${rest.length ? `<details class="tm-fold fm-tiles-more" id="firmTilesMore"><summary>Weitere Bereiche <small class="muted">(${int(rest.length)}${alerts ? ` · ${int(alerts)} mit Handlungsbedarf` : ''})</small></summary><div class="tm-fold-b"><div class="firm-tiles">${rest.map((x) => x.html).join('')}</div></div></details>` : ''}`;
 }
 
-/** Inhalt der Bereiche Geschäft, Team und Geld (Teil Steuerung); Vorstand, Übersicht und Berichte baut firm.js */
-export function tabHtml(f, v, part = null) {
+/** Abschnitt in einem zusammengelegten Unterreiter (Ziel alter Adressen: #fsec-<abschnitt>) */
+export const secHtml = (id, title, body) => (body ? `<section class="fm-sec" id="fsec-${esc(id)}" aria-labelledby="fsec-${esc(id)}-h"><h2 class="fm-sec-h" id="fsec-${esc(id)}-h">${title}</h2>${body}</section>` : '');
+/** Inhalt der Bereiche Geschäft und Personal (Teil Steuerung); Cockpit, Vorstand, Finanzen und Berichte baut firm.js */
+export function tabHtml(f, v) {
   const cat = v.ctlCatalog;
-  if (!cat) return '';
-  if (tab === 'geld') return `${part ?? ''}<div class="grid2">${financeHtml(f, cat)}${bankHtml(f)}</div>${kapitalCardHtml(f)}${f.ctl ? buyTabHtml(f) : ''}`;
-  if (!f.ctl) return '';
-  if (tab === 'strategie') return sub.strategie === 'wachstum' ? growthTabHtml(f) : plusTabHtml(f, sub.strategie);   // [Paket Strategie], Wachstum
-  if (tab === 'team') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${rolesCardHtml(f)}${keysCardHtml(f, { cands: false })}${payCardHtml(f)}</div>${f.depth?.keysOn ? candsCardHtml(f) : ''}`;   // Bewerbungen in voller Breite (Vergleich nebeneinander)
+  if (!cat || !f.ctl) return '';
+  const k = sub[tab];
+  if (tab === 'personal') {
+    if (k === 'fuehrung') return `<div class="grid2">${rolesCardHtml(f)}${keysCardHtml(f, { cands: false })}</div>${payCardHtml(f)}${f.depth?.keysOn ? candsCardHtml(f) : ''}`;   // Bewerbungen in voller Breite (Vergleich nebeneinander)
+    if (k === 'tarif') return plusTabHtml(f, 'tarif');
+    return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}</div>`;
+  }
   if (tab !== 'geschaeft') return '';
-  const k = sub.geschaeft;
-  if (k === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}${longProjHtml(f)}</div>`;
-  if (k === 'produkte') return productsTabHtml(f);
-  if (k === 'einkauf') return einkaufTabHtml(f);   // Lieferkette Stufe 1
-  if (k === 'logistik') return logistikTabHtml(f);   // Lieferkette Stufe 2
-  if (k === 'vertrieb') return vertriebTabHtml(f);   // Lieferkette Stufe 3
+  if (k === 'kunden') return `${clientsTabHtml(f)}${f.depth?.sc?.sl ? secHtml('vertrieb', 'Vertrieb', vertriebTabHtml(f)) : ''}${secHtml('marke', 'Marke und Investorentag', `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`)}`;   // Großkunden, Vertrieb (Lieferkette Stufe 3), Marke
+  if (k === 'einkauf') return `${einkaufTabHtml(f)}${f.depth?.sc?.lg ? secHtml('logistik', 'Lager und Logistik', logistikTabHtml(f)) : ''}`;   // Lieferkette Stufe 1 und 2
   if (k === 'lage') return `<div class="grid2">${anlassHtml(f)}${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
-  if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${b2bCardHtml(f)}${netPartnerHtml(f)}${competitionHtml(f)}${boardHtml(f)}</div>`;
-  if (k === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;
-  if (k === 'patente') return patentsTabHtml(f);   // Paket 1
-  if (k === 'kunden') return clientsTabHtml(f);   // Paket 1
-  return '';
+  if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${b2bCardHtml(f)}${netPartnerHtml(f)}${competitionHtml(f)}</div>${secHtml('patente', 'Patente und Lizenzen', patentsTabHtml(f))}`;
+  return `${productsTabHtml(f)}${secHtml('projekte', 'Projekte', `<div class="grid2">${projectsHtml(f, cat)}${longProjHtml(f)}</div>`)}`;   // Produkte & Projekte
 }
+/** Karten der Finanzierung aus der Steuerung (auch vor dem Freischalten: Ausschüttung und Nachschuss) */
+export function finCtlHtml(f, v) {
+  const cat = v.ctlCatalog;
+  return `<div class="grid2">${cat ? financeHtml(f, cat) : ''}${bankHtml(f)}</div>${f.ctl ? buyTabHtml(f) : ''}`;
+}
+/** Aufsichtsrat (Bereich Vorstand & Aufsicht) */
+export function supervisoryHtml(f) { return f.mkt ? boardHtml(f) : ''; }
+export { kapitalCardHtml, plusTabHtml, growthTabHtml };
 export { reportsHtml };
 
 // ================================================================ 1. Projekte
@@ -254,14 +272,14 @@ function energyHtml(f) {
     <p class="small">Energie kostet etwa ${e.costQ ? `<b>${mio(e.costQ)} je Quartal</b> (${pc(e.need)} der Kosten)` : `${pc(e.need)} der Kosten`}${e.mix ? ` (Strom ${pc(e.mix.strom)}, Gas ${pc(e.mix.gas)}, Öl ${pc(e.mix.oel)})` : ''}. Steigen Strom-, Gas- oder Ölpreise in Wiborien, wird es teurer; ein teurer Dollar hilft Exporteuren. Abgerechnet wird mit jedem Quartalsbericht.</p>
     ${l ? `<div class="kpis"><div><small>Mehrkosten Energie (letztes Quartal)</small><b class="${l.cost > 0 ? 'down' : 'up'}">${mio(l.cost)}</b></div><div><small>Dollarwirkung</small><b class="${l.usd >= 0 ? 'up' : 'down'}">${mio(l.usd)}</b></div></div>` : '<p class="muted small">Noch kein Quartal abgerechnet.</p>'}
     <p class="small muted">Bezugspreise heute (in Klammern der Terminpreis in zwei Quartalen): Strom-Index ${num(fw.strom.now, 1)} (${num(fw.strom.q2, 1)}) · Gas ${num(fw.gas.now)} € (${num(fw.gas.q2)} €) · Öl ${num(fw.oel.now)} € (${num(fw.oel.q2)} €) · Dollar ${num(fw.usd.now)} (${num(fw.usd.q2)}).</p>
-    <p class="small muted">${BEZUG_HINT} Absichern im Bereich „Geld“ unter „Absicherung“.</p>`);
+    <p class="small muted">${BEZUG_HINT} Absichern unter „Finanzen“, Reiter „Finanzierung“.</p>`);
 }
 
 // ================================================================ 3. Personal & Standorte
 function staffHtml(f, cat) {
   const s = f.ctl.staff;
   return card('Personal', `
-    <div class="kpis"><div><small>Mitarbeitende</small><b>${int(s.employees)}</b><small>aus Umsatz und Branche</small></div><div><small>Stimmung</small><b>${int(s.mood)}</b><small>${esc(s.moodText)}</small></div><div><small>Streiks bisher</small><b>${int(s.strikes)}</b></div><div><small>Streikgefahr</small><b class="${s.strikeP > 0 ? 'down' : ''}">${pc(s.strikeP)}</b><small>je Quartal</small></div></div>
+    <div class="kpis"><div><small>Mitarbeitende</small><b>${int(s.employees)}</b><small>${s.staffLed ? 'laut Hauptbuch (Euro-Treiber)' : 'aus Umsatz und Branche'}</small></div><div><small>Stimmung</small><b>${int(s.mood)}</b><small>${esc(s.moodText)}</small></div><div><small>Streiks bisher</small><b>${int(s.strikes)}</b></div><div><small>Streikgefahr</small><b class="${s.strikeP > 0 ? 'down' : ''}">${pc(s.strikeP)}</b><small>je Quartal</small></div></div>
     ${help(`Höhere Löhne kosten Marge, heben aber die Stimmung. Ist die Stimmung sehr gut, gelingen Projekte leichter (Arbeitgeberimage); ist sie schlecht, droht ein Streik – der kostet und schlägt sich auch in der Stimmung der Beschäftigten in ganz Wiborien nieder. Einmal im Jahr steht eine Tarifrunde an.`)}
     ${f.isFounder ? `<form id="firmStaffForm" class="firm-form"><div class="field"><label for="fsWage">Lohnniveau</label><select id="fsWage"${s.changed ? ' disabled' : ''}>${opt(cat.wages, s.wage, (x) => `${x.label} – ${x.short}`)}</select></div>
       <div class="row-actions"><button type="submit" class="btn"${s.changed ? ' disabled' : ''}>Lohnniveau ändern</button></div>${s.changed ? '<p class="small muted">In diesem Quartal schon geändert.</p>' : ''}</form>` : onlyFounder(f)}`);
@@ -366,7 +384,7 @@ function competitionHtml(f) {
   // Die Anbieter-Tabelle steht unter „Produkte“ (Marktanteil aus den Umsätzen); hier nur die Spielerfirmen mit ihrer Marke
   const peers = k.rows.filter((r) => !r.me);
   return card('Wettbewerb in der Branche', `
-    ${sh ? `<p class="small">Euer Marktanteil: <b>${pc(sh.now, 1)}</b>${sh.rank ? `, Platz ${int(sh.rank)} von ${int(sh.n)}` : ''}. <button type="button" class="linkish" data-act="firmTab" data-tab="geschaeft/produkte">Alle Anbieter unter „Produkte“</button></p>` : ''}
+    ${sh ? `<p class="small">Euer Marktanteil: <b>${pc(sh.now, 1)}</b>${sh.rank ? `, Platz ${int(sh.rank)} von ${int(sh.n)}` : ''}. <button type="button" class="linkish" data-act="firmTab" data-tab="geschaeft/produkte">Alle Anbieter unter „Produkte & Projekte“</button></p>` : ''}
     ${peers.length ? `<div class="scroll-x"><table class="mini-t"><thead><tr><th>Spielerfirma derselben Branche</th><th class="num">Marke</th></tr></thead><tbody>
       ${peers.map((r) => `<tr><td>${esc(r.name)}</td><td class="num">${int(r.brand)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Keine andere Spielerfirma in eurer Branche – ein Preiskampf träfe nur die Computerfirmen.</p>'}
     <p class="small">Preiskampf: Ihr senkt die Preise – das kostet einmalig etwa ${mio(m.warCost)}, bringt etwas Marktanteil und drückt die Marge der Spielerfirmen derselben Branche. Höchstens alle zwei Quartale.</p>
@@ -447,7 +465,7 @@ export function initFirmCtl({ run, render, reloadCompany, goArea }) {
     const a = e.target.closest('[data-act]');
     if (!a) return;
     const act = a.dataset.act;
-    if (act === 'firmTab') goArea(a.dataset.tab);
+    if (act === 'firmTab') goArea(a.dataset.tab, { nav: a.dataset.nav === '1' });
     else if (await riskAct(act, a, run)) { /* Vorstandsanlass, Bankgespräch, Stufenwahl (firmrisk.js) */ }
     else if (act === 'firmCrisisOpt') { if (await ask({ title: `„${a.dataset.label}“ wählen?`, text: `Sofort ${a.dataset.cost} aus der Firmenkasse, der Rest zeigt sich mit den nächsten Zahlen. Die Reaktion lässt sich nicht zurücknehmen.`, ok: `„${a.dataset.label}“ wählen`, cancel: 'Noch überlegen' })) run('firmCrisis', { option: a.dataset.opt }, `Krise: „${a.dataset.label}“ gewählt – sofort ${a.dataset.cost}, der Rest mit den nächsten Zahlen.`); }
     else if (act === 'firmProjAccel') { if (await ask({ title: 'Projekt beschleunigen?', text: 'Die nächste Stufe wird gleich mitbezahlt und am selben Tag wie die laufende entschieden – ihre Laufzeit entfällt, aber teurer und riskanter.', ok: 'Beschleunigen' })) run('firmProject', { op: 'accel', id: a.dataset.id }, 'Projekt beschleunigt.'); }

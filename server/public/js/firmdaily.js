@@ -1,22 +1,22 @@
-// Meine Firma: Tageszahlen (Reiter „Geld“) und die Zeile „Heute“ auf der Übersicht. Die Zahlen rechnet der Server
+// Meine Firma: Tageszahlen (Finanzen → Ergebnis) und die Zeile „Heute“ im Cockpit. Die Zahlen rechnet der Server
 // (src/firmdaily.js) aus demselben Modell wie die Quartalszahlen; hier nur Darstellung.
 import { esc, int, num } from './util.js';
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
-import { mio, sMio, sPct, card, help } from './firmfmt.js';
+import { mio, sMio, sPct, card, help, LBL } from './firmfmt.js';
 
 const LV = { warn: ['warn', 'Warnung'], hint: ['bulb', 'Hinweis'], idea: ['bulb', 'Idee'] };
 /** Kosten eines Tages: Umsatz − operatives Ergebnis, dazu belastende Buchungen; Erträge: Umsatz plus Sondererträge */
 const costOf = (x) => x.u - x.o + Math.max(0, -x.b);
 const incomeOf = (x) => x.u + Math.max(0, x.b);
 
-/** Zeile „Heute“ auf der Übersicht (Klick öffnet die Tageszahlen im Reiter „Geld“) */
+/** Zeile „Heute“ im Cockpit (Klick öffnet die Tageszahlen unter Finanzen → Ergebnis) */
 export function dailyLineHtml(f) {
   const d = f.daily;
   if (!d?.today) return '';
   const t = d.today;
   return `<p class="fd-line" id="firmDayLine">${icon('bars', { size: 15 })}<span><b>${t.fresh ? 'Heute' : esc(dayLbl(t.d, { year: false }))}:</b> ${esc(d.kindLabel)} ${mio(incomeOf(t))} · Kosten ${mio(costOf(t))} · Ergebnis <b class="${t.res >= 0 ? 'up' : 'down'}">${sMio(t.res)}</b></span>
-    <button type="button" class="linkish" data-act="firmGo" data-area="geld" data-scroll="firmDayCard">Tageszahlen</button></p>`;
+    <button type="button" class="linkish" data-act="firmGo" data-area="finanzen/ergebnis" data-scroll="firmDayCard">Tageszahlen</button></p>`;
 }
 
 /** Zeilen einer Aufstellung (Betrag und Anteil) */
@@ -30,20 +30,20 @@ function todayHtml(d) {
   const income = incomeOf(t), cost = costOf(t);
   const prev = d.prev?.perDay;
   const vs = (cur, ref) => (Number.isFinite(ref) && ref ? `<small class="${cur >= ref ? 'up' : 'down'}">${sPct(cur / ref - 1, 0)} ggü. ${esc(d.prev.label)} je Tag</small>` : '');
-  const sp = t.k.length ? `<h4 class="small">Gebucht ${t.fresh ? 'heute' : 'an diesem Tag'} (Sondereffekte)</h4><dl class="fi-cash fd-list">${rowsHtml(t.k, 0, { sign: true })}</dl>` : '';
+  const sp = t.k.length ? `<h4 class="small">${LBL.book} ${t.fresh ? 'heute' : 'an diesem Tag'}</h4><dl class="fi-cash fd-list">${rowsHtml(t.k, 0, { sign: true })}</dl>` : '';
   const of = t.rev.of.length ? `<p class="small muted">davon ${t.rev.of.map((x) => `${esc(x.label)} ${mio(x.v)}`).join(' · ')}</p>` : '';
   return `<div class="fd-kpis">
       ${kpi(d.kindLabel, mio(income), vs(t.u, prev?.u))}
-      ${kpi('Kosten', mio(cost), t.b < 0 ? `davon Buchungen ${mio(-t.b)}` : 'operativ')}
-      ${kpi('Ergebnis', `<span class="${t.res >= 0 ? 'up' : 'down'}">${sMio(t.res)}</span>`, `operativ ${sMio(t.o)}${t.b ? ` · Sondereffekte ${sMio(t.b)}` : ''}`)}
+      ${kpi('Kosten', mio(cost), t.b < 0 ? `davon Buchungen ${mio(-t.b)}` : 'laufend')}
+      ${kpi('Ergebnis', `<span class="${t.res >= 0 ? 'up' : 'down'}">${sMio(t.res)}</span>`, `bereinigt ${sMio(t.o)}${t.b ? ` · Buchungen ${sMio(t.b)}` : ''}`)}
       ${kpi('Kasse', t.cash != null ? mio(t.cash) : '–', t.b ? `heute ${sMio(t.b)} durch Buchungen` : 'heute keine Buchung')}
     </div>
     <div class="fd-cols">
       <div><h4 class="small">${esc(d.kindLabel)} nach Herkunft</h4><dl class="fi-cash fd-list">${rowsHtml(t.rev.rows, t.u)}</dl>${of}</div>
-      <div><h4 class="small">Kosten nach Art</h4><dl class="fi-cash fd-list">${rowsHtml(c.lines, c.total)}<div class="tot"><dt>Summe (${esc(d.kindLabel)} − operatives Ergebnis)</dt><dd class="num">${mio(c.total)}</dd></div></dl>
+      <div><h4 class="small">Kosten nach Art</h4><dl class="fi-cash fd-list">${rowsHtml(c.lines, c.total)}<div class="tot"><dt>Summe (${esc(d.kindLabel)} − bereinigtes Ergebnis)</dt><dd class="num">${mio(c.total)}</dd></div></dl>
       ${sp}</div>
     </div>
-    <p class="small muted">${d.ledger ? `Umsatz und Kosten stehen jeden Tag im Hauptbuch (Euro-Treiber: ${int(d.ledger.lines)} Umsatzlinie${d.ledger.lines === 1 ? '' : 'n'}); in die Kasse fließen sie mit dem Quartalsbericht. Buchungen (Projekte, Absicherungen, Standorte, Energie zum Tagespreis …) sofort.` : 'Das operative Ergebnis fließt mit dem Quartalsbericht in die Kasse; Buchungen (Projekte, Absicherungen, Standorte …) sofort.'}</p>`;
+    <p class="small muted">${d.ledger ? `Umsatz und Kosten stehen jeden Tag im Hauptbuch (Euro-Treiber: ${int(d.ledger.lines)} Umsatzlinie${d.ledger.lines === 1 ? '' : 'n'}); in die Kasse fließen sie mit dem Quartalsbericht. Buchungen (Projekte, Absicherungen, Standorte, Energie zum Tagespreis …) sofort.` : 'Das bereinigte Ergebnis fließt mit dem Quartalsbericht in die Kasse; Buchungen (Projekte, Absicherungen, Standorte …) sofort.'}</p>`;
 }
 
 /** Verlauf: Erträge und Kosten je Tag als Balken, Beschlüsse und Quartalsberichte als Marken */
@@ -83,8 +83,8 @@ function compareHtml(d) {
     return `<div><dt>${esc(label)}</dt><dd class="num">${mio(cur)} <small class="muted">Plan ${Number.isFinite(ref) ? mio(ref) : '–'}</small>${ok ? ` <span class="${cur >= ref ? 'up' : 'down'}">${sPct(cur / Math.abs(ref) - Math.sign(ref), 1)}</span>` : ''}</dd></div>`;
   };
   const planT = p ? `<h4 class="small">Quartal ${esc(q.label)} bis heute (${int(q.n)} von ${int(q.per)} Tagen) gegen den Plan</h4>
-    <dl class="fi-cash fd-list">${row(d.kindLabel, q.u, p.uToDate)}${row('Operatives Ergebnis', q.o, p.oToDate)}</dl>
-    <p class="small muted">Plan: die Erwartung des Vorstands zu Quartalsbeginn, gleichmäßig auf die Tage verteilt.${pv?.perDay?.o != null ? ` Vorquartal ${esc(pv.label)}: operativ ${mio(pv.perDay.o)} je Tag${pv.perDay.u != null ? `, ${esc(d.kindLabel)} ${mio(pv.perDay.u)} je Tag` : ''}.` : ''}${q.cons != null ? ` Erwartung der Analysten fürs ganze Quartal: ${mio(q.cons)} (mit eurer Prognose).` : ''}</p>`
+    <dl class="fi-cash fd-list">${row(d.kindLabel, q.u, p.uToDate)}${row(LBL.adj, q.o, p.oToDate)}</dl>
+    <p class="small muted">Plan: die Erwartung des Vorstands zu Quartalsbeginn, gleichmäßig auf die Tage verteilt.${pv?.perDay?.o != null ? ` Vorquartal ${esc(pv.label)}: bereinigt ${mio(pv.perDay.o)} je Tag${pv.perDay.u != null ? `, ${esc(d.kindLabel)} ${mio(pv.perDay.u)} je Tag` : ''}.` : ''}${q.cons != null ? ` Erwartung der Analysten fürs ganze Quartal: ${mio(q.cons)} (mit eurer Prognose).` : ''}</p>`
     : '<p class="small muted">Der Plan steht ab dem ersten vollen Quartal mit Tageszahlen.</p>';
   const b = d.bench, r = d.ratios;
   const eu = (x) => (Number.isFinite(x) ? `${num(x * 100, 1)} €` : '–');
@@ -94,7 +94,7 @@ function compareHtml(d) {
       const good = Number.isFinite(o) && Number.isFinite(s) ? (hi ? o >= s : o <= s) : null;
       return `<div><dt>${esc(l)}</dt><dd class="num"><span class="${good == null ? '' : good ? 'up' : 'down'}">${eu(o)}</span> <small class="muted">Branche ${eu(s)}</small></dd></div>`;
     }).join('')}</dl>
-    <p class="small muted">Branche: Computerfirmen derselben Branche mit ihrem letzten Quartal, gleiches Bilanzmodell. Personalkosten weist das Spiel nicht getrennt aus.</p>` : '';
+    <p class="small muted">Branche: Computerfirmen derselben Branche mit ihrem letzten Quartal, gleiches Bilanzmodell. Eure Personalkosten stehen in der GuV (Zeile Personal); die Computerfirmen führen sie nicht getrennt, darum fehlt hier der Vergleich.</p>` : '';
   return `${planT}${benchT}`;
 }
 
@@ -108,17 +108,17 @@ function hintsHtml(d) {
 
 function projHtml(d) {
   const q = d.quarter, p = q.proj, pv = d.prev;
-  const ref = pv ? pv.o + (pv.sp ?? 0) : null;
+  const ref = pv ? pv.o + (pv.sp ?? 0) : null;   // dieselbe Abgrenzung wie die Hochrechnung: bereinigt plus Buchungen
   return `<div class="kpis fd-proj">
       <div><small>${esc(d.kindLabel)}</small><b>${mio(p.u)}</b>${pv?.u != null ? `<small class="muted">${esc(pv.label)}: ${mio(pv.u)}</small>` : ''}</div>
-      <div><small>Operatives Ergebnis</small><b>${mio(p.o)}</b>${pv ? `<small class="muted">${esc(pv.label)}: ${mio(pv.o)}</small>` : ''}</div>
-      <div><small>Sondereffekte</small><b>${sMio(p.b)}</b><small class="muted">bisher ${sMio(q.b)}${p.energy ? ` · Energie ${sMio(p.energy)}` : ''}</small></div>
-      <div><small>Quartalsergebnis</small><b class="${p.res >= 0 ? 'up' : 'down'}">${mio(p.res)}</b>${Number.isFinite(ref) ? `<small class="muted">${esc(pv.label)}: ${mio(ref)}</small>` : ''}</div>
+      <div><small>${LBL.adj}</small><b>${mio(p.o)}</b>${pv ? `<small class="muted">${esc(pv.label)}: ${mio(pv.o)}</small>` : ''}</div>
+      <div><small>${LBL.book}</small><b>${sMio(p.b)}</b><small class="muted">bisher ${sMio(q.b)}${p.energy ? ` · Energie ${sMio(p.energy)}` : ''}</small></div>
+      <div><small>Bereinigt plus Buchungen</small><b class="${p.res >= 0 ? 'up' : 'down'}">${mio(p.res)}</b>${Number.isFinite(ref) ? `<small class="muted">${esc(pv.label)}: ${mio(ref)}</small>` : ''}</div>
     </div>
-    <p class="small muted">Bisher plus ${int(q.left)} weitere${q.left === 1 ? 'r Tag' : ' Tage'} wie heute${Number.isFinite(p.known) ? `; die Abweichung des Quartals steht schon fest (${sPct(p.known, 0)} ggü. der Erwartung)` : ''}${p.energy ? (d.ledger ? '; Energie und Dollar der restlichen Tage, wenn die Preise bleiben' : '; Energie und Dollar: Abrechnung mit dem Bericht, wenn die Preise bleiben') : ''}. Weitere Buchungen und die Überraschung der Zahlen können das Ergebnis noch verschieben.</p>`;
+    <p class="small muted">Bisher plus ${int(q.left)} weitere${q.left === 1 ? 'r Tag' : ' Tage'} wie heute${Number.isFinite(p.known) ? `; die Abweichung des Quartals steht schon fest (${sPct(p.known, 0)} ggü. der Erwartung)` : ''}${p.energy ? (d.ledger ? '; Energie und Dollar der restlichen Tage, wenn die Preise bleiben' : '; Energie und Dollar: Abrechnung mit dem Bericht, wenn die Preise bleiben') : ''}. Weitere Buchungen und die Überraschung der Zahlen können das Ergebnis noch verschieben.${d.ledger ? ` Das ${LBL.rep} steht erst mit dem Abschluss fest: In der GuV zählen nur Buchungen, die Kosten oder Erträge sind – Investitionen stehen in der Bilanz –, dazu Abschreibungen und Steuern${pv?.rep != null ? ` (${esc(pv.label)}: berichtet ${mio(pv.rep)})` : ''}.` : ''}</p>`;
 }
 
-/** Karte „Tageszahlen“ im Reiter „Geld“ */
+/** Karte „Tageszahlen“ (Finanzen → Ergebnis) */
 export function dailyHtml(f) {
   const d = f.daily;
   if (!d?.today) {
@@ -127,7 +127,7 @@ export function dailyHtml(f) {
   }
   const closed = (d.closes ?? [])[0];
   const closeNote = closed ? (closed.full
-    ? `Quartal ${esc(closed.label)} ist festgestellt: Die Tage ergeben zusammen genau die berichteten Zahlen (${esc(d.kindLabel)} ${mio(closed.u)}, operativ ${mio(closed.o)}, Sondereffekte ${sMio(closed.sp ?? 0)}); die Abschlussdifferenz von ${sMio(closed.dop ?? 0)} operativ wurde gleichmäßig auf die ${int(closed.n)} Tage verteilt.`
+    ? `Quartal ${esc(closed.label)} ist festgestellt: Die Tage ergeben zusammen genau die berichteten Zahlen (${esc(d.kindLabel)}${closed.led ? ' gebucht' : ''} ${mio(closed.u)}, bereinigt ${mio(closed.o)}, ${LBL.book} ${sMio(closed.sp ?? 0)}); die Abschlussdifferenz von ${sMio(closed.dop ?? 0)} beim bereinigten Ergebnis wurde gleichmäßig auf die ${int(closed.n)} Tage verteilt.`
     : `Quartal ${esc(closed.label)} wurde nur teilweise aufgezeichnet (${int(closed.n)} von ${int(closed.days ?? closed.n)} Tagen) – seine Tageswerte bleiben vorläufig.`) : '';
   const sec = (title, body, id = '') => `<section class="fd-sec"${id ? ` id="${id}"` : ''}><h3 class="small fd-h">${title}</h3>${body}</section>`;
   return card('firmDayCard', `Tageszahlen <span class="muted small">${d.today.fresh ? 'heute' : esc(dayLbl(d.today.d, { year: false }))} · Quartal ${esc(d.quarter.label)}, Tag ${int(d.quarter.n)} von ${int(d.quarter.per)}</span>`, `

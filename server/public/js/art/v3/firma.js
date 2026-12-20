@@ -33,6 +33,10 @@ export function firmKind(f) {
   return ['garage', 'klein', 'buero', 'turm', 'campus'][st];
 }
 
+/** Bezeichnung der Art des Sitzes (Steckbrief, Bildbeschreibung): dieselbe Quelle wie das Bild */
+const KIND_LBL = { garage: 'Garage', klein: 'Kleines Büro', buero: 'Bürohaus', turm: 'Hochhaus', campus: 'Campus', werk: 'Werk mit Verwaltung' };
+export const firmKindLabel = (f) => KIND_LBL[firmKind(f)] ?? FIRM_STAGES[Math.max(0, Math.min(4, f?.stage | 0))];
+
 /** Umgebung des Sitzes je Art (erster Zug aus dem Startwert der Firma) */
 function bgPick(kind, r) {
   return kind === 'garage' ? 'vorstadt' : kind === 'werk' ? 'industrie' : kind === 'turm' ? r.pick(['altstadt', 'skyline', 'altstadt'])

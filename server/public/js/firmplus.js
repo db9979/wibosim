@@ -18,10 +18,12 @@ const sgn = (v, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${num(Math.abs(v
 const bar = (v, max = 20) => { const w = Math.min(100, Math.abs(v) / max * 50); return `<span class="fpl-bar" aria-hidden="true"><i class="${v >= 0 ? 'pos' : 'neg'}" style="${v >= 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`}"></i></span>`; };
 
 // ================================================================ Cockpit-Kacheln
+// Paket 2: die früheren Strategie-Reiter liegen jetzt unter Vorstand, Personal und Wachstum & Berichte
+const TILE_PATH = { verantwortung: 'vorstand/verantwortung', tarif: 'personal/tarif', ausland: 'berichte/ausland', toechter: 'berichte/ausland#toechter' };
 export function plusTilesHtml(f) {
   const x = f.plus;
   if (!x) return '';
-  const t = (k, label, big, small, cls = '') => `<button type="button" class="firm-tile${cls ? ` ${cls}` : ''}" data-act="firmTab" data-tab="strategie/${k}"><small>${esc(label)}</small><b>${big}</b><span>${small}</span></button>`;
+  const t = (k, label, big, small, cls = '') => `<button type="button" class="firm-tile${cls ? ` ${cls}` : ''}" data-act="firmTab" data-tab="${TILE_PATH[k]}"><small>${esc(label)}</small><b>${big}</b><span>${small}</span></button>`;
   const out = [];
   if (x.esg) out.push(t('verantwortung', 'Verantwortung', `Rating ${esc(x.esg.letter)}`, `Ziel ${esc(x.esg.targetLetter)} · ${x.esg.target > x.esg.score ? 'steigt' : x.esg.target < x.esg.score ? 'fällt' : 'stabil'}`, x.esg.letter === 'E' ? 'alert' : ''));
   if (x.labor) out.push(t('tarif', 'Tarifrunde', x.labor.round ? pP(x.labor.round.demand) : x.labor.nextIn > 0 ? `in ${int(x.labor.nextIn)} T.` : 'bald', x.labor.round ? `gefordert · noch ${int(Math.max(0, x.labor.round.left))} T.` : x.labor.last ? `zuletzt ${pP(x.labor.last.w)}` : 'einmal im Jahr', x.labor.round ? 'alert' : ''));

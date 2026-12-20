@@ -4,7 +4,7 @@
 // „Liquidität“: Kasse, Kreditlinie, Forderungen und Verbindlichkeiten, Frist und Antworten bei drohender Zahlungsunfähigkeit.
 // Nur Darstellung; alle Beträge in Firmen-€.
 import { esc } from './util.js';
-import { mio, sMio, card, help } from './firmfmt.js';
+import { mio, sMio, card, help, LBL } from './firmfmt.js';
 
 const CF_LBL = { lfd: 'Laufende Geschäftstätigkeit', inv: 'Investitionen', fin: 'Finanzierung' };
 const WHY_LBL = {
@@ -31,7 +31,7 @@ const GUV = [
   ['FUE', 'Forschung und Entwicklung', 'a'], ['MKT', 'Werbung und Vertrieb', 'a'], ['STO', 'Standorte', 'a'], ['SBA', 'Sonstige Aufwendungen', 'a'],
   ['KAL', 'Übrige Betriebskosten', 'a'], ['SBE', 'Sonstige Erträge', 'e'], ['ebitda', 'Ergebnis vor Abschreibungen (EBITDA)', 's'],
   ['AFA', 'Abschreibungen', 'a'], ['ebit', 'Betriebsergebnis (EBIT)', 's'], ['FIN_E', 'Zinserträge', 'e'], ['FIN_A', 'Zinsaufwand und Kupons', 'a'],
-  ['ebt', 'Ergebnis vor Steuern', 's'], ['STEU', 'Ertragsteuern', 'a'], ['ni', 'Quartalsergebnis', 't'],
+  ['ebt', 'Ergebnis vor Steuern', 's'], ['STEU', 'Ertragsteuern', 'a'], ['ni', LBL.rep, 't'],
 ];
 // Stufe 4, Spalte „Gebucht“: Abschreibungen, Zinsen und Steuern bucht erst der Quartalsbericht
 const AFTER_EBITDA = new Set(['AFA', 'ebit', 'FIN_E', 'FIN_A', 'ebt', 'STEU', 'ni']);
@@ -54,11 +54,15 @@ export function guvHtml(f) {
   if (v.prev && !s4) cols.push({ head: v.prev.label ?? 'Vorquartal', sub: 'Vorquartal', g: v.prev.g, x: v.prev });   // Stufe 4: Platz für „Gebucht“
   if (!cols.length) return '';
   const rows = GUV.filter(([k, , art]) => art !== 'e' && art !== 'a' ? true : cols.some((c) => Math.round(c.g?.[k] ?? 0) !== 0))
-    .map(([k, label, art]) => [k, s4 && k === 'KAL' ? 'Leerkosten (Auslastung unter Plan)' : s4 && k === 'SBA' ? 'Verwaltung und sonstige Aufwendungen' : label, art]);
+    .map(([k, label, art]) => [k, s4 && k === 'KAL' ? 'Leerkosten (Auslastung unter Plan)' : s4 && k === 'SBA' ? 'Verwaltung und sonstige Aufwendungen' : s4 && k === 'ERL' ? `${LBL.revLed} (Hauptbuch)` : label, art]);
   const abwRow = s4 ? `<tr class="fg-sep"><td>davon laufende Abweichungen vom Plan</td>${cols.map((c) => `<td class="num muted">${c.x && c.x.abw != null ? sMio(c.x.abw) : '–'}</td>`).join('')}</tr>` : '';
   const extra = cols.some((c) => c.x && c.x.adj != null) ? `
     <tr class="fg-sep"><td>davon Einmaleffekte (vor Steuern)</td>${cols.map((c) => `<td class="num muted">${c.x && c.x.once != null ? sMio(c.x.once) : '–'}</td>`).join('')}</tr>
-    <tr><td>Bereinigtes Ergebnis (Konsens und Bewertung)</td>${cols.map((c) => `<td class="num">${c.x && c.x.adj != null ? mio(c.x.adj) : c.x ? '–' : mio(c.g.ni)}</td>`).join('')}</tr>` : '';
+    <tr><td>${LBL.sp} (nach Steuern, berichtet − bereinigt)</td>${cols.map((c) => `<td class="num">${c.x && c.x.adj != null && c.g ? sMio(c.g.ni - c.x.adj) : '–'}</td>`).join('')}</tr>
+    <tr><td>${LBL.adj} (Konsens und Bewertung)</td>${cols.map((c) => `<td class="num">${c.x && c.x.adj != null ? mio(c.x.adj) : c.x ? '–' : mio(c.g.ni)}</td>`).join('')}</tr>` : '';
+  // Umsatz laut Bericht neben den gebuchten Erlösen (bis zur Umstellung zwei Zahlen, mit Erklärung)
+  const qa = (f.quarters ?? []).find((q) => q.label === v.last?.label);
+  const revNote = s4 && qa?.revenue != null && v.last?.g ? `<p class="small" id="firmRevNote">${LBL.rev} ${esc(qa.label)}: <b>${mio(qa.revenue * 1e6)}</b> · ${LBL.revLed}: <b>${mio(v.last.g.ERL)}</b>. <span class="muted">Der Quartalsbericht leitet den Umsatz noch aus Gewinn und Marge ab – mit ihm rechnen Ranglisten, Firmenstufe und die öffentliche Ansicht. Das Hauptbuch bucht die Erlöse aus Menge und Preis je Linie. Bis zur Umstellung stehen beide Zahlen da.</span></p>` : '';
   const eps = v.eps ? `<p class="small">Gewinn je Aktie ${esc(v.eps.label ?? '')}: bereinigt ${esc(String(v.eps.adj.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })))} €, berichtet ${esc(String(v.eps.rep.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })))} €.</p>` : '';
   const ev = v.ev?.length ? `<details class="fb-why"><summary class="small">Entscheidungen im Plan</summary><dl class="fi-cash">${v.ev.map((e) => `<div><dt>${esc(e.what || 'Entscheidung')}${e.cost ? ` (${mio(e.cost)})` : ''}</dt><dd class="num ${tone(e.dNi)}">${sMio(e.dNi)} je Quartal</dd></div>`).join('')}</dl></details>` : '';
   const br = v.br ? `<p class="small muted">Die Überleitung der Note aus der Umstellung schmilzt ab: ${esc(String(v.br.n))} von ${esc(String(v.br.of))} Quartalen.</p>` : '';
@@ -67,10 +71,10 @@ export function guvHtml(f) {
       ${abwRow}${extra}
     </tbody></table></div>
     ${s4?.lines?.length ? `<h3 class="small">Umsatz nach Linien</h3><dl class="fi-cash fb-lines">${s4.lines.map((l) => `<div><dt>${esc(l.label)}</dt><dd class="num">${mio(l.now)} <small class="muted">von ${mio(l.plan)} im Plan${v.last ? ` · ${esc(v.last.label ?? 'Vorquartal')} ${mio(l.last)}` : ''}</small></dd></div>`).join('')}</dl>` : ''}
-    ${eps}${ev}${br}
+    ${revNote}${eps}${ev}${br}
     ${v.stage3 ? '' : '<p class="small muted">Die Gewinnerwartung folgt noch dem alten Modell; die GuV verteilt den Quartalsgewinn auf die Konten.</p>'}
     ${s4 ? '<p class="small muted">Umsatz und Kosten werden jeden Handelstag gebucht (Spalte „Gebucht“); Abschreibungen, Zinsen und Steuern kommen mit dem Quartalsbericht, die Abweichung vom Plan geht dann als Menge ins Stammgeschäft.</p>' : ''}
-    ${help(`Die GuV zeigt, wie das Quartalsergebnis entsteht: Umsatz minus Material, Personal, Energie, Logistik und übrige Kosten ergibt das EBITDA; nach Abschreibungen, Zinsen und Steuern bleibt das Quartalsergebnis.${v.stage3 ? ' Der Plan des laufenden Quartals ist die Grundlage der Gewinnerwartung (Konsens): Investitionen in Standorte, Lager, Fuhrpark und Langzeitprojekte senken ihn über die Abschreibungen, Kredite für solche Projekte über die Zinsen. Was der Markt sonst an Erwartung ändert, zeigt sich als Nachfrage.' : ''} Das bereinigte Ergebnis ohne Einmaleffekte (z. B. Krisenkosten, Förderungen, Anlagenabgänge) ist der Quartalsgewinn, an dem Analysten und Bewertung messen; berichtet wird das Ergebnis mit allen Posten und den Steuern. Einmaleffekte ändern den Wert der Aktie über die Kasse, nicht über die Gewinnerwartung. ${s4 ? 'Laufende Abweichungen vom Plan (Einkauf, Logistik, Vertrieb, Tarif, Energie zum Tagespreis, Wechselkurse) stehen in ihrer Kostenart und wirken wie Einmaleffekte über die Kasse. Leerkosten entstehen, wenn die Nachfrage so tief fällt, dass die Fixkosten nicht mehr gedeckt sind.' : 'Übrige Betriebskosten sind ein Übergangsposten, bis alle Kosten einzeln in Euro geführt werden.'}`)}`, { cls: 'fb-card' });
+    ${help(`Die GuV zeigt, wie das Quartalsergebnis entsteht: Umsatz minus Material, Personal, Energie, Logistik und übrige Kosten ergibt das EBITDA; nach Abschreibungen, Zinsen und Steuern bleibt das Quartalsergebnis.${v.stage3 ? ' Der Plan des laufenden Quartals ist die Grundlage der Gewinnerwartung (Konsens): Investitionen in Standorte, Lager, Fuhrpark und Langzeitprojekte senken ihn über die Abschreibungen, Kredite für solche Projekte über die Zinsen. Was der Markt sonst an Erwartung ändert, zeigt sich als Nachfrage.' : ''} Das bereinigte Ergebnis ohne Einmaleffekte (z. B. Krisenkosten, Förderungen, Anlagenabgänge) ist der Quartalsgewinn, an dem Analysten und Bewertung messen; berichtet wird das Ergebnis mit allen Posten und den Steuern – dieselbe Zahl wie im Kopf und in der Gewinnbrücke. Sondereffekte sind der Unterschied zwischen beiden, nach Steuern. Einmaleffekte ändern den Wert der Aktie über die Kasse, nicht über die Gewinnerwartung. ${s4 ? 'Laufende Abweichungen vom Plan (Einkauf, Logistik, Vertrieb, Tarif, Energie zum Tagespreis, Wechselkurse) stehen in ihrer Kostenart und wirken wie Einmaleffekte über die Kasse. Leerkosten entstehen, wenn die Nachfrage so tief fällt, dass die Fixkosten nicht mehr gedeckt sind.' : 'Übrige Betriebskosten sind ein Übergangsposten, bis alle Kosten einzeln in Euro geführt werden.'}`)}`, { cls: 'fb-card' });
 }
 
 const de = (x, d = 0) => Number(x ?? 0).toLocaleString('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d });

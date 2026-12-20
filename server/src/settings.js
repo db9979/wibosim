@@ -919,6 +919,8 @@ const NEWS_SCHEMA = {
   bildMotive:        [true, { group: 'Bildmodell', label: 'Bilder für Pressemitteilungen, Posteingang und Gesetzesvorlagen (je Szenenmotiv ein Foto bei Tag; die gerade gezeigten Motive zuerst; kein Text der Meldungen geht ans Bildmodell)' }],
   bildNachholen:     [true, { group: 'Bildmodell', label: 'Ältere Bilder nachholen: Meldungen und Zeitungsartikel, die noch das gezeichnete Bild zeigen, bekommen nach und nach ein Foto, sobald das Bildmodell erreichbar ist (aus dem Rest des Stundenbudgets)' }],
   bildFirmen:        [true, { group: 'Bildmodell', label: 'Bilder für Firmensitze (je Firma ein Foto bei Tag zur Stufe, auch in Krise und mit Baustelle; jede Firma mit eigenem Gebäude; Spielerfirmen zuerst)' }],
+  bildFirmSzenen:    [true, { group: 'Bildmodell', label: 'Bilder aus dem Inneren der Spielerfirmen (Halle oder Büro, Produkt, Belegschaft, Vorstand, Hauptversammlung, Spatenstich, Markteinführung, Lager; je Branche, Stufe und Motiv ein Foto, kein Text der Spieler geht ans Bildmodell)' }],
+  bildFirmSzenenAnteil: [25, { group: 'Bildmodell', label: 'Firmenszenen: höchstens dieser Anteil des Stundenbudgets (im Nachtlauf ohne Grenze)', unit: '%', min: 5, max: 100 }],
   bildOrte:          [true, { group: 'Bildmodell', label: 'Bilder für Orte (je Region drei Tagesansichten: Landschaft, Hauptort, Wirtschaft; je Stadt mit Firmensitz ein Ortsbild; Städte der Spielerfirmen zuerst)' }],
   bildNachtVon:      [1, { group: 'Bildmodell', label: 'Nachtlauf: fehlende Bilder ohne Stundengrenze nachholen ab (Ortszeit des Spiels; gleich „bis“ = aus)', unit: 'Uhr', min: 0, max: 23 }],
   bildNachtBis:      [4, { group: 'Bildmodell', label: 'Nachtlauf: bis (Uhr, Ortszeit des Spiels)', unit: 'Uhr', min: 0, max: 23 }],

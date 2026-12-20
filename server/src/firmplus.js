@@ -104,7 +104,7 @@ registerTodo('firmplus', (g, p, ctx) => {
   const r = pf?.labor?.round;
   if (!r || pf.owner !== p.id || !LAB.on(F)) return [];
   const left = r.due - g.day;
-  return [{ id: `firm-tarif-${r.id}`, group: 'urgent', icon: 'warn', title: `${pf.name}: Tarifrunde entscheiden`, detail: left <= 0 ? 'Frist endet heute – sonst Zwangsschlichtung.' : `Gewerkschaft fordert ${r.demand.toLocaleString('de-DE')} %, noch ${left} Handelstag${left === 1 ? '' : 'e'}.`, deadline: ctx.dayStart(Math.max(0, left)), target: { view: 'gruender', area: 'strategie/tarif' } }];
+  return [{ id: `firm-tarif-${r.id}`, group: 'urgent', icon: 'warn', title: `${pf.name}: Tarifrunde entscheiden`, detail: left <= 0 ? 'Frist endet heute – sonst Zwangsschlichtung.' : `Gewerkschaft fordert ${r.demand.toLocaleString('de-DE')} %, noch ${left} Handelstag${left === 1 ? '' : 'e'}.`, deadline: ctx.dayStart(Math.max(0, left)), target: { view: 'gruender', area: 'personal/tarif' } }];
 });
 
 // ====================================================================== Aktionen (firm.js firmActions)

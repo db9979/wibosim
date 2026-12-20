@@ -252,7 +252,7 @@ export function todo(F, pf, add) {
   if (!on(F)) return;
   for (const m of pf.abroad?.markets ?? []) {
     const c = COUNTRIES[m.id];
-    if (!m.hedge && c.vol >= 0.05 && m.stage >= 1) add(`fx-${m.id}`, 'idea', `${c.cur} nicht abgesichert`, `Der Kurs schwankt stark; eine Absicherung kostet etwa ${pctS(AB.hedgeFee, 1)} des Auslandsumsatzes je Quartal.`, null, 'strategie/ausland');
+    if (!m.hedge && c.vol >= 0.05 && m.stage >= 1) add(`fx-${m.id}`, 'idea', `${c.cur} nicht abgesichert`, `Der Kurs schwankt stark; eine Absicherung kostet etwa ${pctS(AB.hedgeFee, 1)} des Auslandsumsatzes je Quartal.`, null, 'berichte/ausland');
   }
 }
 

@@ -1292,6 +1292,7 @@ Ausführlich in [BILDMODELL.md](BILDMODELL.md). Ohne Bildmodell, bei Fehlern und
 | `POST /api/admin/imagegen/:id` | Admin: `{op: 'reject', reason}` verwirft ein Bild (Meldung zeigt wieder das gezeichnete), `{op: 'regen'}` bestellt ein neues mit anderer Bildaufteilung |
 | `GET /api/sceneimg` | Fotos der Szenen der Bevölkerung (Art „Szenen“, ab 0.221, `src/imagescene.js`): `{on, map: {<Kennung>: '<sha256>.jpg'}}` – nur vorhandene Fotos; `bildSzenen` aus: `{on: false, map: {}}`. Ohne Anmeldung, nie der Schlüssel. |
 | `GET /api/motifimg` | Motivfotos (Art „Motive“, `src/imagemotif.js`): je Szenenmotiv ein Foto für Pressemitteilungen, Posteingang und Gesetzesvorlagen – `{on, map: {'<Kategorie>:<Motiv>': '<sha256>.jpg'}}`, nur vorhandene Fotos; `bildMotive` aus: `{on: false, map: {}}`. Ohne Anmeldung, nie der Schlüssel. |
+| `GET /api/firmimg` | Firmenszenen (Art „Firmenszenen“, `src/imagefirm.js`): Fotos aus dem Inneren der Spielerfirmen je Branche, Stufe und Motiv – `{on, map: {'firmszene|<Branche>|<Stufe>|<Motiv>|<Fassung>': '<sha256>.jpg'}}`; mit `?sym=<Kürzel>` zusätzlich `scenes: {<Motiv>: <Kennung>}` der Firma. Nur vorhandene Fotos; `bildFirmSzenen` aus: `{on: false, map: {}}`. Ohne Anmeldung, nie der Schlüssel. |
 
 WebSocket: Rundruf `{type: 'newsImg', id, gimg, gtod}` sobald ein Foto zu einer Meldung fertig ist, `{type: 'newsImg', id, gimg: null}` nach dem Verwerfen.
 Meldungen (`news`) tragen dann `gimg` (`<sha256>.jpg`) und `gtod` (Tageszeit/Wetter der Beschreibung, für die Wetterebene).

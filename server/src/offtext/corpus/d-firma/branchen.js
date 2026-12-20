@@ -101,7 +101,7 @@ export const BRANCHE = {
     leute: [['Industriemechanikerin', true], ['Schweißer', false], ['Konstrukteurin', true], ['Schichtführer', false], ['Zerspanungsmechaniker', false]],
     kunde: ['Rheinstein Automobilzulieferer', 'Werft Marschhaven', 'Feldberg Lebensmittel', 'Bauunion Krähenfurt'],
     lieferant: ['Steinbach Gießerei', 'Gerlach Präzisionsteile', 'Ostwind Metallbau', 'Kesselbacher Stahlhandel'],
-    sorge: ['m:Stahlpreis', 'pl:Energiekosten', 'm:Fachkräftemangel trotz voller Auftragsbücher'],
+    sorge: ['m:Stahlpreis', 'pl:Energiekosten', 'm:Fachkräftemangel in der Fertigung'],
     markt: ['Maschinenbaumarkt', 'Markt für Anlagen', 'Industriemarkt'],
     stolz: ['Präzision', 'langlebige Maschinen', 'guten Kundendienst'],
   },

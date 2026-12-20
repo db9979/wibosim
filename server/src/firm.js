@@ -61,7 +61,8 @@ import * as SCL from './firmlog.js';   // Lieferkette Stufe 2: Lager & Logistik,
 import * as SLS from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb (Anfragen, Angebote, Wege, Forderungen; registriert sich bei firmsc.js)
 import * as ROL from './firmroles.js';   // Lieferkette Stufe 4: Zuständigkeiten im Gründerteam (registriert sich bei firmsc.js)
 import * as B2B from './firmb2b.js';
-import * as ACC from './firmacc.js';   // Buchhaltung (docs/FIRMA-BUCHHALTUNG.md): Stufe 1 Schattenbuchhaltung ohne Wirkung   // Lieferkette Stufe 4: Handel zwischen Spielerfirmen, Logistikfirmen als Spediteur
+import * as ACC from './firmacc.js';
+import * as Z from './firmzahl.js';   // eine Zahl je Größe (Anzeige): berichtet, bereinigt, Sondereffekte, Mitarbeitende   // Buchhaltung (docs/FIRMA-BUCHHALTUNG.md): Stufe 1 Schattenbuchhaltung ohne Wirkung   // Lieferkette Stufe 4: Handel zwischen Spielerfirmen, Logistikfirmen als Spediteur
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 import { markPrice } from './offex.js';   // Bewertungskurs der Beteiligung (abends Mitte des Market Makers)
 import { SITZ_LISTE } from '../public/js/art/places.js';   // Firmensitze in Wiborien (Gründung, Bots)
@@ -78,7 +79,7 @@ export const START_CASH = 0.6;             // Anteil des Gründungskapitals in d
 const DEAL_DISC = 0.02;             // Platzierungsabschlag bzw. Aufschlag bei Eigengeschäften
 const DISSOLVE_COST = 0.05;         // Abwicklungskosten beim Auflösen vor dem Börsengang
 const MAX_DD = 40, MAX_DEC = 16, MAX_HIST = 60;
-const mio = (x) => `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: Math.abs(x) >= 1e8 ? 0 : 1 })} Mio. €`;
+const mio = (x) => Z.mioTxt(x);   // wie die Anzeige: Mio. € ab 50 Tsd. €, sonst Tsd. € (firmzahl.js)
 const pctTxt = (x, d = 1) => `${(x * 100).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
 const nowYear = () => new Date().getFullYear();
 const ROLE = { founder: 'Gründer', cofounder: 'Mitgründer' };
@@ -496,6 +497,8 @@ export class Firms {
     return s;
   }
   #employees(s) { const rev = (s.fund.consensus * s.shares * 4) / 0.08; return Math.max(20, Math.round(rev / 250_000 / 10) * 10); }
+  /** Mitarbeitende beim Bericht: auf Stufe 4 die Beschäftigten des Hauptbuchs (eine Zahl wie in der Anzeige), sonst die Schätzung */
+  #staffNow(pf, s) { return ACC.plan4Of(this, pf, s) ? Z.staffOf(this, pf, s) ?? this.#employees(s) : this.#employees(s); }
 
   /** notierte Spielerfirma nach dem Laden: Kennzeichen, Empfindlichkeiten, Ausschüttung an der Aktie setzen */
   #applyListed(pf) {
@@ -704,7 +707,7 @@ export class Firms {
       let bbK = 0;
       try { bbK = this.#buybackK(pf, s); } catch { bbK = 0; }
       out['capital:rueckkauf'] = { k: bbK, cost: Math.round(s.shares * bbK * s.last * 1.02) };
-      out['capital:kapitalerhoehung'] = { k: M.CI_K, proceeds: Math.round(s.shares * M.CI_K * s.last * (1 - M.CI_DISC)), dil: Math.round((1 - (1 + M.CI_K * (1 - M.CI_DISC)) / (1 + M.CI_K)) * 10000) / 10000 };
+      { const x = M.capIncreaseFx(M.CI_K, { shares: s.shares, price: s.last }); out['capital:kapitalerhoehung'] = { k: x.k, proceeds: x.proceeds, dil: x.dil, plain: x.plain }; }
     }
     return { E: Math.round(E), trueE: Math.round(trueE), shares, fx: out };
   }
@@ -754,7 +757,7 @@ export class Firms {
   }
   #capitalIncrease(pf, s, k = M.CI_K) {
     const d = 1 - M.CI_DISC;
-    const dil = (1 + k * d) / (1 + k);
+    const dil = M.capIncreaseFx(k).factor;   // dieselbe Formel wie die Anzeige
     const proceeds = s.shares * k * s.last * d;
     I.freezeQuarters(s);
     s.shares = Math.round(s.shares * (1 + k));
@@ -778,6 +781,7 @@ export class Firms {
   #afterReport(pf, s, q) {
     const f = s.fund;
     I.reportStart(pf, s, q);   // Gewinnbrücke: Gewinnniveau bis hierher gehört zu diesem Quartal
+    if (ACC.plan4Of(this, pf, s)) s.employees = Z.staffOf(this, pf, s) ?? s.employees;   // eine Kopfzahl (Porträt, Karte, Ansicht)
     pf.reports++;
     pf.lastReportDay = this.g.day;
     // vorübergehende Kosten des Quartals laufen aus
@@ -839,7 +843,7 @@ export class Firms {
       this.g.addNews({ id: `firmc-${pf.id}-${this.g.day}`, title, source: 'Börsenzeitung', real: false, sentiment: -0.3, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
       this.g.chronicle?.add?.(pf.symbol, { kind: 'warning', title: 'Prognose verfehlt: Glaubwürdigkeit sinkt' });
     }
-    this.#notifyHolders(pf, `Quartalszahlen ${q.label}: ${pf.name}`, `Gewinn je Aktie ${fmt(q.eps)} € (Konsens ${fmt(q.est)} €).${this.#gradeTxt(pf)} Die Vorstandssitzung für das neue Quartal ist offen${this.g.day >= (pf.lockUntil ?? Infinity) ? `; das Handelsfenster für Eigengeschäfte öffnet am nächsten Handelstag (${this.cfg.firmWindowDays ?? 5} Tage, bis zur Vorstandssitzung)` : ''}.`);
+    this.#notifyHolders(pf, `Quartalszahlen ${q.label}: ${pf.name}`, `Gewinn je Aktie bereinigt ${fmt(q.eps)} € (Konsens ${fmt(q.est)} €)${Number.isFinite(q.epsRep) ? `, berichtet ${fmt(q.epsRep)} €` : ''}.${this.#gradeTxt(pf)} Die Vorstandssitzung für das neue Quartal ist offen${this.g.day >= (pf.lockUntil ?? Infinity) ? `; das Handelsfenster für Eigengeschäfte öffnet am nächsten Handelstag (${this.cfg.firmWindowDays ?? 5} Tage, bis zur Vorstandssitzung)` : ''}.`);
     this.#dirty();
   }
 
@@ -943,7 +947,7 @@ export class Firms {
     if (pf.agmDueSeason !== g.season.n || !Number.isFinite(pf.agmDue)) {
       pf.agmDue = Math.max(g.day + Math.max(3, Math.round(qd / 3)), (pf.ipoDay ?? 0) + qd);
       pf.agmDueSeason = g.season.n;
-      this.#notifyHolders(pf, `Hauptversammlung ${pf.name} angesetzt`, `Termin: Handelstag ${pf.agmDue}. Bis dahin kann der Vorstand unter „Kapitalmarkt“ Anträge stellen (Sonderdividende, Kapitalerhöhung, Split, Vergütung) oder die Versammlung früher einberufen.`);
+      this.#notifyHolders(pf, `Hauptversammlung ${pf.name} angesetzt`, `Termin: Handelstag ${pf.agmDue}. Bis dahin kann der Vorstand unter „Vorstand & Aufsicht“, Reiter „Hauptversammlung“, Anträge stellen (Sonderdividende, Kapitalerhöhung, Split, Vergütung) oder die Versammlung früher einberufen.`);
       this.#dirty();
     }
     return g.day >= pf.agmDue;
@@ -959,9 +963,9 @@ export class Firms {
       this.#afterReport(pf, s, q);
       this.#rateShadow(s);
       g.credit.recordQuarter(s, q);
-      s.employees = this.#employees(s);
+      s.employees = this.#staffNow(pf, s);
       s.last = s.prevClose = s.close = Math.max(0.01, s.fund.bs.eq / s.shares);
-      this.#notifyHolders(pf, `Quartalszahlen ${q.label}: ${pf.name}`, `Umsatz ${q.revenue ?? '–'} Mio. €, Gewinn ${mio(q.eps * s.shares)}. Bonität ${RATINGS[s.fund.cr.n]}.${this.#gradeTxt(pf)} Die Vorstandssitzung für das neue Quartal ist offen.`);
+      this.#notifyHolders(pf, `Quartalszahlen ${q.label}: ${pf.name}`, `Umsatz laut Bericht ${q.revenue ?? '–'} Mio. €, ${Number.isFinite(q.ni) ? `Quartalsergebnis ${mio(q.ni)} (bereinigt ${mio(q.eps * s.shares)})` : `bereinigtes Ergebnis ${mio(q.eps * s.shares)}`}. Bonität ${RATINGS[s.fund.cr.n]}.${this.#gradeTxt(pf)} Die Vorstandssitzung für das neue Quartal ist offen.`);
       // Insolvenz vor dem Börsengang: akute Not (CCC und schlechter) mit der Ausfallwahrscheinlichkeit der Note
       if (s.fund.cr.n >= N_CCC && Math.random() < defaultProbQ(s.fund.cr.n) * (this.cfg.creditDefaultScale ?? 1)) { this.#close(pf, 'insolvenz'); return; }
       if (s.fund.bs.eq <= 0) { this.#close(pf, 'insolvenz'); return; }
@@ -1097,7 +1101,7 @@ export class Firms {
     const seen = new Set();
     const milestones = ms.filter((m) => Number.isFinite(m.day) && !seen.has(m.text) && seen.add(m.text)).sort((a, b) => a.day - b.day).slice(-8).map((m) => ({ year: yr, day: m.day, text: m.text }));
     const products = (pf.products ?? []).map((x) => (x.desc ? `${x.name} – ${x.desc}` : x.name)).slice(0, 6);
-    return { products, milestones, employees: s?.employees ?? 0 };
+    return { products, milestones, employees: Z.staffOf(this, pf, s) ?? 0 };
   }
 
   /** Prospekt-Zahlen (nur aus dem Spiel) für ipo.js / story.js */
@@ -1595,7 +1599,7 @@ export class Firms {
     const rev = qs.at(-1)?.revenue ?? null;
     return {
       symbol: pf.symbol, sector: pf.sector, sectorName: SECTORS[pf.sector]?.name ?? pf.sector, mark: pf.mark ?? null, hq: pf.hq, desc: pf.desc,
-      founded: pf.founded ?? null, employees: s?.employees ?? null, reports: pf.reports ?? 0, listed: !!listed,
+      founded: pf.founded ?? null, employees: Z.staffOf(this, pf, s), reports: pf.reports ?? 0, listed: !!listed,
       rating: f?.cr ? RATINGS[f.cr.n] : null, outlook: f?.cr?.outlook ?? null, revenue: rev,
       equity: !listed && f?.bs ? Math.round(f.bs.eq) : null,
       last: listed ? s.last : null, change: listed && s.prevClose ? s.last / s.prevClose - 1 : null, mcap: listed ? s.last * s.shares : null,
@@ -1644,6 +1648,7 @@ export class Firms {
     const g = this.g, cfg = this.cfg;
     const pf = p ? this.firmOf(p.id) : null;
     if (pf) this.setupNow(pf);
+    if (pf) try { if (AI.productDescFix(this, pf)) this.#dirty(); } catch (e) { console.warn('[firma/produkttext]', e.message); }   // Produktart im Text passend zum Namen
     const invites = p ? this.active().filter((x) => x.invites.some((i) => i.pid === p.id)).map((x) => ({ id: x.id, name: x.name, sector: x.sector, sectorName: SECTORS[x.sector]?.name, founder: x.ownerName, founderPaid: x.holders[x.owner]?.paid ?? null })) : [];
     const rules = {
       minLevel: unlReq(UNL_BY_ID.firm, cfg).level, minCapital: cfg.firmMinCapital ?? 25_000, startProducts: Math.max(0, Math.min(3, Math.floor(Number(cfg.firmStartProducts ?? 3)) || 0)), startCap3: R_START.cap3 * (cfg.firmMinCapital ?? 25_000), maxCapitalPct: cfg.firmMaxCapitalPct ?? 50, scale: Math.round(Number(cfg.firmScale) || 2000),
@@ -1684,7 +1689,10 @@ export class Firms {
     const quarters = (f?.quarters ?? []).slice(-8).map((q) => {
       const op = this.quarterOp(pf, s, q);
       const sp = Number.isFinite(q.sp) ? q.sp : null;
-      return { label: q.label, eps: q.eps, est: q.est, surprise: q.surprise, revenue: q.revenue ?? null, op, sp, profit: op + (sp ?? 0), day: q.day, dps: q.dps ?? 0 };
+      // Begriffe wie GuV und Gewinnbrücke (firmzahl.js): profit = Quartalsergebnis (berichtet), op = bereinigt,
+      // spx = Sondereffekte (berichtet − bereinigt), sp = Buchungen der Steuerung (Kasse)
+      const z = Z.quarterFig(q, op, sp);
+      return { label: q.label, eps: q.eps, est: q.est, surprise: q.surprise, revenue: q.revenue ?? null, revLed: z.revLed, op, sp, spx: z.sp, profit: z.rep, ledger: z.ledger, day: q.day, dps: q.dps ?? 0 };
     });
     const window = listed ? this.windowWhy(pf) : 'Eigengeschäfte erst nach dem Börsengang';
     const used = pf.dealt?.report === pf.reports ? pf.dealt.by?.[p.id] ?? 0 : 0;
@@ -1701,9 +1709,9 @@ export class Firms {
       nextReportIn: f ? f.nextEarningsDay - g.day : null, reports: pf.reports,
       quarters, balance: m ? { equity: m.eq, cash: m.cash ?? null, debt: m.debt, netDebt: m.nd ?? null, lev: Number.isFinite(m.lev) ? m.lev : null, ebitda: m.ebitda ?? null, ledger: !!f.bs.accV } : null,
       // Buchhaltung (firmacc.js): Bilanz mit Vorquartal und Kapitalfluss aus dem Hauptbuch (nur Gründergruppe)
-      acc: me && s ? (() => { try { const v = ACC.view(this, pf, s); for (const r of v?.kf?.last?.rows ?? []) r.label = I.ledgerLabel(r.k); for (const l of v?.drivers?.lev ?? []) l.label ??= I.ledgerLabel(l.k); return v; } catch (e) { console.warn('[buchhaltung/ansicht]', e.message); return null; } })() : null,
+      acc: me && s ? (() => { try { const v = ACC.view(this, pf, s); for (const r of v?.kf?.last?.rows ?? []) r.label = I.ledgerLabel(r.k); for (const l of v?.drivers?.lev ?? []) l.label ??= I.ledgerLabel(l.k); for (const l of v?.guv?.s4?.lines ?? []) l.label = Z.lineLabel(pf, l.id, l.label); return v; } catch (e) { console.warn('[buchhaltung/ansicht]', e.message); return null; } })() : null,
       rating: f?.cr ? RATINGS[f.cr.n] : null, outlook: f?.cr?.outlook ?? null, growth: f?.g ?? null, rd: pf.rd, shares: s?.shares ?? 0,
-      employees: s?.employees ?? null, consensus: f?.consensus ?? null, streak: f ? streakText(f) : '',
+      employees: Z.staffOf(this, pf, s), consensus: f?.consensus ?? null, streak: f ? streakText(f) : '',
       // Gewinnniveau in € je Quartal (erwarteter Quartalsgewinn): Bezugsgröße, um Wirkungen „in % des Gewinnniveaus“ als € zu zeigen
       levelE: f ? Math.round(C.qE(s)) : null,
       lobbyCost: f ? Math.round(M.LOBBY_COST * Math.max(0, f.bs?.eq ?? 0)) : null,
@@ -1752,7 +1760,7 @@ export class Firms {
       adhocLeft: Math.max(0, M.ADHOC_MAX - G.adhocCount(pf)), adhocOpen: (pf.adhoc ?? []).filter((a) => a.status === 'open').length,
       inside: G.insidePending(pf).map((i) => ({ day: i.day, kind: i.kind, text: i.text ?? M.INSIDE[i.kind]?.text ?? i.kind, x: i.x, adhoc: M.INSIDE[i.kind]?.adhoc, size: M.sizeFor(i.x) })),
       proj: pf.preDay != null ? { day: pf.preDay, rel: pf.proj, duty: (pf.proj ?? 0) <= M.LATE_WARN } : null,
-      agmPlan: pf.agmPlan ?? null, payCap: G.payCap(this, pf, s), agmOpen: agm ? { id: agm.id, endsAt: agm.endsAt, items: agm.items.map((i) => ({ key: i.key, title: i.title, advice: i.advice })) } : null,
+      agmPlan: pf.agmPlan ?? null, payCap: G.payCap(this, pf, s), capFx: M.AGM_CAP.map((k) => M.capIncreaseFx(k, { shares: s.shares, price: s.last })), agmOpen: agm ? { id: agm.id, endsAt: agm.endsAt, items: agm.items.map((i) => ({ key: i.key, title: i.title, advice: i.advice })) } : null,
       agmHeld: g.agm?.state?.held?.[pf.symbol] === g.season.n, agmEnabled: !!this.cfg.agmEnabled,
       offer: o ? { id: o.id, kind: 'angebot', bidder: g.stocks.get(o.bidder)?.name ?? o.bidder, price: o.price, premium: o.premium ?? null, endDay: o.endDay ?? null, p: o.p, rec: pf.offerRec?.id === o.id ? pf.offerRec.rec : null, tendered: !!pf.offerTender?.[p.id] }
         : d ? { id: d.id, kind: 'fusion', bidder: d.buyerName, ratio: d.ratio, premium: d.premium ?? null, voteDay: d.voteDay ?? null, rec: pf.offerRec?.id === d.id ? pf.offerRec.rec : null } : null,
