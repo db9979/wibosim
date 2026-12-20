@@ -18,6 +18,7 @@ import { hash32, hrand } from './npcproducts.js';
 import { registerTodo } from './todo.js';
 import { clamp, r2, uid } from './util.js';
 import { STAGES, KINDS, registerKind } from './scstages.js';
+import { useOf } from './firmacc.js';   // Buchhaltung Stufe 5: Materialverbrauch des Hauptbuchs je Vorprodukt
 
 export const SC_V = 2;   // 1: Stufe 0 (Produkte), 2: Stufe 1 (Einkauf: sup, stock, plan, buy); 3: Stufe 2 (firmlog.js, LOG_V)
 const HIST = 8, LOG = 20;
@@ -1144,8 +1145,11 @@ function buyView(F, pf) {
   const idx = F.g?.scIndex;
   const hist = idx?.st?.hist ?? {};
   const label = (i) => SR.INDICES[i]?.label ?? i;
+  // Buchhaltung Stufe 5: Bedarf = Materialverbrauch des Hauptbuchs (eine Größe für Einkauf, Vorräte und GuV); der
+  // Bedarf der Lieferkette bleibt der Teil, der dem Einkaufsindex ausgesetzt ist (Preisabweichung)
+  const use = pf.acc?.p5 ? useOf(pf) : null;
   const inputs = Object.entries(x.plan.need).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([i, need]) => ({
-    id: i, label: label(i), via: SR.INDICES[i]?.via ?? null, need: Math.round(need), x: pricedIn(i) ? r4(xOf(F, i)) : null, hist: pricedIn(i) ? (hist[i] ?? []).slice(-60) : [],
+    id: i, label: label(i), via: SR.INDICES[i]?.via ?? null, need: Math.round(need), use: use ? Math.round(use[i] ?? 0) : null, x: pricedIn(i) ? r4(xOf(F, i)) : null, hist: pricedIn(i) ? (hist[i] ?? []).slice(-60) : [],
     sups: x.sup.filter((y) => (y.ins[i] ?? 0) > 0).map((y) => ({ id: y.id, name: y.name, share: y.ins[i], frame: framed(y, i), out: !!y.out })),
     stock: { days: r2(x.stock[i]?.days ?? 0), tgt: x.stock[i]?.tgt ?? 0, max: stockMaxOf(F, pf, i), std: SR.stockStd(i, store) },
     second: secondOf(x, i).length > 0, avail: av[i] ?? 1, mode: x.buy?.mode?.[i] ?? null,

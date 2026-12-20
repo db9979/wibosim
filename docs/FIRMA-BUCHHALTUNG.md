@@ -246,7 +246,7 @@ Konsens, Kasse) mit Rückfall auf das alte Modell und Admin-Meldung. Rückweg bi
 - **E4b – Euro-Treiber Lieferkette und Pakete:** Bestände aus Bewegungen, Logistik, Vertrieb, B2B, Ausland, Töchter,
   Patente, Großkunden, Zukauf.
 - **E5 – Investition, Kapazität, Liquidität, Aufräumen:** Wachstum an Investitionen, Zahlungsunfähigkeit, alte Pfade
-  entfernen, Doku.
+  entfernen, Doku. Umgesetzt als Stufe 5 (Abschnitt 18), noch nicht Vorgabe im Betrieb.
 
 Messgrößen: Gründerrendite je Strategie (`firmsim`), Autopilot-Drift (`scsim`), Kursdrift (`soak`), Streuung `q.eps`,
 Notenverteilung, Insolvenzen, Plausibilität der Quoten je Branche, Tagestakt-Zeit, Spielstandgröße.
@@ -255,7 +255,8 @@ Notenverteilung, Insolvenzen, Plausibilität der Quoten je Branche, Tagestakt-Ze
 
 Doppelzählung von Preisen (Energie über Bewertung und Quartalsenergie); Bewertungsverschiebung durch die NFP-Brücke
 (`nfpRef` = Startkasse); viele Module (> 100 Aufrufe von `C.book`/`C.level`); Zufallsfolge; Notendrift ohne
-Zielverschuldung; echte Zahlungsunfähigkeit (erst E5); zwei Ergebnisse verständlich benennen; Spielerbanken.
+Zielverschuldung; echte Zahlungsunfähigkeit (E5: mit Frist und Warnung, Abschnitt 18); Wachstum aus kreditfinanzierten Erweiterungen
+begünstigt hohen Hebel (E5, Messung in Abschnitt 18); zwei Ergebnisse verständlich benennen; Spielerbanken.
 
 ## 11. Bewusst vereinfacht
 
@@ -991,3 +992,222 @@ der Meldungsflut erwartet). **smoke**: alles in Ordnung.
 6. **Gierig:** Hebel auf den Markt bleibt (siehe oben); mit E5 (Zinsen, Liquidität, Insolvenz aus der Kasse) erneut
    messen, ob das Risiko den Vorsprung in steigenden Märkten aufwiegt.
 7. firmsim je Seed reproduzierbar machen (Zufall der Prozesse und Uhr), damit Stufen gepaart verglichen werden können.
+
+
+## 18. Umsetzung E5 – Zahlungsziele, Liquidität, Wachstum aus Investitionen, Abschluss
+
+Stufe 5 ist `firmAcc = 5` (einschaltbar; Vorgabe im Betrieb bleibt Stufe 4 mit 4b, siehe Messung E5) und schließt Stufe 4b immer ein (`on4b`). Kennzeichen je
+Firma ist `acc.p5`; misslingt die Umstellung, bleibt die Firma auf Stufe 4b (`acc.e5fail`, Meldung an die
+Spielleitung). Computerfirmen bleiben unberührt (Test: bitgleich gegen Stufe 0). Spielerbanken behalten die
+vereinfachte Bankbilanz (Entscheidung 5 in Abschnitt 12): Sie haben keine Lieferkette, keine Vorräte und keine
+Kreditlinie im Sinne einer Industriefirma; `switchStage` überspringt sie wie auf allen Stufen ab 2.
+
+### Forderungen und Verbindlichkeiten mit Zahlungsziel (`postPlan5`)
+
+Bis Stufe 4b liefen Umsatz und Kosten des Tages über die Quartalsabrechnung (`UV_ABR`/`VB_ABR`), die Kasse bewegte
+sich erst mit dem Abschluss. Auf Stufe 5 bucht jeder Handelstag Rechnungen an echte Forderungen (`UV_FORD`) und
+Verbindlichkeiten (`VB_LUL`), danach Zahlungen: Kundschaft und Firma zahlen so, dass beide Bestände in `PAY_TAU` = 10
+Handelstagen ihren Zielbestand erreichen. Das Ziel setzt wie bisher das Umlaufmodell (Lieferkette bzw. Tage aus
+`wcSync`), nur ohne eigene Buchung (`p5.T`). Die Kasse bewegt sich täglich; fehlt Geld, wird die Kreditlinie gezogen,
+Eingänge führen eine Überziehung zuerst zurück (`cureGap`). Das offene Tagesergebnis führt `p5.open` (für das
+Eigenkapital der Aktie wie auf Stufe 4, `clearNet`); der Abschluss setzt es zurück. Gemessen: Zahlungsziele der
+Kundschaft 12–94 Tage, Lieferanten 22–96 Tage je nach Branche und Lieferkette (accsim, letzte Quartale).
+
+### Liquidität und Zahlungsunfähigkeit (`liq5`, `liqOptions`, Aktion `firmLiq`)
+
+Nach jeder Tagesbuchung prüft `liq5` die Lage: **gesichert**, **knapp** (Kasse und freie Kreditlinie decken weniger
+als `LIQ.warnK` = ¼ der Kosten eines Quartals, etwa 16 Handelstage) oder **Lücke** (Kreditlinie über den Rahmen
+`rcfMaxOf` hinaus gezogen). Ablauf:
+
+1. *Knapp*: einmal je Quartal eine Nachricht an die Gründergruppe mit den Hebeln zum Gegensteuern, Hinweis in „Jetzt
+   entscheiden“.
+2. *Lücke*: Fall mit Frist `LIQ.grace` = 10 Handelstage, Nachricht (Posteingang), Eintrag im Entscheidungsprotokoll,
+   rotes Banner in der Übersicht, Warnung in „Jetzt entscheiden“, Karte „Liquidität“ mit Antworten. Die Überziehung
+   kostet `LIQ.pen` = 8 % p. a. (Zinsaufwand als laufende Abweichung, über die Wertbrücke wie ein Einmaleffekt).
+3. Antworten (Gründer, jederzeit während der Frist): **umschulden** (Überziehung plus Gebühr 2 % als Laufzeitkredit;
+   gesperrt bei Verschuldung über dem 4-Fachen des EBITDA oder Note B und schlechter wie die Kreditauflagen), **Anlagen
+   verkaufen** (höchstens 25 % der Sachanlagen, 15 % Abschlag), an der Börse **Kapitalerhöhung**; vor dem Börsengang
+   hilft der bestehende Nachschuss.
+4. Fair: Ist die Lücke zur Frist mindestens halbiert, verlängert die Bank einmal um `LIQ.ext` = 5 Handelstage. Sonst
+   handelt sie selbst: erst Umschuldung, dann Notverkauf. Bleibt danach eine Lücke, ist die Firma zahlungsunfähig
+   (`F.liqInsolvent` über `firmrisk.insolventLater`: Insolvenz im nächsten Tagestakt mit dem bestehenden Ablauf).
+
+Damit gibt es drei Wege in die Insolvenz: Kreditauflagen (firmrisk), aufgezehrtes Eigenkapital und – neu –
+Zahlungsunfähigkeit, immer mit Vorwarnung. In den Messläufen kam keine Lücke ohne Eingriff vor: Firmen mit
+Gewinn haben Reserve; die Lücke entsteht bei großen Zahlungen ohne Finanzierung (Tests erzwingen sie).
+
+### Investition nach Kapazität, Wachstum aus Investitionen (`treasury5`, `close5`, `accrules.giOf`)
+
+Stufe 4b kopierte den Pfad des Verschuldungsziels: `treasury3` investierte alles bis zu Nettoschulden von
+`levT` × EBITDA in Sachanlagen, der Hebel „Verschuldung“ gab pauschal Wachstum (`DEBT.boost`). Auf Stufe 5:
+
+- **Bedarf**: Sachanlagen wachsen mit dem Wachstum, das ohnehin im Plan steht (`g` ohne den Beitrag der
+  Erweiterungen), dazu bei Auslastung deutlich über Plan `CAP_K` × (d − 1 − `CAP_D`) der Anlagen.
+- **Erweiterung**: Der Hebel setzt ein Ziel für das *Erweiterungskapital* (`levT` × Jahres-EBITDA); die Lücke wird
+  über `XS_TAU` = 4 Quartale gebaut. Das Erweiterungskapital verliert je Quartal 1/40.
+- **Finanzierung**: den Bedarf bezahlt die Kasse (darüber Laufzeitkredit), die Erweiterung läuft als
+  Investitionskredit (`FK_INV`, Zinsen im Plan) bis zum Kreditrahmen `levT` × EBITDA an Finanzschulden; ist er
+  ausgeschöpft, wird die Erweiterung gekürzt; liegen die Schulden über dem Rahmen (EBITDA gesunken), tilgt freie
+  Kasse Investitionskredite. Während einer Lücke wird nicht investiert.
+- **Wachstum**: Ziel = `giOf`(Erweiterungskapital / Jahres-EBITDA), eine stückweise lineare Kurve genau durch die
+  bisherigen Hebelpunkte (0,8 ergibt 0,4 %, 2 ergibt 1,3 %, 3,5 ergibt 2,5 %, höchstens 3 %); `p5.gI` wandert je
+  Abschluss um ¼ zum Ziel. In `firm.#growth` ersetzt `gAdj` = `gI` − `DEBT.boost` den Aufschlag.
+
+Beim Umstellen startet das Erweiterungskapital bei `levT` × EBITDA (so viel hat der alte Pfad investiert) und `gI`
+beim Hebelwert: kein Sprung, und wer den Hebel hält und finanziert, behält sein Wachstum (kein Drift). Wachstum gibt
+es aber nur für Gebautes: Fehlt Geld, sinkt es langsam; senkt die Bank den Hebel, schmilzt der Beitrag gebauter
+Erweiterungen ab statt sofort zu fallen. Eine erste Fassung, die das Wachstum an Investition je Sachanlagen band,
+gab allen Firmen 2–3 % (auch „Schuldenfrei“) und wurde verworfen (accsim). Eine zweite, die Erweiterungen aus der
+freien Kasse bezahlte, machte Wachstum fast kostenlos: Kasse trägt keinen Zins und ändert über die Wertbrücke den Wert
+nicht (operative Zahlungen verschieben `nfpRef`), während der alte Pfad Kredit mit Zinsen brauchte. In firmsim lagen
+Gierig und Holding damit gepaart rund 16 Punkte über dem Mittel aus Ehrlich, Pump und Vorsichtig (Stufe 4b: +5 bzw.
++2); deshalb die Projektfinanzierung über Investitionskredite. Der Hebel wirkt beim Umlegen nicht mehr
+sofort als Investition (`onLever` tilgt auf Stufe 5 nur, wenn die Schulden über dem neuen Rahmen liegen).
+
+### Einkauf und Hauptbuch (offener Punkt 4)
+
+Auf Stufe 5 ist der Bedarf je Vorprodukt für Sicherheitsbestand und Zielbestand der Materialverbrauch des Hauptbuchs,
+nach den Anteilen der Lieferkette verteilt (`useOf`; `safetyVal` und damit der Zielbestand der Vorräte). Beim
+Umstellen wird `sv0` so verschoben, dass der Zielbestand gleich bleibt. Der Einkauf zeigt je Vorprodukt den
+Verbrauch laut Buchhaltung und davon den Teil, der dem Einkaufsindex ausgesetzt ist (der bisherige Bedarf der
+Lieferkette, `EXPO_K` × Material); Sicherheitsbestand in Tagen bezieht sich damit auf dieselbe Größe wie Vorräte
+und GuV.
+
+### Holding (offener Punkt 2)
+
+Auf Stufe 5 zählt beim Firmenkauf zur Preisgrenze (`firmBuyMaxPct` × eigener Wert) der Kreditrahmen der Käuferin
+dazu (`creditRoom`: Verschuldungsziel, mindestens „mittel“, × Jahres-EBITDA minus heutige Nettoschulden;
+`firmbuy.financeWhy`). Messung unten.
+
+### Produkte aus Marktanteil und Preis (offener Punkt 3) – nicht umgesetzt
+
+Der Absatz der Produktlinien kommt weiter aus der Stückrechnung der Lieferkette. Marktanteil und Preis würden einen
+Markt je Produktklasse mit Wettbewerbern brauchen, den es für Spielerfirmen nicht gibt (Marktanteil ist heute eine
+Kennzahl der Branche, kein Absatzmodell); das wäre ein eigenes Vorhaben mit eigener Messung. Die Linien tragen
+weiter einen kleinen Teil des Umsatzes; Preis und Menge der Nachfrage wirken über das Stammgeschäft (Stufe 4b).
+
+### Umsatz der Berichte (`firmAccRevLedger`, offener Punkt 1) – bleibt aus
+
+Gemessen mit accsim (Seeds 7 und 11, zwölf Quartale, Stufe 5) liegt das Verhältnis Hauptbuch-Erlöse zu bisherigem
+Umsatz im zweiten und dritten Jahr je Firma zwischen 0,64 und 1,19, in firmsim (16 Seeds, erstes Jahr) im Median bei
+0,72 (Quartile 0,63 / 0,81; Stufe 4b 0,82). Firmenstufen und Börsengang ändern sich mit Stufe 5 nicht (Börsengang im
+Median Tag 66 auf 4b und 5; Stufen nach Umsatz 9/170/13 gegen 9/171/12 Firmen). Ein gemeinsamer Faktor für die
+Schwellen müsste je nach Branche und Jahr zwischen 0,6 und 1,2 liegen; die Umstellung würde Stufen, Prämien und
+Kurs-Umsatz einzelner Firmen um bis zu ±40 % verschieben, ohne dass der Wert sich ändert. Der Schalter bleibt aus;
+die Berichte nehmen weiter den Umsatz aus Gewinn und Marge, die Karte GuV zeigt die Erlöse des Hauptbuchs.
+
+### Umstellung ohne Sprung (`activate5`, `deactivate5`)
+
+`activate5` gliedert offene Posten der Quartalsabrechnung in Forderungen und Verbindlichkeiten um (ohne Zahlung),
+setzt die Zielbestände auf die heutigen Bestände, übernimmt das offene Tagesergebnis in `p5.open`, startet `gI` und
+Erweiterungskapital wie oben und verschiebt `sv0`. Sprungprüfung wie 4b (innerer Wert, Konsens, Buchwert je Aktie,
+Note) plus „Wachstum unverändert“; sonst wird alles zurückgenommen (`e5fail`, Meldung). `deactivate5` (Einstellung
+unter 5) bucht das offene Tagesergebnis zurück in die Quartalsabrechnung; Forderungen und Verbindlichkeiten bleiben
+stehen und folgen wieder dem Umlaufmodell. Wert, Konsens und Note springen nicht; das Wachstum fällt mit dem
+nächsten Neuberechnen auf den Hebelwert zurück (dokumentierte Ausnahme der Notbremse).
+
+### Aufräumen
+
+| Pfad | Stufe 5 | Bleibt, weil |
+|------|---------|--------------|
+| `UV_ABR`/`VB_ABR`, `postPlan4b`, `wcSync`-Buchung | für Spielerfirmen auf Stufe 5 unbenutzt | Rückfall `e5fail` und Notbremse `deactivate5` (Stufe 4b) |
+| `treasury3` (Pfadkopie des Verschuldungsziels), `DEBT.boost` im Wachstum | ersetzt durch `treasury5`, `gI` | Stufe 4b; `DEBT.boost` ist Startwert und Kurvenpunkt |
+| Schalter `firmAcc4b` | auf Stufe 5 ohne Wirkung (immer an) | Stufe 4 ohne 4b für die Spielleitung |
+| Stufen 1–3 (Schatten, Überleitung, Plan-GuV) | Grundlage | Rückweg über die Einstellung; Spielerbanken (vereinfacht) |
+| Computerfirmen | unverändert | bitgleich gegen Stufe 0 getestet |
+
+Entfernt wird nichts, solange die Einstellung niedrigere Stufen anbietet: Der Rückweg ist die Notbremse bei Fehlern im
+Betrieb. Wenn Stufe 5 eine Saison ohne Rückfall läuft, können `firmAcc` < 5 und mit ihnen die Pfade der Tabelle
+entfallen; die Invariante „auf Stufe 5 umgestellt“ in `invchecks` macht Rückfälle sichtbar.
+
+### Anzeige und Hilfe
+
+Reiter „Geld“: neue Karte **Liquidität** zuerst (Lage, Kasse, Kreditlinie gezogen und Rahmen, Reserve und
+Reichweite, Forderungen und Verbindlichkeiten mit Tagen, Zahlungen des Quartals, Bedarf, Erweiterung, Investition,
+Erweiterungskapital und Wachstumsbeitrag, Fall mit Frist und Antworten, Protokoll). Übersicht: Banner
+„Zahlungsunfähigkeit droht“ mit Sprung in den Reiter. „Jetzt entscheiden“: Warnung bzw. Hinweis. Einkauf: Verbrauch
+laut Buchhaltung je Vorprodukt. Hilfe: Kartenhilfe „Meine Firma: Buchhaltung“ für Liquidität, GuV, Euro-Treiber,
+Bilanz und Kapitalfluss; Begriffe Bilanz, Gewinn- und Verlustrechnung, Kapitalfluss, Vorräte, Zahlungsunfähigkeit,
+Kreditlinie. Bilder vorher (Stufe 4b), nachher und mit Lücke: `wibosim-bilder/e5/`.
+
+### Tests
+
+`firmacc5.test.js`: Umschalten 4b auf 5 ohne Sprung (Wert, Konsens, Buchwert, Note, Wachstum, offenes Ergebnis,
+Kasse, Zielbestand), tägliche Rechnungen und Zahlungen, vier Quartale mit Invarianten an jedem Tag (Hauptbuch, Plan =
+Konsens, Eigenkapital, Vorzeichen, keine Quartalsabrechnung, Kasse ≥ 0), Abschlüsse mit Zahlungszielen und Investition,
+Rückweg auf 4b und wieder 5; Computerfirmen bitgleich gegen Stufe 0; Lücke mit Warnung, Zins, Frist, Verlängerung und
+Umschuldung durch den Gründer; Zahlungsunfähigkeit ohne Abhilfe nach der Frist (nicht vorher); Investition nach
+Kapazität, Kreditrahmen, Rückfall mit Meldung; Kurve `giOf` durch die Hebelpunkte.
+
+### Messung E5
+
+**accsim** (`--acc 4` mit 4b gegen `--acc 5`, Seeds 7 und 11, zwölf Quartale, sechs Firmen je Hebel und Branche):
+0 Befunde der Invarianten, 0 Fehler in den Rückrufen, alle Firmen auf Stufe 5 umgestellt (kein `e5fail`). Auf 4b
+gehen die beiden Firmen mit hohem Hebel (Sand, Weide) in beiden Seeds pleite, auf Stufe 5 keine. Wachstumsbeitrag
+`gI` nach drei Jahren: niedrig 0,33–0,38 %, mittel 1,15–1,42 %, hoch 2,14–2,29 %, schuldenfrei 0 – also die
+bisherigen Hebelwerte, jetzt aber mit 16–29 Mio. € Investitionskredit bei „hoch“. Gründerwerte etwa wie 4b.
+Zahlungsziele 12–94 Tage (Kundschaft), 22–96 Tage (Lieferanten). Tagestakt 253 ms (4b 356 ms; die Quartals-
+abrechnung entfällt).
+
+**firmsim** (16 Seeds, ein Jahr, zwei Firmen je Strategie und Seed; Stufe 4b und Stufe 5 als eigene Läufe). Die
+Läufe sind je Seed reproduzierbar (zwei Läufe gleicher Einstellung bitgleich, Kennungen jetzt aus dem Seed), zwei
+Stufen laufen aber auseinander (der Markt reagiert auf die Firmen), deshalb gepaart nur innerhalb eines Laufs:
+
+| Strategie | Median 4b | Median 5 | gegen Ehrlich 4b (Seeds +) | gegen Ehrlich 5 (Seeds +) |
+|-----------|----------:|---------:|----------------------------:|---------------------------:|
+| Ehrlich | +7,0 % | +2,2 % | – | – |
+| Gierig | +5,8 % | +12,3 % | −1,5 (7/16) | +16,0 (11/16) |
+| Holding | +4,0 % | +11,5 % | −3,7 (7/16) | +14,6 (11/16) |
+| Pump | +1,3 % | +2,7 % | −10,8 | +9,2 (9/16) |
+| Anleihepleite | +6,4 % | +0,4 % | +0,5 | −10,9 (6/16) |
+| Vorsichtig | +2,9 % | −11,9 % | −1,6 | −11,7 (5/16) |
+
+Gegen das Mittel aus Ehrlich, Pump und Vorsichtig (gepaart je Seed, Mittel ± Standardfehler): Gierig +16,8 ± 6,1,
+Holding +14,4 ± 5,4 Punkte auf Stufe 5, auf 4b +4,8 ± 9,6 bzw. +2,3 ± 6,0. Pleiten: 4b Gierig 2 von 32, Ehrlich 1;
+Stufe 5 keine. Fehler der Buchhaltung 0 in beiden. Eine Vorfassung mit Erweiterungen aus der freien Kasse gab fast
+dieselben Zahlen (+16,3 / +15,6); die Finanzierung über Investitionskredit ändert also wenig. Ursache: Gierig und
+Holding fahren den Hebel „mittel“ bis „hoch“ und schütten nichts aus. Auf 4b steckte `treasury3` bei jeder Firma die
+gesamte Kasse in Anlagen (auch bei Ehrlich und Vorsichtig, deren Wachstum dafür pauschal klein war); auf Stufe 5
+bleibt bei niedrigem Hebel Kasse liegen, die keinen Zins trägt und den Wert nicht erhöht, während Erweiterungen mit
+Kredit über die Kurve dauerhaft Wachstum bringen, dessen Wert den Zins übersteigt. „Vorsichtig“ verliert dadurch am
+meisten.
+
+**Holding** (Stufe 5, zwei Jahre, Seeds 5–6, je drei Firmen Holding, Ehrlich, Vorsichtig): Median Holding +25,1 %,
+Ehrlich +30,2 %, Vorsichtig +15,1 %. Mit dem Kreditrahmen steigen die möglichen Käufe in der Kaufansicht (firmsim ein
+Jahr: 15 auf 4b, 27 auf 5; Zweijahreslauf 9 von 600 Prüfungen), gekauft wurde keine Tochter (meist Preis gegen
+eigenen Wert). `SUB.payMean` bleibt 1 (ohne Käufe nicht messbar).
+
+**Entscheidung:** Stufe 5 ist fertig, getestet und für die Spielleitung einschaltbar, wird aber **nicht** Vorgabe im
+Betrieb: Mit ihr schlagen Gierig und Holding das ehrliche Spiel im Mittel um rund 15 Punkte, das verletzt die
+Leitplanke „keine Strategie besser als ehrliches Spiel“. Vorgabe bleibt `firmAcc` = 4 mit 4b (Einstellung, Messskript
+`cryptovol.mjs` und soak unverändert). Wer Stufe 5 im Betrieb einschaltet, bekommt sie ohne Sprung (Rückfall je Firma
+mit Meldung, Rückweg über die Einstellung).
+
+**Prüfungen:** alle vier Testteile, smoke („alles in Ordnung“) und soak `--days 20 --seed 7` („Alle Invarianten
+erfüllt.“, mit Vorgabe Stufe 4 wie main).
+
+### Abschluss des Umbaus
+
+Mit E5 ist die Buchhaltung der Spielerfirmen vollständig: Ein Hauptbuch mit doppelter Buchführung (E0/E1) liefert
+Bilanz und Kasse (E2), die Plan-GuV ist der Konsens (E3), Umsatz und Kosten sind Treiber in Euro, täglich gebucht
+(E4a), Vorräte entstehen aus Einkauf und Verbrauch, Nachfrage wirkt über Preis und Menge mit Kapazitätsgrenze,
+Segmente sind eigene Linien (E4b), und auf Stufe 5 laufen Rechnungen über Forderungen und Verbindlichkeiten mit
+Zahlungsziel, die Kasse bewegt sich täglich, Zahlungsunfähigkeit ist ein eigener, angekündigter Weg in die Insolvenz,
+und Wachstum entsteht aus gebauten, bezahlten Erweiterungen statt aus einem Hebel. Jede Stufe ließ sich ohne Sprung
+einschalten und zurücknehmen, Computerfirmen blieben bitgleich. Bis Stufe 4b wurde keine Strategie dadurch besser
+als ehrliches Spiel; Stufe 5 erfüllt das noch nicht und bleibt deshalb bis zur Kalibrierung der Erweiterungen
+(offener Punkt 1) ausgeschaltet. Bewusst vereinfacht bleiben (Abschnitt 11) Spielerbanken, Produkte ohne Marktmodell und der Umsatz der Berichte
+aus Gewinn und Marge.
+
+### Offene Punkte nach E5
+
+1. **Wert der Erweiterung kalibrieren (Voraussetzung für Stufe 5 als Vorgabe):** Die Kurve `giOf` gibt
+   kreditfinanzierten Erweiterungen mehr Wert als sie Zins kosten. Ansätze: Wachstum aus Erweiterungen mit
+   abnehmendem Ertrag je Branche (Kapitalrendite statt Hebelpunkte), Zins auf Kassenbestände bzw.
+   Opportunitätskosten in der Wertbrücke, damit liegengelassene Kasse nicht schlechter steht als eine Anlage mit
+   gleicher Rendite. Danach firmsim mit 16 Seeds wiederholen; Ziel: Gierig und Holding gepaart nicht über Ehrlich.
+2. **Umsatz der Berichte:** bleibt aus (siehe oben); erst mit einem Absatzmodell (Punkt 3) sinnvoll umzustellen.
+3. **Produkte aus Marktanteil und Preis:** eigenes Vorhaben (Markt je Produktklasse mit Wettbewerbern).
+4. **Holding:** Beteiligungen statt Vollübernahme oder kleinere Ziele, sonst bleibt `SUB.payMean` unmessbar.
+5. **Alte Pfade entfernen** (Tabelle „Aufräumen“), sobald Stufe 5 Vorgabe ist und eine Saison ohne Rückfall lief.
+6. Spielerbanken bleiben vereinfacht (Entscheidung 5).

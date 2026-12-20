@@ -84,7 +84,10 @@ function financeWhy(F, pf, s, total, x) {
   const f = s.fund;
   if ((f?.cr?.n ?? 99) > N_MIN) why.push(`Bonität zu schwach (Note ${RATINGS[f?.cr?.n] ?? '–'}, nötig mindestens BB−)`);
   const V = C.valueOf(pf, s);
-  if (total > L.maxPct * V) why.push(`Kaufpreis ${mio(total)} – höchstens ${pctS(L.maxPct)} des eigenen Werts (${mio(L.maxPct * V)})`);
+  // Buchhaltung Stufe 5: Kaufpreis gegen eigenen Wert plus Kreditrahmen (Verschuldungsziel, mindestens „mittel“, abzüglich
+  // heutiger Nettoschulden) – die Verschuldung danach prüft die nächste Regel
+  const room = Math.max(0, Number(F.accCreditRoom?.(pf, s)) || 0);
+  if (total > L.maxPct * V + room) why.push(`Kaufpreis ${mio(total)} – höchstens ${pctS(L.maxPct)} des eigenen Werts (${mio(L.maxPct * V)})${room > 0 ? ` plus Kreditrahmen (${mio(room)})` : ''}`);
   if (f?.bs && !f.bs.bank) {
     const m = metrics(s);
     const tb = x.stock.fund?.bs;

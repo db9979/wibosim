@@ -38,7 +38,7 @@ export const FEATURE_GROUPS = [
     'firmRanking', 'firmLeague', 'firmAdhoc', 'firmAgm', 'firmOffer', 'firmWithdraw', 'firmLobby', 'firmProject', 'firmCrisis', 'firmStaff', 'firmSite', 'firmHedge', 'firmBrand',
     'firmIday', 'firmQuestion', 'firmAnswer', 'firmSubsidy', 'firmBid', 'firmBond', 'firmPartner', 'firmPreDiv', 'firmTopUp', 'firmBonds', 'firmTenders', 'firmProduct', 'firmScDecide', 'firmScAuto', 'firmScSupplier', 'firmScLogistics', 'firmScSales', 'firmRole', 'firmScB2b', 'scIndexView', 'firmKey',
     'firmBuy', 'firmPress', 'firmPressDraft', 'firmPressReport', 'firmPatent', 'firmClient', 'firmActivist', 'firmActStatement', 'firmCallAnswer', 'firmEsg', 'firmAbroad', 'firmSubs',
-    'firmLabor', 'firmGrowth', 'firmLegacy', 'firmNet', 'firmCouncilPropose', 'firmMentor', 'firmBank', 'firmAnlass']],
+    'firmLabor', 'firmGrowth', 'firmLegacy', 'firmNet', 'firmCouncilPropose', 'firmMentor', 'firmBank', 'firmLiq', 'firmAnlass']],
   ['Handel', ['order', 'cancel', 'cancelAll', 'tender', 'squeezeOut', 'ipoSubscribe', 'watch', 'alertAdd', 'alertEdit', 'alertDel', 'plan']],
   ['Hebelprodukte', ['derivs', 'derivQuote', 'derivOrder']],
   ['Information', ['company', 'chart', 'candles', 'calendar', 'briefing', 'indexDetail', 'curve', 'chronicle', 'formerList', 'population', 'regulator', 'ipoList',

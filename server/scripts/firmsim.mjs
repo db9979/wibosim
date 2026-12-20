@@ -91,6 +91,11 @@ async function runJob(job) {
   const clock = { t: job.t0 };
   Date.now = () => clock.t;
   const { settings } = await import('../src/settings.js');
+  // je Seed reproduzierbar (FIRMA-BUCHHALTUNG.md, Abschnitt 18): Kennungen aus einer festen Folge statt aus dem
+  // Zufall des Betriebssystems (Reihenfolge in Listen und Maps hing sonst vom Lauf ab)
+  const { setUidSource } = await import('../src/util.js');
+  let uidN = job.seed * 7919;
+  setUidSource((n) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] = (Math.imul(uidN++, 2654435761) >>> 24) & 255; return b; });
   settings.news.enabled = false;
   const dayMs = 60_000;
   const season = SEASON_LEN[mode] ?? 20;

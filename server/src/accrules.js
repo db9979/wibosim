@@ -538,6 +538,41 @@ export function indexUnits(drv, st) {
   }
 }
 
+// ====================================================================== Stufe 5: Investition, Kapazität, Liquidität (Abschnitt 18)
+/**
+ * Wachstum aus Erweiterungsinvestitionen (ersetzt auf Stufe 5 den pauschalen Wachstumsaufschlag des Hebels
+ * „Verschuldung“). Die gebauten Erweiterungen bilden einen Bestand (Erweiterungskapital, verliert je Quartal 1/XS_LIFE);
+ * sein Verhältnis zum Jahres-EBITDA bestimmt das Wachstumsziel über die Kurve GI_CURVE. Die Kurve geht genau durch die
+ * bisherigen Hebelpunkte (Verschuldungsziel levT × EBITDA investiert ergab den Aufschlag boost: 0,8 zu 0,4 %, 2 zu 1,3 %,
+ * 3,5 zu 2,5 %), darüber flacher bis GI_MAX. Je Abschluss wandert das Wachstum um GI_STEP der Lücke zum Ziel (beim
+ * Umstellen startet der Bestand bei levT × EBITDA, das Wachstum beim Hebelwert – kein Sprung, kein Drift).
+ */
+export const GI_MAX = 0.03, GI_STEP = 0.25, XS_LIFE = 40, XS_TAU = 4;
+export const GI_CURVE = [[0, 0], [0.8, 0.004], [2, 0.013], [3.5, 0.025], [5, GI_MAX]];
+/** Wachstumsziel aus Erweiterungskapital je Jahres-EBITDA (stückweise linear, oben bei GI_MAX begrenzt) */
+export function giOf(k) {
+  if (!(k > 0)) return 0;
+  for (let i = 1; i < GI_CURVE.length; i++) {
+    const [x0, y0] = GI_CURVE[i - 1], [x1, y1] = GI_CURVE[i];
+    if (k <= x1) return y0 + ((k - x0) / (x1 - x0)) * (y1 - y0);
+  }
+  return GI_MAX;
+}
+/**
+ * Kapazitätsdruck: Auslastung deutlich über dem Plan (d > 1 + CAP_D) verlangt je Quartal CAP_K × (d − 1 − CAP_D) der
+ * Sachanlagen zusätzlich (Bedarf, ohne eigenen Wachstumsbeitrag – die Nachfrage steckt schon im Plan)
+ */
+export const CAP_K = 0.25, CAP_D = 0.05;
+/** Zahlungsziele: Forderungen und Verbindlichkeiten laufen in so vielen Handelstagen auf ihren Zielbestand */
+export const PAY_TAU = 10;
+/**
+ * Liquidität: Warnung, wenn Kasse plus freie Kreditlinie unter warnK × Kosten eines Quartals fallen; Überziehung der
+ * Linie kostet pen (p. a.); Frist grace Handelstage, einmal um ext verlängert, wenn die Lücke mindestens halbiert ist.
+ * Umschulden (Linie in Laufzeitkredit, Gebühr fee) nur bei Verschuldung höchstens levMax × EBITDA und Note besser als
+ * Index nMax (wie die Kreditauflagen in firmrisk.COV); Notverkauf höchstens sellK der Sachanlagen mit sellDisc Abschlag.
+ */
+export const LIQ = { warnK: 0.25, pen: 0.08, grace: 10, ext: 5, fee: 0.02, levMax: 4, nMax: 14, sellK: 0.25, sellDisc: 0.15 };
+
 /**
  * Umbau der Treiber von Stufe 3 auf Stufe 4 (rein; das Plan-Ergebnis bleibt genau gleich):
  * 1. Personal folgt dem Absatz: die Lohnsumme wird Lohn je Einheit der Grundlinie (Mitarbeitende = Lohnsumme / Lohn);

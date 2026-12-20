@@ -20,6 +20,8 @@ const SWITCH = arg('--wechsel', 0), FROM = arg('--von', 2), AUTO = arg('--auto',
 // --b4 1: Stufe 4b (Vorräte aus Bewegungen, Preis und Menge, Segmente, Anlaufkurve; Tabelle „Stufe 4b“);
 // --b4wechsel Q: Stufe 4b erst nach Quartal Q einschalten (Umstellung im laufenden Spiel)
 const B4 = arg('--b4', 0), B4SWITCH = arg('--b4wechsel', 0);
+// --acc 5: Forderungen und Verbindlichkeiten mit Zahlungsziel, Liquidität mit Frist, Investition nach Kapazität (Tabelle
+// „Stufe 5“; schließt 4b ein). Mit --wechsel Q --von 4 --b4 1 Umstellung von 4b auf 5 im laufenden Spiel.
 
 function mulberry32(a) {
   return function () {
@@ -156,6 +158,7 @@ const per = firms.map((x) => {
     once: (x.pf.acc?.hist ?? []).reduce((a, r) => a + (r.once ?? 0), 0), onceWhy: Object.entries((x.pf.acc?.hist ?? []).reduce((o, r) => { for (const [k, v] of Object.entries(r.bridge?.gv ?? {})) if (!['markt', 'abschreibung', 'zinsen', 'steuern', 'investition'].includes(k)) o[k] = (o[k] ?? 0) + v; return o; }, {})).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).slice(0, 3).map(([k, v]) => `${k} ${(v / 1e6).toFixed(1)}`).join(', '),
     b4: x.pf.acc?.p4?.b ? { px: x.pf.acc.drv.lines.base.P / (x.pf.acc.drv.lines.base.Pref || 1), inv: x.pf.acc.bal.UV_VOR ?? 0, invT: x.pf.acc.p4.b.invT, hist: x.pf.acc.p4.b.hist, ramp: (x.pf.acc.p4.b.ramp ?? []).reduce((t, r) => t + r.e, 0), segs: Object.entries(x.pf.acc.drv.lines).filter(([id]) => ['ausland', 'toechter', 'zukauf', 'staat', 'kunden', 'b2b'].includes(id)).map(([id, l]) => `${id} ${((l.Q * l.P) / 1e6).toFixed(1)}`).join(', ') } : null, e4bfail: x.pf.acc?.e4bfail?.why ?? null,
     revLedSum: (s?.fund?.quarters ?? []).filter((q) => Number.isFinite(q.revLed)).reduce((a, q) => a + q.revLed, 0), revOldSum: (s?.fund?.quarters ?? []).filter((q) => Number.isFinite(q.revLed)).reduce((a, q) => a + (q.revOld ?? q.revenue), 0),
+    p5: x.pf.acc?.p5 ? { gI: x.pf.acc.p5.gI, liq: x.pf.acc.p5.liq?.state ?? null, cases: x.pf.acc.p5.liq?.n ?? 0, dead: x.pf.acc.p5.liq?.case?.dead ?? null, hist: x.pf.acc.p5.hist ?? [], ford: x.pf.acc.bal.UV_FORD ?? 0, lul: -(x.pf.acc.bal.VB_LUL ?? 0), g: s?.fund?.g ?? null } : null, e5fail: x.pf.acc?.e5fail?.why ?? null,
     p4: !!x.pf.acc?.p4, e4fail: x.pf.acc?.e4fail?.why ?? null, lines: x.pf.acc?.p4 ? Object.keys(x.pf.acc.drv?.lines ?? {}).length : null,
     revRatio: (() => { const qs = (s?.fund?.quarters ?? []).filter((q) => Number.isFinite(q.revLed) && (q.revOld ?? q.revenue) > 0); return qs.length ? qs.reduce((a, q) => a + q.revLed / (q.revOld ?? q.revenue), 0) / qs.length : null; })(),
     revSeries: (s?.fund?.quarters ?? []).filter((q) => Number.isFinite(q.revLed) && (q.revOld ?? q.revenue) > 0).map((q) => Math.round((q.revLed / (q.revOld ?? q.revenue)) * 100) / 100),
@@ -181,6 +184,11 @@ if (B4) {
   console.log('');
   console.log('Stufe 4b: Firma  umgestellt  Nachfrage d  Preis/Bezug  Umsatz Hauptbuch / alt (Mittel; Reihe)          Vorräte / Ziel (Mio. €)  Anlauf offen  Segmente (Mio. €/Q)');
   for (const r of per) console.log(`          ${r.sym.padEnd(6)} ${r.b4 ? 'ja        ' : r.e4bfail ? 'Rückfall  ' : 'nein      '} ${r.d == null ? '–' : r.d.toFixed(3).padStart(6)}      ${r.b4 ? r.b4.px.toFixed(3) : '–'}        ${r.revRatio == null ? '–' : r.revRatio.toFixed(3)} (${r.revSeries.join(' ')})   ${r.b4 ? `${M(r.b4.inv)} / ${M(r.b4.invT)}` : '–'}   ${r.b4 ? M(r.b4.ramp) : '–'}   ${r.b4?.segs || '–'}`);
+}
+if (STAGE >= 5) {
+  console.log('');
+  console.log('Stufe 5: Firma  umgestellt  Wachstum g / aus Investitionen  Liquidität (Fälle)  Forderungen / Lieferanten (Mio. €)  letzte Quartale: Bedarf / Investition (Mio. €), Zahlungsziel Kunden / Lieferanten (Tage)');
+  for (const r of per) console.log(`         ${r.sym.padEnd(6)} ${r.p5 ? 'ja        ' : r.e5fail ? 'Rückfall  ' : 'nein      '} ${r.p5 ? `${((r.p5.g ?? 0) * 100).toFixed(2).padStart(6)} % / ${(r.p5.gI * 100).toFixed(2).padStart(5)} %` : '–'}       ${r.p5 ? `${r.p5.liq} (${r.p5.cases})` : '–'}            ${r.p5 ? `${M(r.p5.ford)} / ${M(r.p5.lul)}` : '–'}        ${r.p5 ? r.p5.hist.map((h) => `${(h.need / 1e6).toFixed(1)}/${(h.inv / 1e6).toFixed(1)} ${h.dso}/${h.dpo}`).join(' · ') : '–'}`);
 }
 Date.now = realNow;
 console.log(JSON.stringify({ firms: firms.length, quarters: QUARTERS, issues: issues.length, eqMax, kbAvg: kb.reduce((a, x) => a + x, 0) / Math.max(1, kb.length), msDay: dayMs / Math.max(1, days), per }));

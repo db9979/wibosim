@@ -201,7 +201,11 @@ export function result(acc) { let x = 0; for (const [k, b] of Object.entries(acc
 /** Eigenkapital: EK-Konten plus laufendes Ergebnis */
 export function equity(acc) { let x = 0; for (const [k, b] of Object.entries(acc.bal)) if (R.isEK(k) || R.isPL(k)) x -= b; return x; }
 /** Stufe 4: Ergebnis der Tagesbuchungen des laufenden Quartals (Forderungen minus Verbindlichkeiten des Quartals) */
-export function clearNet(acc) { return (acc?.bal?.UV_ABR ?? 0) + (acc?.bal?.VB_ABR ?? 0) + (acc?.p4?.b?.mv ?? 0); }
+export function clearNet(acc) {
+  const base = (acc?.bal?.UV_ABR ?? 0) + (acc?.bal?.VB_ABR ?? 0);
+  // Stufe 5: Tagesgeschäft an echte Forderungen und Verbindlichkeiten – das offene Ergebnis führt p5.open
+  return acc?.p5 ? base + (acc.p5.open ?? 0) : base + (acc?.p4?.b?.mv ?? 0);
+}
 /** Wertbrücke: Nettofinanzposition minus Bezugswert (nur wertrelevante Buchungen, Abschnitt 4) */
 export function nfpBridge(acc) { return (acc.bal.KASSE ?? 0) - finDebt(acc) - (acc.nfpRef ?? 0); }
 /** Finanzschulden (Bank, Linie, Anleihen, Investitionskredite) */
@@ -476,7 +480,8 @@ export function ensureAll(F, opts = {}) {
 }
 
 /** nach einer Zahlung: Kasse nie unter 0 (Kreditlinie) */
-function keepCash(a, day) { if ((a.bal.KASSE ?? 0) < 0) treasury(a, { minCash: 0, rcfMax: rcfMaxOf(a), repay: false, day }); }
+// Stufe 5: über den Rahmen hinaus wird die Linie überzogen (Liquiditätslücke mit Frist) statt still ein Bankkredit
+function keepCash(a, day) { if ((a.bal.KASSE ?? 0) < 0) treasury(a, { minCash: 0, rcfMax: a.p5 ? Infinity : rcfMaxOf(a), repay: false, day }); }
 
 /**
  * Haken aus credit.js (nur Spielerfirmen): kind 'payout' | 'capital' | 'buyback' | 'wc' | 'acq' | 'earnings' | 'sanierung'.
@@ -564,6 +569,12 @@ function wcSync(a, dNWC, parts, day, full = false, pf = null) {
   if (a.p4?.b && full) {
     if (Number.isFinite(parts.inv)) { a.p4.b.invT = Math.max(0, parts.inv); a.p4.b.sv0 = safetyVal(pf); }
     delete tgt.UV_VOR;
+  }
+  // Stufe 5: Forderungen und Verbindlichkeiten entstehen aus Rechnungen und Zahlungen – die Lieferkette setzt nur das Ziel
+  if (a.p5 && full) {
+    if (Number.isFinite(tgt.UV_FORD)) a.p5.T.ford = Math.max(0, tgt.UV_FORD);
+    if (Number.isFinite(tgt.VB_LUL)) a.p5.T.lul = Math.max(0, -tgt.VB_LUL);
+    delete tgt.UV_FORD; delete tgt.VB_LUL;
   }
   const lines = [];
   let tot = 0;
@@ -764,6 +775,8 @@ export function syncStock(F, s) {
 function switchStage(F, pf) {
   const s = F.stockOf(pf);
   if (!s?.fund?.bs || s.fund.bs.bank) return;
+  // Stufe 5 zuerst zurücknehmen, wenn die Einstellung tiefer steht (vor Stufe 4b und 4)
+  if (pf.acc?.p5 && !on5(F)) deactivate5(F, pf);
   if (stage(F) >= 2 && !s.fund.bs.accV && !pf.acc?.e2fail) activate(F, pf, s);
   else if (stage(F) < 2 && s.fund.bs.accV) deactivate(F, pf, s);
   // Stufe 3: Konsens aus der Plan-GuV (umgestellte Firmen ohne Rückfall)
@@ -775,6 +788,8 @@ function switchStage(F, pf) {
   // Stufe 4b (Schalter firmAcc4b): Bestände aus Bewegungen, Preis und Menge, Segmente, Anlaufkurve
   if (pf.acc?.p4?.b && !on4b(F)) deactivate4b(F, pf);
   else if (on4b(F) && plan4Of(F, pf, s) && !pf.acc.p4.b && !pf.acc.e4bfail) activate4b(F, pf, s);
+  // Stufe 5: Zahlungsziele, Liquidität, Investition nach Kapazität, Wachstum aus Investitionen
+  if (on5(F) && plan4bOf(F, pf, s) && !pf.acc.p5 && !pf.acc.e5fail) activate5(F, pf, s);
 }
 
 /** Sachanlagen des Bestands (Eröffnung als Saldo) auf Anlagenarten mit eigener Nutzungsdauer verteilen */
@@ -921,7 +936,7 @@ function treasuryPath(F, pf, s, o) {
   steer(a, b, want, { day, sector: pf.sector, why: 'treasury' });
 }
 /** Nettoschulden (mit Überleitung) auf want bringen: investieren bzw. Anlagen verkaufen, dann Kasse und Kredite ordnen */
-function steer(a, b, want, { day, why = 'treasury', apply = true } = {}) {
+function steer(a, b, want, { day, why = 'treasury', apply = true, tag = 'Verschuldungsziel' } = {}) {
   const now = effNdOf(a, b);
   const minCash = minCashOf(a);
   const out = { invest: 0, sell: 0, borrow: 0, repay: 0 };
@@ -941,9 +956,9 @@ function steer(a, b, want, { day, why = 'treasury', apply = true } = {}) {
   out.debtAfter = debt0 + out.borrow - out.repay;
   out.ndAfter = out.debtAfter - (k - out.repay);
   if (!apply) return out;
-  if (out.borrow > 0) post(a, { why, kind: 'fin', cf: 'fin', day, text: 'Laufzeitkredit aufgenommen (Verschuldungsziel)', lines: [['KASSE', out.borrow], ['FK_BANK', -out.borrow]] });
-  if (out.invest > 0) capex(a, { what: R.ANL_KINDS.erweiterung.label, cost: out.invest, life: R.ANL_KINDS.erweiterung.life, why: 'investition', pool: 'erweiterung', day, text: 'Erweiterungsinvestition (Verschuldungsziel)' });
-  if (out.sell > 0) sellAv(a, out.sell, { why: 'investition', day, text: 'Anlagenverkauf (Verschuldungsziel)' });
+  if (out.borrow > 0) post(a, { why, kind: 'fin', cf: 'fin', day, text: `Laufzeitkredit aufgenommen (${tag})`, lines: [['KASSE', out.borrow], ['FK_BANK', -out.borrow]] });
+  if (out.invest > 0) capex(a, { what: R.ANL_KINDS.erweiterung.label, cost: out.invest, life: R.ANL_KINDS.erweiterung.life, why: 'investition', pool: 'erweiterung', day, text: `Erweiterungsinvestition (${tag})` });
+  if (out.sell > 0) sellAv(a, out.sell, { why: 'investition', day, text: `Anlagenverkauf (${tag})` });
   let rest = out.repay;
   for (const kk of ['FK_RCF', 'FK_BANK']) {
     const x = Math.min(rest, Math.max(0, -(a.bal[kk] ?? 0)));
@@ -959,7 +974,9 @@ export function onLever(F, pf, s, levT, { apply = true } = {}) {
   const a = pf.acc, b = s.fund.bs;
   const e = Math.max(0, (b.ebitdaQ ?? []).reduce((t, x) => t + x, 0));
   const now = effNdOf(a, b);
-  const want = now + (levT * e - now) * 0.5;
+  // Stufe 5: das Verschuldungsziel ist Ziel und Rahmen der Erweiterungen (gebaut im Abschluss, treasury5) – nicht sofort investieren; liegt die Firma über dem
+  // neuen Rahmen, tilgt sie wie bisher den halben Weg (Anlagenverkauf, wenn die Kasse nicht reicht)
+  const want = plan5Of(F, pf, s) ? (now > levT * e ? now + (levT * e - now) * 0.5 : now) : now + (levT * e - now) * 0.5;
   try {
     const out = steer(a, b, want, { day: F.g.day, apply });
     if (apply) mirror(pf, s);
@@ -1174,6 +1191,8 @@ export function daily3(F, pf) {
   if (plan4Of(F, pf, s)) {
     // Stufe 4: Treiber abgleichen, Anteil des Tages buchen
     if (sync4(F, pf, s)) { try { daily4(F, pf, s); } catch (e) { pf.acc.err = (pf.acc.err ?? 0) + 1; console.warn('[buchhaltung/tag]', pf.id, e.message); } }
+    // Stufe 5: Liquidität des Tages (Warnung, Überziehung mit Frist, Zahlungsunfähigkeit)
+    if (pf.acc?.p5) liq5(F, pf, s);
   } else if (planOf(F, pf, s)) sync3(F, pf, s);
 }
 
@@ -1474,13 +1493,13 @@ function daily4(F, pf, s) {
   if (p4.lastDay === day) return;
   const per = perOf(F, pf, s);
   const b = plan4bOf(F, pf, s) ? p4.b : null;
-  const { p, U, inv } = b ? postPlan4b(F, pf, a, b, 1 / per, day) : postPlan(a, 1 / per, day, 'Tagesgeschäft');
+  const { p, U, inv, cash: pay } = b && a.p5 ? postPlan5(F, pf, a, b, 1 / per, day) : b ? postPlan4b(F, pf, a, b, 1 / per, day) : postPlan(a, 1 / per, day, 'Tagesgeschäft');
   const d = Number.isFinite(a.drv.d) ? a.drv.d : 1;
   const lines = {};
   for (const [id, l] of Object.entries(a.drv.lines ?? {})) lines[id] = Math.round(((l.Q ?? 0) * (id === 'base' ? d : 1) * (l.P ?? 0)) / per);
   const cost = {};
   for (const kk of ['MAT', 'PERS', 'ENER', 'LOG', 'FUE', 'MKT', 'STO', 'SBA', 'KAL']) if (p[kk]) cost[kk] = Math.round(p[kk] / per);
-  p4.today = { day, per, U: Math.round(U), lines, cost, afa: Math.round(p.afa / per), zins: Math.round(p.zins / per), tax: Math.round(p.tax / per), ni: Math.round(p.ni / per), ebitda: Math.round(p.ebitda / per), ...(inv ? { inv } : {}) };
+  p4.today = { day, per, U: Math.round(U), lines, cost, afa: Math.round(p.afa / per), zins: Math.round(p.zins / per), tax: Math.round(p.tax / per), ni: Math.round(p.ni / per), ebitda: Math.round(p.ebitda / per), ...(inv ? { inv } : {}), ...(pay ? { pay } : {}) };
   p4.lastDay = day;
   p4.days = (p4.days ?? 0) + 1;
 }
@@ -1552,15 +1571,17 @@ export function deactivate4(F, pf) {
 // Nichts davon ändert Konsens, Kasse zum Abschluss oder Wertbrücke: Umstellen und Zurückschalten sind sprungfrei.
 
 /** Stufe 4b eingeschaltet (Einstellung firmAcc4b, nur mit Stufe 4) */
-export const on4b = (F) => stage(F) >= 4 && F?.cfg?.firmAcc4b === true;
+export const on4b = (F) => stage(F) >= 5 || (stage(F) >= 4 && F?.cfg?.firmAcc4b === true);   // Stufe 5 schließt 4b ein
 /** Firma ist auf Stufe 4b umgestellt */
 export function plan4bOf(F, pf, s = F?.stockOf?.(pf)) { return on4b(F) && !!pf?.acc?.p4?.b && plan4Of(F, pf, s); }
 /** Wert des Sicherheitsbestands der Lieferkette (€): Bedarf je Vorprodukt × Bestandstage (wie firmsc.stockValue) */
 function safetyVal(pf) {
   const x = pf?.sc;
   if (!x?.plan?.need || !x.stock) return 0;
+  // Stufe 5: Bedarf je Vorprodukt = Materialverbrauch des Hauptbuchs (eine Größe für Einkauf und Bilanz)
+  const need = (pf.acc?.p5 ? useOf(pf) : null) ?? x.plan.need;
   let v = 0;
-  for (const [i, n] of Object.entries(x.plan.need)) v += (n * Math.max(0, x.stock[i]?.days ?? 0)) / RT_QD;
+  for (const [i, n] of Object.entries(need)) v += (n * Math.max(0, x.stock[i]?.days ?? 0)) / RT_QD;
   return Number.isFinite(v) ? v : 0;
 }
 /** Zielbestand der Vorräte heute (€): Stichtag der Lieferkette plus Änderung des Sicherheitsbestands seither */
@@ -1650,6 +1671,7 @@ export function activate4b(F, pf, s = F.stockOf(pf)) {
 export function deactivate4b(F, pf, { resync = true } = {}) {
   const a = pf?.acc, b = a?.p4?.b;
   if (!b) return false;
+  if (a.p5) deactivate5(F, pf);
   const day = F.g.day ?? null;
   try {
     const mv = b.mv ?? 0;
@@ -1680,6 +1702,7 @@ export function deactivate4b(F, pf, { resync = true } = {}) {
 function close4(F, pf, s, ni, extra) {
   const a = pf.acc, p4 = a.p4, g = F.g, day = g.day ?? null, f = s.fund, b = f.bs, q = extra?.ev?.quarter ?? f.quarters?.at(-1);
   const b4 = plan4bOf(F, pf, s) ? p4.b : null;
+  const p5 = b4 && a.p5 ? a.p5 : null;
   const vb = -(a.bal.VB_SONST ?? 0);
   if (vb > 0) cash(a, 'VB_SONST', -vb, { why: 'steuern', kind: 'op', day, text: 'Steuern des Vorquartals gezahlt' });
   payDividend(a, Infinity, { day });
@@ -1722,17 +1745,20 @@ function close4(F, pf, s, ni, extra) {
     const tgt = { UV_VOR: (MAT * d.dio) / 91, UV_FORD: (U * d.dso) / 91, VB_LUL: -((MAT + ENER + LOG) * d.dpo) / 91 };
     // Stufe 4b: Vorräte aus Bewegungen – die Tage setzen nur den Zielbestand des Einkaufs
     if (b4) { b4.invT = Math.max(0, tgt.UV_VOR); delete tgt.UV_VOR; }
+    // Stufe 5: Forderungen und Verbindlichkeiten aus Rechnungen und Zahlungen – die Tage setzen nur das Ziel
+    if (p5) { p5.T.ford = Math.max(0, tgt.UV_FORD); p5.T.lul = Math.max(0, -tgt.VB_LUL); delete tgt.UV_FORD; delete tgt.VB_LUL; }
     const wl = [];
     let tot = 0;
     for (const [kk, v] of Object.entries(tgt)) { const dd = v - (a.bal[kk] ?? 0); if (Math.abs(dd) > 1e-6) { wl.push([kk, dd]); tot += dd; } }
     if (wl.length) post(a, { why: 'umlauf', kind: 'op', cf: 'lfd', day, text: 'Umlaufvermögen (Tage)', lines: [...wl, ['KASSE', -tot]] });
   }
   keepCash(a, day);
-  treasury3(F, pf, s, { e: extra?.e ?? 0, day });
+  if (p5) treasury5(F, pf, s, { e: extra?.e ?? 0, day }); else treasury3(F, pf, s, { e: extra?.e ?? 0, day });
   // Umsatz je Linie (für Bericht und Anzeige)
   const erl = {};
   for (const [key, x] of Object.entries(a.q.rows)) { const [k, , kind] = key.split('|'); if (k.startsWith('ERL.') && kind !== 'abschluss') erl[k.slice(4)] = (erl[k.slice(4)] ?? 0) - x; }
   const rep = closeQuarter(a, { day, at: null, label: q?.label ?? null });
+  if (p5) close5(F, pf, s, rep, q);
   const shares = Math.max(1, s.shares ?? 1);
   rep.adj = r2(ni); rep.once = r2(once); rep.abw = r2(abw); rep.dev = r2((dQ * (l.P ?? 0)) / Math.max(1, Ub)); rep.plan = roundObj(p); rep.erl = roundObj(erl); rep.s4 = true;
   if (q) {
@@ -1768,6 +1794,352 @@ function close4(F, pf, s, ni, extra) {
   p4.days = 0;
   sync4(F, pf, s);
   return rep;
+}
+
+// ====================================================================== Stufe 5: Investition, Kapazität, Liquidität (Abschnitt 18)
+// Ab firmAcc = 5 (mit Stufe 4b, die Stufe 5 immer einschließt): Umsatz und Kosten des Tages laufen an echte Forderungen
+// und Verbindlichkeiten (UV_FORD, VB_LUL); Kundschaft zahlt und Lieferanten werden bezahlt, sobald das Zahlungsziel
+// erreicht ist (Bestände laufen in PAY_TAU Handelstagen auf ihren Zielbestand aus Tagen bzw. Lieferkette) – die Kasse
+// bewegt sich täglich. Reicht die Kreditlinie nicht, wird sie überzogen: Das ist die Liquiditätslücke (Zahlungsunfähigkeit
+// droht) mit Warnung, Überziehungszins, Frist und Antworten (umschulden, Anlagen verkaufen, Kapitalerhöhung); ohne Abhilfe
+// bis zur Frist ist die Firma zahlungsunfähig und insolvent. Erweiterungsinvestitionen folgen dem Kapazitätsbedarf
+// (geplantes Wachstum und Auslastung) statt dem Pfad des Verschuldungsziels; das Verschuldungsziel ist nur noch der
+// Kreditrahmen. Wachstum kommt aus diesen Investitionen statt pauschal aus dem Hebel „Verschuldung“.
+
+/** Stufe 5 eingeschaltet (Einstellung firmAcc = 5) */
+export const on5 = (F) => stage(F) >= 5;
+/** Firma ist auf Stufe 5 umgestellt */
+export function plan5Of(F, pf, s = F?.stockOf?.(pf)) { return on5(F) && !!pf?.acc?.p5 && plan4bOf(F, pf, s); }
+/** Kosten eines Quartals mit Zahlung (Plan, ohne Abschreibungen) */
+const costQOf = (p) => Math.max(0, (p.U ?? 0) - (p.ebitda ?? 0)) + Math.max(0, p.zins ?? 0);
+/** Liquidität heute: Kasse, Kreditlinie (Rahmen, gezogen), Lücke (Überziehung), Reserve, Reichweite in Handelstagen */
+export function liqOf(a, per = 63) {
+  const max = rcfMaxOf(a), rcf = Math.max(0, -(a.bal.FK_RCF ?? 0)), cash = Math.max(0, a.bal.KASSE ?? 0);
+  const gap = Math.max(0, rcf - max), reserve = cash + Math.max(0, max - rcf);
+  const costQ = a.drv ? costQOf(R.planGuv(a.drv)) : 0;
+  return { cash, rcf, max, gap, reserve, costQ, days: costQ > 0 ? (reserve / costQ) * per : null };
+}
+/** Überziehung der Kreditlinie aus der Kasse zurückführen (Kontokorrent: Eingänge tilgen zuerst die Überziehung) */
+function cureGap(a, day) {
+  const x = Math.min(liqOf(a).gap, Math.max(0, a.bal.KASSE ?? 0));
+  if (x > 1e-6) post(a, { why: 'treasury', kind: 'fin', cf: 'fin', day, text: 'Überziehung der Kreditlinie zurückgeführt', lines: [['FK_RCF', x], ['KASSE', -x]], quiet: true });
+  return x;
+}
+/** Materialverbrauch des Hauptbuchs je Vorprodukt (€ je Quartal; Anteile aus dem Bedarf der Lieferkette) */
+export function useOf(pf) {
+  const need = pf?.sc?.plan?.need, a = pf?.acc;
+  if (!need || !a?.drv) return null;
+  const tot = Object.values(need).reduce((t, n) => t + Math.max(0, n), 0);
+  if (!(tot > 0)) return null;
+  const mat = Math.max(0, R.planGuv(a.drv).MAT);
+  return Object.fromEntries(Object.entries(need).map(([i, n]) => [i, (mat * Math.max(0, n)) / tot]));
+}
+
+/**
+ * Tagesbuchung auf Stufe 5: wie Stufe 4b (Verbrauch aus dem Lager, Einkauf zum Zielbestand), aber an echte Forderungen
+ * und Verbindlichkeiten; danach zahlen Kundschaft und Firma so, dass beide Bestände in PAY_TAU Handelstagen ihr Ziel
+ * erreichen. Das offene Tagesergebnis führt p5.open (für die Bilanz der Aktie wie auf Stufe 4).
+ */
+function postPlan5(F, pf, a, b, k, day) {
+  const p5 = a.p5, p = R.planGuv(a.drv);
+  const { rev, cost } = planLines(a.drv, p, k);
+  const U = -rev.reduce((t, l) => t + l[1], 0), C = cost.reduce((t, l) => t + l[1], 0);
+  const use = Math.max(0, cost.find((l) => l[0] === 'MAT')?.[1] ?? 0);
+  const S0 = Math.max(0, a.bal.UV_VOR ?? 0), T = invTarget(pf, b);
+  const buy = Math.max(0, use + (T - S0) / R.INV_TAU);
+  const ford0 = a.bal.UV_FORD ?? 0, lul0 = -(a.bal.VB_LUL ?? 0), inflow = C - use + buy;
+  post(a, { why: 'markt', kind: 'op', day, text: 'Tagesgeschäft (Rechnungen an Kundschaft, Rechnungen der Lieferanten)', lines: [...rev, ...cost, ['UV_FORD', U], ['VB_LUL', -inflow], ['UV_VOR', buy - use]], quiet: true });
+  p5.open = (p5.open ?? 0) + U - C;
+  b.q ??= { in: 0, out: 0 };
+  b.q.in += buy; b.q.out += use;
+  // Zahlungen: Eingang und Ausgang so, dass die Bestände in PAY_TAU Tagen ihr Ziel erreichen
+  const Tf = Math.max(0, p5.T?.ford ?? ford0), Tl = Math.max(0, p5.T?.lul ?? lul0);
+  const coll = Math.max(0, Math.min(ford0 + U, U + (ford0 - Tf) / R.PAY_TAU));
+  const pay = Math.max(0, Math.min(lul0 + inflow, inflow + (lul0 - Tl) / R.PAY_TAU));
+  if (coll || pay) post(a, { why: 'markt', kind: 'op', cf: 'lfd', day, text: 'Zahlungseingang der Kundschaft, Zahlung an Lieferanten', lines: [['KASSE', coll - pay], ['UV_FORD', -coll], ['VB_LUL', pay]], quiet: true });
+  keepCash(a, day);
+  cureGap(a, day);
+  p5.q ??= { coll: 0, pay: 0 };
+  p5.q.coll += coll; p5.q.pay += pay;
+  return { p, U, inv: { in: Math.round(buy), out: Math.round(use), stock: Math.round(a.bal.UV_VOR ?? 0), T: Math.round(T) }, cash: { in: Math.round(coll), out: Math.round(pay) } };
+}
+
+/**
+ * Umstellen auf Stufe 5 (Stufe 4b aktiv): Forderungen und Verbindlichkeiten des laufenden Quartals werden echte
+ * Forderungen bzw. Verbindlichkeiten (ohne Zahlung), Zielbestände = heutige Bestände vor dem Quartal, Wachstum aus
+ * Investitionen startet beim heutigen Aufschlag des Hebels „Verschuldung“ (Erweiterungskapital = Verschuldungsziel ×
+ * Jahres-EBITDA, wie es der bisherige Pfad investiert hat), Sicherheitsbestand nach Materialverbrauch des
+ * Hauptbuchs. Sprungprüfung wie Stufe 4b; sonst bleibt die Firma auf Stufe 4b (acc.e5fail) mit Meldung.
+ */
+export function activate5(F, pf, s = F.stockOf(pf)) {
+  if (!on5(F) || !plan4bOf(F, pf, s) || pf.acc.p5) return false;
+  const a = pf.acc, g = F.g, day = g.day ?? 0, b = a.p4.b;
+  const pre = jumpProbe(g, s);
+  const g0 = s.fund.g, mv0 = b.mv ?? 0, sv00 = b.sv0 ?? 0;
+  let done = null;
+  try {
+    const open = clearNet(a);
+    const ua = a.bal.UV_ABR ?? 0, va = a.bal.VB_ABR ?? 0;
+    const T = { ford: Math.max(0, a.bal.UV_FORD ?? 0), lul: Math.max(0, -(a.bal.VB_LUL ?? 0)) };
+    const sv = safetyVal(pf);
+    a.p5 = { day, open: 0, T, gI: M.DEBT[pf.levers?.debt]?.boost ?? 0, xs: Math.max(0, s.fund.bs.levT ?? 0) * Math.max(0, ebitdaYr(s.fund.bs)), liq: { state: 'ok', case: null, warnQ: null, n: 0, log: [] }, q: { coll: 0, pay: 0 }, hist: [] };
+    if (ua || va) { post(a, { why: 'markt', kind: 'op', day, text: 'Umstellung: Forderungen und Verbindlichkeiten des Quartals mit Zahlungsziel', lines: [['UV_FORD', ua], ['UV_ABR', -ua], ['VB_LUL', va], ['VB_ABR', -va]], quiet: true }); done = { ua, va }; }
+    a.p5.open = open;
+    b.mv = 0;
+    // Sicherheitsbestand nach Materialverbrauch des Hauptbuchs: Zielbestand der Vorräte bleibt heute gleich
+    b.sv0 = sv00 + safetyVal(pf) - sv;
+    if (Math.abs(clearNet(a) - open) > 1e-6 * Math.max(1, Math.abs(open))) throw new Error('offenes Tagesergebnis geändert');
+    const why = jumpWhy(pre, jumpProbe(g, s)) ?? (Math.abs(gAdj(F, pf, pf.levers)) > 1e-12 ? 'Wachstum geändert' : null);
+    if (why) throw new Error(why);
+  } catch (e) {
+    if (done) post(a, { why: 'markt', kind: 'op', day, text: 'Umstellung zurückgenommen', lines: [['UV_FORD', -done.ua], ['UV_ABR', done.ua], ['VB_LUL', -done.va], ['VB_ABR', done.va]], quiet: true });
+    b.mv = mv0; b.sv0 = sv00;
+    delete a.p5;
+    s.fund.g = g0;
+    a.e5fail = { day, why: e.message };
+    F.adminNote?.(`Buchhaltung Stufe 5: ${pf.name} bleibt auf Stufe 4b (${e.message})`, pf.id);
+    return false;
+  }
+  a.e5 = { day, open: Math.round(a.p5.open), T: { ford: Math.round(a.p5.T.ford), lul: Math.round(a.p5.T.lul) }, gI: a.p5.gI };
+  F.adminNote?.(`Buchhaltung Stufe 5: ${pf.name} umgestellt – Forderungen und Verbindlichkeiten mit Zahlungsziel (Forderungen ${(Math.max(0, a.bal.UV_FORD ?? 0) / 1e6).toFixed(1)} Mio. €, Lieferanten ${(Math.max(0, -(a.bal.VB_LUL ?? 0)) / 1e6).toFixed(1)} Mio. €), Liquidität mit Frist, Wachstum aus Investitionen; Wert, Note und Wachstum unverändert`, pf.id);
+  return true;
+}
+/**
+ * Zurück auf Stufe 4b (Notbremse): offenes Tagesergebnis wieder als Forderung des Quartals (der Abschluss rechnet es
+ * über die Kasse ab), Liquiditätsfall geschlossen. Das Wachstum springt auf den Aufschlag des Hebels zurück (dokumentiert).
+ */
+export function deactivate5(F, pf) {
+  const a = pf?.acc, p5 = a?.p5;
+  if (!p5) return false;
+  const day = F.g.day ?? null;
+  try {
+    const x = p5.open ?? 0;
+    if (Math.abs(x) > 1e-9) post(a, { why: 'markt', kind: 'op', day, text: 'Offenes Tagesergebnis zurück in die Quartalsabrechnung (zurück auf Stufe 4b)', lines: [['UV_ABR', x], ['UV_FORD', -x]], quiet: true });
+    if (a.p4?.b) a.p4.b.mv = 0;
+  } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/stufe5]', pf.id, e.message); }
+  a.e5 = { ...(a.e5 ?? {}), back: day };
+  delete a.p5;
+  return true;
+}
+
+/** Stufe 5: Wachstum aus Investitionen statt Aufschlag des Hebels „Verschuldung“ (firm.js #growth) */
+export function gAdj(F, pf, levers) {
+  const p5 = pf?.acc?.p5;
+  if (!p5 || !plan5Of(F, pf)) return 0;
+  return (Number.isFinite(p5.gI) ? p5.gI : 0) - (M.DEBT[levers?.debt]?.boost ?? 0);
+}
+
+/** Jahres-EBITDA der Aktie (Summe der letzten Quartale; Kreditrahmen, Erweiterungskapital) */
+const ebitdaYr = (b) => (b?.ebitdaQ ?? []).reduce((t, x) => t + x, 0);
+/**
+ * Treasury auf Stufe 5 (im Abschluss): Investition nach Kapazität. Zwei Teile:
+ *  - Bedarf: Sachanlagen wachsen mit dem Wachstum, das ohnehin im Plan steht (Grundpfad, Produkte, Standorte – ohne den
+ *    Beitrag der Erweiterungen); Auslastung deutlich über Plan (d > 1 + R.CAP_D) verlangt zusätzliche Anlagen.
+ *  - Erweiterung: der Hebel „Verschuldung“ setzt das Ziel des Erweiterungskapitals (levT × Jahres-EBITDA, wie bisher das
+ *    Verschuldungsziel); die Lücke wird über R.XS_TAU Quartale gebaut. Nur Gebautes zählt (close5).
+ * Den Bedarf bezahlt die Kasse (darüber Laufzeitkredit); die Erweiterung läuft als Investitionskredit bis zum
+ * Kreditrahmen (Verschuldungsziel × EBITDA an Finanzschulden) – Zinsen im Plan wie beim bisherigen Pfad, die Kasse
+ * bleibt Reserve. Während einer Liquiditätslücke wird nicht investiert.
+ */
+function treasury5(F, pf, s, { e = 0, day }) {
+  const a = pf.acc, b = s.fund.bs, p5 = a.p5, drv = a.drv;
+  phaseBr(F, pf, s, day);
+  const av = Math.max(0, a.bal.AV_SACH ?? 0);
+  const g0 = Math.max(0, (Number.isFinite(s.fund.g) ? s.fund.g : M.G_STAR) - (p5.gI ?? 0));
+  const d = Number.isFinite(drv?.d) ? drv.d : 1;
+  const need = av * (g0 / 4 + R.CAP_K * Math.max(0, d - 1 - R.CAP_D));
+  const target = Math.max(0, b.levT ?? 0) * Math.max(0, e);
+  const exp = Math.max(0, target - (p5.xs ?? 0) * (1 - 1 / R.XS_LIFE)) / R.XS_TAU;
+  const now = effNdOf(a, b);
+  const free = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a));
+  const room = Math.max(free, (b.levT ?? 0) * Math.max(0, e) - now);
+  const gap = liqOf(a).gap > 1;
+  // Bedarf aus der Kasse (darüber Laufzeitkredit bis zum Rahmen); überschüssige Kasse tilgt Linie und Bankkredite
+  const invN = gap ? 0 : Math.max(0, Math.min(need, room));
+  steer(a, b, now + invN, { day, why: 'treasury', tag: 'Kapazität' });
+  // Erweiterung als Investitionskredit (Projektfinanzierung) bis zum Kreditrahmen: Zinsen im Plan wie beim bisherigen
+  // Pfad des Verschuldungsziels; die Kasse bleibt Liquiditätsreserve
+  const x = gap ? 0 : Math.max(0, Math.min(exp, target - finDebt(a)));
+  if (x > 1) capex(a, { what: R.ANL_KINDS.erweiterung.label, cost: x, life: R.ANL_KINDS.erweiterung.life, why: 'investition', fin: 'FK_INV', pool: 'erweiterung', day, text: 'Erweiterungsinvestition (Kapazität, Investitionskredit)' });
+  // über dem Rahmen (EBITDA gesunken): Investitionskredite aus freier Kasse tilgen
+  const over = finDebt(a) - target, cash = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a));
+  const rep = Math.min(Math.max(0, over), cash, Math.max(0, -(a.bal.FK_INV ?? 0)));
+  if (rep > 1) post(a, { why: 'treasury', kind: 'fin', cf: 'fin', day, text: 'Investitionskredit getilgt (über dem Kreditrahmen)', lines: [['FK_INV', rep], ['KASSE', -rep]] });
+  keepCash(a, day);
+  p5.qInv = { need: Math.round(need), exp: Math.round(exp), inv: Math.round(invN + (x > 1 ? x : 0)), x: Math.round(x > 1 ? x : 0), room: Math.round(Math.max(0, target - finDebt(a)) + free), xsT: Math.round(target) };
+  return null;
+}
+
+/** Abschluss auf Stufe 5 (aus close4, nach dem Quartalsbericht): offenes Ergebnis zurücksetzen, Wachstum aus Investitionen */
+function close5(F, pf, s, rep, q) {
+  const a = pf.acc, p5 = a.p5;
+  p5.open = 0;
+  const inv = p5.qInv?.inv ?? 0, x = p5.qInv?.x ?? 0;
+  // Erweiterungskapital: verliert 1/XS_LIFE je Quartal, wächst um die gebaute Erweiterung
+  p5.xs = Math.max(0, (p5.xs ?? 0) * (1 - 1 / R.XS_LIFE) + x);
+  const e = ebitdaYr(s.fund.bs);
+  const gT = e > 0 ? R.giOf(p5.xs / e) : (p5.gI ?? 0);
+  p5.gI = (p5.gI ?? 0) + (gT - (p5.gI ?? 0)) * R.GI_STEP;
+  const L = liqOf(a, perOf(F, pf, s));
+  const ford = Math.max(0, a.bal.UV_FORD ?? 0), lul = Math.max(0, -(a.bal.VB_LUL ?? 0));
+  const U = Math.max(1, rep.guv?.ERL ?? 0), Cm = Math.max(1, (rep.guv?.MAT ?? 0) + (rep.guv?.ENER ?? 0) + (rep.guv?.LOG ?? 0));
+  const h = { label: q?.label ?? null, need: p5.qInv?.need ?? 0, exp: p5.qInv?.exp ?? 0, inv: Math.round(inv), x: Math.round(x), xs: Math.round(p5.xs), k: e > 0 ? Math.round((p5.xs / e) * 100) / 100 : null, gT: Math.round(gT * 1e4) / 1e4, gI: Math.round(p5.gI * 1e4) / 1e4, dso: Math.round((ford / U) * 910) / 10, dpo: Math.round((lul / Cm) * 910) / 10, coll: Math.round(p5.q?.coll ?? 0), pay: Math.round(p5.q?.pay ?? 0), reserve: Math.round(L.reserve), gap: Math.round(L.gap) };
+  p5.hist = [h, ...(p5.hist ?? [])].slice(0, 4);
+  p5.q = { coll: 0, pay: 0 };
+  rep.s5 = h;
+}
+
+/** Antworten auf eine Liquiditätslücke (mit Kosten und Sperrgrund) */
+export function liqOptions(F, pf, s = F.stockOf(pf)) {
+  const a = pf.acc, b = s?.fund?.bs, L = liqOf(a);
+  const e = Math.max(0, (b?.ebitdaQ ?? []).reduce((t, x) => t + x, 0));
+  const lev = e > 0 ? effNdOf(a, b) / e : Infinity, n = s?.fund?.cr?.n ?? 8;
+  const av = Math.max(0, a.bal.AV_SACH ?? 0), sell = R.LIQ.sellK * av;
+  const fmt = (x) => (Number.isFinite(x) ? (Math.round(x * 10) / 10).toLocaleString('de-DE') : 'ohne EBITDA');
+  const o = [
+    { id: 'umschulden', label: 'Umschulden', cost: Math.round(R.LIQ.fee * L.gap), text: 'Die Bank wandelt die Überziehung in einen Laufzeitkredit – nur wenn Verschuldung und Note es zulassen', off: !(L.gap > 1) ? 'Keine Überziehung' : lev > R.LIQ.levMax ? `Verschuldung ${fmt(lev)}-faches EBITDA (höchstens ${R.LIQ.levMax})` : n >= R.LIQ.nMax ? 'Note zu schwach' : null },
+    { id: 'anlagen', label: 'Anlagen verkaufen', cost: Math.round(R.LIQ.sellDisc * Math.min(sell, L.gap / (1 - R.LIQ.sellDisc))), text: `Notverkauf von Sachanlagen (höchstens ${Math.round(R.LIQ.sellK * 100)} %, ${Math.round(R.LIQ.sellDisc * 100)} % Abschlag) – weniger Kapazität`, off: !(sell > 1) ? 'Keine Sachanlagen' : null },
+  ];
+  if (pf.status === 'listed') o.push({ id: 'kapital', label: 'Kapitalerhöhung', cost: 0, text: 'Neue Aktien mit Abschlag – verwässert die Gründer, bringt Geld in die Kasse', off: null });
+  return o;
+}
+/** Antwort ausführen (Spieleraktion firmLiq bzw. Autopilot zur Frist) */
+function liqDo(F, pf, s, id) {
+  const a = pf.acc, day = F.g.day ?? null, L = liqOf(a);
+  const opt = liqOptions(F, pf, s).find((x) => x.id === id);
+  if (!opt) throw new Error('Bitte eine Antwort wählen');
+  if (opt.off) throw new Error(opt.off);
+  const listed = pf.status === 'listed';
+  if (id === 'umschulden') {
+    // Laufzeitkredit über Überziehung und Gebühr: erst die Gebühr (zieht die Linie), dann die ganze Überziehung umwandeln
+    const fee = R.LIQ.fee * L.gap;
+    if (fee > 0) { post(a, { why: 'zinsen', kind: 'einmal', cf: 'lfd', day, text: 'Gebühr der Umschuldung', lines: [['SBA', fee], ['KASSE', -fee]], valNfp: listed ? -fee : 0 }); keepCash(a, day); }
+    const x = liqOf(a).gap;
+    post(a, { why: 'treasury', kind: 'fin', cf: 'fin', day, text: 'Umschuldung: Überziehung der Kreditlinie in einen Laufzeitkredit', lines: [['FK_RCF', x], ['FK_BANK', -x]] });
+  } else if (id === 'anlagen') {
+    const av = Math.max(0, a.bal.AV_SACH ?? 0);
+    const amt = Math.min(R.LIQ.sellK * av, L.gap / (1 - R.LIQ.sellDisc));
+    const got = sellAv(a, amt, { why: 'investition', day, text: 'Notverkauf von Sachanlagen (Liquidität)' });
+    const disc = R.LIQ.sellDisc * got;
+    if (disc > 0) post(a, { why: 'investition', kind: 'einmal', cf: 'inv', day, text: 'Abschlag beim Notverkauf', lines: [['AFA', disc], ['KASSE', -disc]], valNfp: listed ? -disc : 0 });
+    // weniger Anlagen: Abschreibungen sinken, die Kapazität mit ihnen (Abgleich gleicht über die Menge aus)
+  } else if (id === 'kapital') {
+    F.g.econ.revalue(() => F.capIncrease(pf, s));
+    F.g.credit?.review?.(s, 'Kapitalerhöhung');
+  }
+  keepCash(a, day);
+  cureGap(a, day);
+  const lq = a.p5.liq;
+  lq.log = [{ day, what: `${opt.label}${opt.cost ? ` (${Math.round(opt.cost / 1e5) / 10} Mio. €)` : ''}` }, ...(lq.log ?? [])].slice(0, 6);
+  F.logDecision?.(pf, { kind: 'bank', text: `Liquidität: ${opt.label}` });
+  mirror(pf, s);
+  return opt;
+}
+/** Spieleraktion firmLiq: Antwort auf eine Liquiditätslücke */
+export function liqRespond(F, p, o = {}) {
+  const pf = F.founderFirm(p);
+  const s = F.stockOf(pf);
+  if (!plan5Of(F, pf, s)) throw new Error('Liquidität mit Frist gibt es erst mit der echten Buchhaltung (Stufe 5)');
+  if (!pf.acc.p5.liq?.case) throw new Error('Gerade droht keine Zahlungsunfähigkeit');
+  liqDo(F, pf, s, String(o.option ?? ''));
+  liq5(F, pf, s, { quiet: true });
+  F.touch?.();
+  return F.view(p);
+}
+const mioT = (x) => `${(Math.round(x / 1e5) / 10).toLocaleString('de-DE')} Mio. €`;
+/**
+ * Liquidität prüfen (täglich nach der Tagesbuchung): Lage ok, knapp (Warnung einmal je Quartal) oder Lücke
+ * (Überziehung der Kreditlinie). Bei einer Lücke: Überziehungszins, Fall mit Frist und Nachricht; zur Frist einmal
+ * Verlängerung, wenn die Lücke mindestens halbiert ist, sonst prüft die Bank die Umschuldung – lehnt sie ab und reicht
+ * auch kein Notverkauf, ist die Firma zahlungsunfähig (Insolvenz über firmrisk.js im nächsten Tagestakt).
+ */
+export function liq5(F, pf, s = F.stockOf(pf), { quiet = false } = {}) {
+  if (!plan5Of(F, pf, s)) return null;
+  const a = pf.acc, p5 = a.p5, day = F.g.day ?? 0, per = perOf(F, pf, s);
+  const lq = (p5.liq ??= { state: 'ok', case: null, warnQ: null, n: 0, log: [] });
+  try {
+    let L = liqOf(a, per);
+    if (L.gap > 1 && !quiet && lq.at !== day) {
+      const fee = (L.gap * R.LIQ.pen) / 4 / per;
+      post(a, { why: 'zinsen', kind: 'abw', cf: 'lfd', day, text: 'Überziehungszins (Kreditlinie überzogen)', lines: [['FIN_A', fee], ['KASSE', -fee]], valNfp: pf.status === 'listed' ? -fee : 0, quiet: true });
+      keepCash(a, day);
+      L = liqOf(a, per);
+    }
+    const st = L.gap > 1 ? 'luecke' : L.reserve < R.LIQ.warnK * L.costQ ? 'knapp' : 'ok';
+    if (st === 'luecke') {
+      if (!lq.case) {
+        lq.case = { day, due: day + R.LIQ.grace, gap0: Math.round(L.gap), ext: false };
+        lq.n = (lq.n ?? 0) + 1;
+        lq.log = [{ day, what: `Kreditlinie um ${mioT(L.gap)} überzogen – Frist bis Handelstag ${lq.case.due}` }, ...(lq.log ?? [])].slice(0, 6);
+        F.logDecision?.(pf, { kind: 'bank', text: `Zahlungsunfähigkeit droht: Kreditlinie um ${mioT(L.gap)} überzogen, Frist bis Handelstag ${lq.case.due}` });
+        F.tell?.(pf, `Zahlungsunfähigkeit droht: ${pf.name} hat die Kreditlinie überzogen`, `Die Kasse reicht nicht mehr: Die Kreditlinie (${mioT(L.max)}) ist um ${mioT(L.gap)} überzogen. Die Bank duldet das bis Handelstag ${lq.case.due} gegen ${Math.round(R.LIQ.pen * 100)} % Überziehungszins. Bis dahin: umschulden (Laufzeitkredit, wenn Verschuldung und Note es zulassen), Anlagen verkaufen${pf.status === 'listed' ? ', Kapitalerhöhung' : ' oder Geld nachschießen'} – Reiter „Geld“, Karte „Liquidität“. Ist die Lücke zur Frist nicht geschlossen und lehnt die Bank die Umschuldung ab, ist die Firma zahlungsunfähig.`);
+      } else if (day >= lq.case.due) {
+        if (!lq.case.ext && L.gap <= 0.5 * lq.case.gap0) {
+          lq.case.due = day + R.LIQ.ext; lq.case.ext = true;
+          lq.log = [{ day, what: `Frist bis Handelstag ${lq.case.due} verlängert (Lücke mehr als halbiert)` }, ...(lq.log ?? [])].slice(0, 6);
+          F.tell?.(pf, `Bank verlängert die Frist für ${pf.name}`, `Die Lücke ist auf ${mioT(L.gap)} geschrumpft. Die Bank wartet einmal bis Handelstag ${lq.case.due}.`);
+        } else {
+          // Frist abgelaufen: die Bank prüft die Umschuldung, sonst Notverkauf; bleibt eine Lücke, ist die Firma zahlungsunfähig
+          const opts = liqOptions(F, pf, s);
+          for (const id of ['umschulden', 'anlagen']) {
+            if (liqOf(a, per).gap <= 1) break;
+            if (!opts.find((x) => x.id === id && !x.off)) continue;
+            try { liqDo(F, pf, s, id); } catch { /* Sperre greift */ }
+          }
+          const left = liqOf(a, per).gap;
+          if (left > 1) {
+            lq.case.dead = day;
+            const why = `Zahlungsunfähig: Kreditlinie um ${mioT(left)} überzogen, Frist verstrichen, Umschuldung abgelehnt`;
+            lq.log = [{ day, what: why }, ...(lq.log ?? [])].slice(0, 6);
+            F.liqInsolvent?.(pf, why);
+          } else {
+            F.tell?.(pf, `Frist verstrichen: Die Bank hat für ${pf.name} gehandelt`, `Die Überziehung ist geschlossen (${(lq.log ?? []).slice(0, 2).map((x) => x.what).join('; ')}). Die Kosten stehen als Einmaleffekte im Quartal.`);
+            lq.case = null;
+            L = liqOf(a, per);
+          }
+        }
+      }
+    } else if (lq.case && !lq.case.dead) {
+      lq.log = [{ day, what: 'Überziehung zurückgeführt – Liquidität gesichert' }, ...(lq.log ?? [])].slice(0, 6);
+      if (!quiet) F.tell?.(pf, `Liquidität gesichert: ${pf.name}`, 'Die Überziehung der Kreditlinie ist zurückgeführt; die Frist entfällt.');
+      lq.case = null;
+    }
+    if (st === 'knapp' && lq.warnQ !== (pf.reports ?? 0) && !quiet) {
+      lq.warnQ = pf.reports ?? 0;
+      F.tell?.(pf, `Liquidität knapp: ${pf.name}`, `Kasse und freie Kreditlinie (${mioT(L.reserve)}) reichen nur noch für etwa ${Math.max(0, Math.round(L.days ?? 0))} Handelstage Kosten. Wird die Kreditlinie überzogen, droht nach einer Frist die Zahlungsunfähigkeit. Gegensteuern: weniger investieren (Verschuldungsziel), Dividende senken, Geld nachschießen bzw. Kapitalerhöhung.`);
+    }
+    lq.state = L.gap > 1 ? 'luecke' : st === 'luecke' ? 'ok' : st; lq.at = day;
+    lq.now = { reserve: Math.round(L.reserve), gap: Math.round(L.gap), days: L.days === null ? null : Math.round(L.days), max: Math.round(L.max), rcf: Math.round(L.rcf) };
+    mirror(pf, s);
+    return lq;
+  } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/liquiditaet]', pf.id, e.message); return null; }
+}
+
+/** Kreditrahmen für Zukäufe (firmbuy.js): freie Kasse plus Kreditrahmen bis zum Verschuldungsziel (nur Stufe 5) */
+export function creditRoom(F, pf, s = F.stockOf(pf)) {
+  if (!plan5Of(F, pf, s)) return 0;
+  const a = pf.acc, b = s.fund.bs;
+  const e = Math.max(0, (b.ebitdaQ ?? []).reduce((t, x) => t + x, 0));
+  const lev = Math.max(M.DEBT.mittel.levT, b.levT ?? 0);
+  return Math.max(0, lev * e - effNdOf(a, b));
+}
+
+/** Liquidität für die Anzeige (Karte „Liquidität“, Reiter Geld) */
+function liqView(F, pf, s) {
+  if (!plan5Of(F, pf, s)) return null;
+  const a = pf.acc, p5 = a.p5, lq = p5.liq ?? {}, per = perOf(F, pf, s), L = liqOf(a, per);
+  const p = R.planGuv(a.drv);
+  const ford = Math.max(0, a.bal.UV_FORD ?? 0), lul = Math.max(0, -(a.bal.VB_LUL ?? 0));
+  const Cm = Math.max(1, p.MAT + p.ENER + p.LOG);
+  return {
+    state: L.gap > 1 ? 'luecke' : L.reserve < R.LIQ.warnK * L.costQ ? 'knapp' : 'ok',
+    cash: Math.round(L.cash), rcf: Math.round(L.rcf), max: Math.round(L.max), gap: Math.round(L.gap), reserve: Math.round(L.reserve), days: L.days === null ? null : Math.round(L.days), warnDays: Math.round(R.LIQ.warnK * per),
+    ford: Math.round(ford), lul: Math.round(lul), dso: Math.round((ford / Math.max(1, p.U)) * 91), dpo: Math.round((lul / Cm) * 91), T: { ford: Math.round(p5.T?.ford ?? 0), lul: Math.round(p5.T?.lul ?? 0) },
+    coll: Math.round(p5.q?.coll ?? 0), pay: Math.round(p5.q?.pay ?? 0),
+    case: lq.case ? { ...lq.case, left: lq.case.due - (F.g.day ?? 0), options: liqOptions(F, pf, s) } : null, log: lq.log ?? [], n: lq.n ?? 0,
+    pen: R.LIQ.pen, grace: R.LIQ.grace, ext: R.LIQ.ext,
+    gI: Math.round((p5.gI ?? 0) * 1e4) / 1e4, xs: Math.round(p5.xs ?? 0), k: ebitdaYr(s.fund.bs) > 0 ? Math.round(((p5.xs ?? 0) / ebitdaYr(s.fund.bs)) * 100) / 100 : null, inv: p5.qInv ?? null, hist: p5.hist ?? [], debtBoost: M.DEBT[pf.levers?.debt]?.boost ?? 0,
+  };
 }
 
 /** Euro-Treiber für die Anzeige (Reiter Geld, Karte „Euro-Treiber“; nur Stufe 4) */
@@ -1842,6 +2214,7 @@ export function view(F, pf, s = F.stockOf(pf)) {
     nfpBr: led ? Math.round(s.fund.bs.nfpBr ?? 0) : 0,
     guv: guvView(F, pf, s),
     drivers: drivers4(F, pf, s),
+    liq: liqView(F, pf, s),
   };
 }
 /** Posten der GuV in einheitlicher Form (Bericht aus dem Journal bzw. Plan-GuV aus den Treibern), gerundet auf € */
@@ -1897,7 +2270,14 @@ export function cashRows(kasse) {
 /** Prüfung je Firma (Invarianten, Eigenkapital = Bilanz) */
 export function checkFirm(pf, s) {
   if (!pf?.acc) return [];
-  const out = check(pf.acc, { rcfMax: pf.acc.rcfMax ?? Infinity, eqRef: s?.fund?.bs ? s.fund.bs.eq : null });
+  // Stufe 5: die Linie darf überzogen sein (Liquiditätslücke mit Frist) – geprüft wird, dass dann ein Fall läuft
+  const out = check(pf.acc, { rcfMax: pf.acc.p5 ? Infinity : pf.acc.rcfMax ?? Infinity, eqRef: s?.fund?.bs ? s.fund.bs.eq : null });
+  const p5 = pf.acc.p5;
+  if (p5) {
+    if (!Number.isFinite(p5.open)) out.push('Offenes Tagesergebnis nicht endlich');
+    if ((p5.liq?.now?.gap ?? 0) > 1 && !p5.liq?.case) out.push(`Kreditlinie überzogen ohne Liquiditätsfall (${r2(liqOf(pf.acc).gap)} €)`);
+    if (!(p5.gI >= 0 && p5.gI <= R.GI_MAX + 0.05)) out.push(`Wachstum aus Investitionen ${p5.gI} außerhalb des Rahmens`);
+  }
   const b = s?.fund?.bs;
   if (b?.accV && !b.bank) {
     // Stufe 2: Bilanz der Aktie ist der Spiegel des Hauptbuchs

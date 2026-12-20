@@ -483,6 +483,10 @@ export function todo(F, pf, s, p = null) {
   const out = [];
   const add = (id, level, title, text, due, area, founder = true) => out.push({ id, level, title, text, due: Number.isFinite(due) ? due : null, area, founder });
   const listed = pf.status === 'listed';
+  // Buchhaltung Stufe 5 (firmacc.js liq5): drohende Zahlungsunfähigkeit mit Frist, knappe Liquidität als Hinweis
+  const lq = pf.acc?.p5?.liq;
+  if (lq?.case && !lq.case.dead) add('liq', 'warn', 'Zahlungsunfähigkeit droht', 'Die Kreditlinie ist überzogen – bis zur Frist umschulden, Anlagen verkaufen oder Geld beschaffen, sonst ist die Firma zahlungsunfähig.', lq.case.due, 'geld');
+  else if (lq?.state === 'knapp') add('liq-knapp', 'hint', 'Liquidität knapp', 'Kasse und freie Kreditlinie reichen nur noch kurz – weniger investieren, Dividende senken oder Geld nachschießen.', null, 'geld');
   if (pf.crisis) {
     const C0 = R.CRISES[pf.crisis.kind];
     add(`crisis-${pf.crisis.id}`, 'warn', `Krise: ${C0?.title ?? 'Krise'}`, `Ohne Entscheidung gilt „${C0?.options?.find((o) => o.worst)?.label ?? 'die schlechteste Reaktion'}“.`, pf.crisis.due, 'geschaeft/lage');

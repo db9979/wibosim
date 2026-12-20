@@ -218,6 +218,10 @@ export class Firms {
   reindex() { this.#reindex(); }
   legacySale(p) { return LEG.saleFor(this, p); }   // [Vermächtnis] Baustein „Firmenverkauf“ (career.js)
   tell(pf, title, text) { this.#notifyHolders(pf, title, text); }
+  /** Buchhaltung Stufe 5: Zahlungsunfähigkeit (Frist verstrichen) – Insolvenz wie bei den Kreditauflagen (firmrisk.js) */
+  liqInsolvent(pf, why) { RK.insolventLater(this, pf, why); }
+  /** Buchhaltung Stufe 5: Kreditrahmen für Zukäufe (firmbuy.js) */
+  accCreditRoom(pf, s = this.stockOf(pf)) { try { return ACC.creditRoom(this, pf, s); } catch { return 0; } }
   /** Geldfluss der Firmenkasse merken (Quartalsbericht „Kasse“) und Quartalszahlen vor Änderungen der Aktienzahl festschreiben */
   cashNote(pf, key, amount) { I.cashNote(pf, key, amount); }
   freezeQuarters(s) { I.freezeQuarters(s); }
@@ -276,7 +280,8 @@ export class Firms {
     else if (r.kind === 'jv') X.partner(this, p, { ...o, op: 'propose', kind: 'jv' });
   }
   #growth(pf, levers) {
-    return clamp(pf.gBase + M.boostOf(levers, { rd: pf.rd, expanded: !!pf.expanded }) + (pf.cg ?? 0) + C.siteG(pf) + GR.gAdd(pf), -0.05, 0.4);
+    // Buchhaltung Stufe 5: Wachstum aus Erweiterungsinvestitionen statt Aufschlag des Hebels „Verschuldung“ (firmacc.gAdj)
+    return clamp(pf.gBase + M.boostOf(levers, { rd: pf.rd, expanded: !!pf.expanded }) + (pf.cg ?? 0) + C.siteG(pf) + GR.gAdd(pf) + ACC.gAdj(this, pf, levers), -0.05, 0.4);
   }
 
   // ================================================================ Abfragen
@@ -674,7 +679,8 @@ export class Firms {
     for (const [k, t] of [['price', M.PRICE], ['invest', M.INVEST], ['focus', M.FOCUS]]) for (const id of Object.keys(t)) out[`${k}:${id}`] = one(k, id);
     const b = f.bs;
     for (const id of M.DEBT_ORDER) {
-      const o = { lvl: 0, g: Math.round(((M.DEBT[id]?.boost ?? 0) - (M.DEBT[l.debt]?.boost ?? 0)) * 10000) / 10000, once: 0 };
+      // Stufe 5: der Hebel ist nur Kreditrahmen – Wachstum kommt aus den Investitionen, nicht aus der Wahl
+      const o = { lvl: 0, g: ACC.plan5Of(this, pf, s) ? 0 : Math.round(((M.DEBT[id]?.boost ?? 0) - (M.DEBT[l.debt]?.boost ?? 0)) * 10000) / 10000, once: 0 };
       const pv = b && !b.bank && id !== l.debt && this.accLedger(s) ? ACC.onLever(this, pf, s, M.DEBT[id].levT, { apply: false }) : null;
       if (pv) Object.assign(o, { credit: Math.round(pv.borrow - pv.repay), int: Math.round(((pv.borrow - pv.repay) * (b.kd ?? 0.035)) / 4), debtAfter: Math.round(pv.debtAfter), ndAfter: Math.round(pv.ndAfter), invest: Math.round(pv.invest - pv.sell) });
       else if (b && !b.bank && id !== l.debt) {
@@ -1920,6 +1926,7 @@ export function firmActions(game, need) {
     ...LEG.actions(game, need),   // [Vermächtnis] firmLegacy
     ...NET.actions(game, need),   // Wirtschaftsrat, Mentor (firmnet.js)
     ...RK.actions(game, need),   // firmBank: Antwort auf das Bankgespräch (firmrisk.js)
+    firmLiq: (p, m) => ({ firm: ACC.liqRespond(game.firm, need(p), { option: m.option }) }),   // Buchhaltung Stufe 5: Antwort auf eine Liquiditätslücke
     ...AN.actions(game, need),   // firmAnlass: Vorstandsanlass (firmanlass.js)
   };
   // Schlanke Antworten: Mit {lite: true} lässt die Antwort die festen Kataloge weg (eigene Aktion firmCatalog, wird im

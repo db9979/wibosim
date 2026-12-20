@@ -19,13 +19,17 @@ export function dueTxt(ts) {
 const signed = (v) => (v >= 0 ? `+${mio(v)}` : `−${mio(-v)}`);
 
 // ================================================================ Vorstandsanlass
-/** Hinweis oben in der Übersicht (Anlass und Bankgespräch) */
+/** Hinweis oben in der Übersicht (Bankgespräch, drohende Zahlungsunfähigkeit, Anlass) */
 export function riskBanners(f) {
   const a = f.anlass?.cur, b = f.risk?.talk;
   let h = '';
   if (b) h += `<section class="firm-crisis" id="firmBankBanner" role="alert">${icon('warn', { size: 22, label: 'Bank' })}
     <div><b>Bankgespräch: Kreditauflagen gebrochen</b><small>${b.left <= 0 ? 'Frist endet heute' : `noch ${int(b.left)} Handelstag${b.left === 1 ? '' : 'e'}`} – ohne Antwort kündigt die Bank den Kredit.</small></div>
     <button type="button" class="btn sell" data-act="firmGo" data-area="geld">Jetzt antworten</button></section>`;
+  const l = f.acc?.liq?.case;
+  if (l) h += `<section class="firm-crisis" id="firmLiqBanner" role="alert">${icon('warn', { size: 22, label: 'Liquidität' })}
+    <div><b>Zahlungsunfähigkeit droht: Kreditlinie überzogen</b><small>${l.left <= 0 ? 'Frist endet heute' : `noch ${int(l.left)} Handelstag${l.left === 1 ? '' : 'e'}`} – ohne Abhilfe ist die Firma zur Frist zahlungsunfähig.</small></div>
+    <button type="button" class="btn sell" data-act="firmGo" data-area="geld">Jetzt handeln</button></section>`;
   if (a) h += anlassHtml(f, true);
   return h;
 }
@@ -95,6 +99,10 @@ export async function riskAct(act, a, run) {
   }
   if (act === 'firmBankOpt') {
     if (await ask({ title: `Bank: „${a.dataset.label}“?`, text: 'Die Antwort an die Bank lässt sich nicht zurücknehmen.', ok: `„${a.dataset.label}“`, cancel: 'Noch überlegen', danger: a.dataset.opt === 'nichts' })) run('firmBank', { option: a.dataset.opt }, `Bankgespräch: „${a.dataset.label}“.`);
+    return true;
+  }
+  if (act === 'firmLiqOpt') {
+    if (await ask({ title: `Liquidität: „${a.dataset.label}“?`, text: 'Die Maßnahme lässt sich nicht zurücknehmen; die Kosten stehen als Einmaleffekt im Quartal.', ok: `„${a.dataset.label}“`, cancel: 'Noch überlegen' })) run('firmLiq', { option: a.dataset.opt }, `Liquidität: „${a.dataset.label}“.`);
     return true;
   }
   if (act === 'firmStageOpt') {

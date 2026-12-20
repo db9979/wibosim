@@ -368,7 +368,9 @@ export const CHECKS = [
           // Stufe 4: Euro-Treiber mit täglicher Buchung (oder mit Grund auf Stufe 3 geblieben)
           if (st >= 4 && pf.acc.p3) assert.ok(pf.acc.p4 || pf.acc.e4fail, `${where}: ${pf.symbol} nicht auf Stufe 4 umgestellt`);
           // Stufe 4b (Schalter firmAcc4b): Vorräte aus Bewegungen, Preis und Menge, Segmente (oder mit Grund auf Stufe 4)
-          if (st >= 4 && g.cfg?.firmAcc4b === true && pf.acc.p4) assert.ok(pf.acc.p4.b || pf.acc.e4bfail, `${where}: ${pf.symbol} nicht auf Stufe 4b umgestellt`);
+          if (st >= 4 && (st >= 5 || g.cfg?.firmAcc4b === true) && pf.acc.p4) assert.ok(pf.acc.p4.b || pf.acc.e4bfail, `${where}: ${pf.symbol} nicht auf Stufe 4b umgestellt`);
+          // Stufe 5: Zahlungsziele, Liquidität mit Frist, Investition nach Kapazität (oder mit Grund auf Stufe 4b)
+          if (st >= 5 && pf.acc.p4?.b) assert.ok(pf.acc.p5 || pf.acc.e5fail, `${where}: ${pf.symbol} nicht auf Stufe 5 umgestellt`);
         }
         if (!pf.acc) continue;
         const iss = accCheckFirm(pf, s);

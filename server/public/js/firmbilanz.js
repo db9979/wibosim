@@ -1,6 +1,7 @@
 // Meine Firma, Reiter „Geld“: Gewinn- und Verlustrechnung (Plan des laufenden Quartals, letztes Quartal und Vorquartal),
 // Bilanz (Aktiva und Passiva mit Vorquartal) und Kapitalfluss (laufende Geschäftstätigkeit, Investitionen, Finanzierung)
-// aus dem Hauptbuch der Firma (Server: src/firmacc.js view, docs/FIRMA-BUCHHALTUNG.md).
+// aus dem Hauptbuch der Firma (Server: src/firmacc.js view, docs/FIRMA-BUCHHALTUNG.md). Ab Stufe 5 zuerst die Karte
+// „Liquidität“: Kasse, Kreditlinie, Forderungen und Verbindlichkeiten, Frist und Antworten bei drohender Zahlungsunfähigkeit.
 // Nur Darstellung; alle Beträge in Firmen-€.
 import { esc } from './util.js';
 import { mio, sMio, card, help } from './firmfmt.js';
@@ -159,8 +160,38 @@ export function kapitalflussHtml(f) {
     ${help('Laufende Geschäftstätigkeit: Umsatz minus bezahlte Kosten, Zinsen, Steuern und Veränderung der Bestände. Investitionen: Anlagen gekauft oder verkauft. Finanzierung: Kredite, Anleihen, Einlagen, Dividenden und Rückkäufe. Zusammen ergeben sie genau die Veränderung der Kasse. Abschreibungen mindern den Gewinn, kosten aber kein Geld.')}`, { cls: 'fb-card' });
 }
 
-/** Karten untereinander: GuV, Bilanz in voller Breite, Kapitalfluss (leer ohne Hauptbuch) */
+const LIQ_TXT = { ok: 'gesichert', knapp: 'knapp', luecke: 'Kreditlinie überzogen' };
+const LIQ_CLS = { ok: 'up', knapp: 'warn', luecke: 'down' };
+const days = (n) => `${de(n)} Handelstag${n === 1 ? '' : 'e'}`;
+const daysD = (n) => `${de(n)} Handelstag${n === 1 ? '' : 'en'}`;   // Dativ: „von 12 Handelstagen“
+/** Karte „Liquidität“ (Stufe 5): Reserve, Kreditlinie, Zahlungsziele, Investition nach Kapazität, Fall mit Frist */
+export function liqHtml(f) {
+  const l = f.acc?.liq;
+  if (!l) return '';
+  const c = l.case;
+  const opts = c ? `<div class="firm-opts">${c.options.map((o) => `<button type="button" class="firm-opt" data-act="firmLiqOpt" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${o.off || !f.isFounder ? ' disabled' : ''}>
+      <b>${esc(o.label)}</b><span>${esc(o.text)}</span><small>${o.off ? esc(o.off) : o.cost ? `Kosten etwa ${mio(o.cost)}` : 'ohne Barkosten'}</small></button>`).join('')}</div>` : '';
+  const hist = (l.hist ?? []).map((h) => `<p class="small"><b>${esc(h.label ?? '')}</b>: Bedarf ${mio(h.need)} · Erweiterung geplant ${mio(h.exp ?? 0)} · investiert ${mio(h.inv)} · Zahlungsziel Kundschaft ${de(h.dso)} Tage, Lieferanten ${de(h.dpo)} Tage</p>`).join('');
+  return card('firmLiquiditaet', `Liquidität <span class="badge-s ${c ? 'halt' : ''}">${esc(LIQ_TXT[l.state] ?? l.state)}</span>`, `
+    ${c ? `<p role="alert"><b>Zahlungsunfähigkeit droht:</b> Die Kreditlinie ist um ${mio(l.gap)} überzogen. Die Bank duldet das bis Handelstag ${de(c.due)} (noch ${days(Math.max(0, c.left))}) gegen ${de(l.pen * 100)} % Überziehungszins${c.ext ? '; die Frist wurde schon einmal verlängert' : `; ist die Lücke zur Frist mindestens halbiert, verlängert sie einmal um ${days(l.ext)}`}. Ohne Abhilfe prüft sie zur Frist die Umschuldung, sonst verkauft sie Anlagen; reicht beides nicht, ist die Firma zahlungsunfähig.</p>${opts}${f.isFounder ? '' : '<p class="note small">Entscheiden kann nur der Gründer.</p>'}` : ''}
+    <dl class="fi-cash">
+      <div><dt>Kasse</dt><dd class="num">${mio(l.cash)}</dd></div>
+      <div><dt>Kreditlinie gezogen</dt><dd class="num">${mio(l.rcf)} <small class="muted">von ${mio(l.max)}</small></dd></div>
+      <div class="tot"><dt>Reserve <small class="muted">Kasse und freie Linie</small></dt><dd class="num ${LIQ_CLS[l.state] ?? ''}">${mio(l.reserve)}</dd></div>
+      ${l.days != null ? `<div><dt>Reicht für die Kosten von</dt><dd class="num">etwa ${daysD(Math.max(0, l.days))}</dd></div>` : ''}
+      <div><dt>Forderungen an Kundschaft</dt><dd class="num">${mio(l.ford)} <small class="muted">${de(l.dso)} Tage Umsatz</small></dd></div>
+      <div><dt>Verbindlichkeiten bei Lieferanten</dt><dd class="num">${mio(l.lul)} <small class="muted">${de(l.dpo)} Tage Einkauf</small></dd></div>
+      <div><dt>Zahlungseingang / Zahlungen in diesem Quartal</dt><dd class="num">${mio(l.coll)} / ${mio(l.pay)}</dd></div>
+    </dl>
+    <h3 class="small">Wachstum aus Investitionen</h3>
+    <p class="small">${l.inv ? `Letzter Abschluss: Bedarf ${mio(l.inv.need)} (Anlagen wachsen mit der Firma), Erweiterung geplant ${mio(l.inv.exp ?? 0)}, Spielraum ${mio(l.inv.room)}, investiert ${mio(l.inv.inv)}.` : 'Bedarf und Investition stehen nach dem nächsten Quartalsbericht hier.'} Erweiterungskapital ${mio(l.xs ?? 0)}${l.k != null ? ` (${de(l.k, 1)}-faches EBITDA eines Jahres)` : ''}, Wachstumsbeitrag ${de(l.gI * 100, 2)} % je Jahr${l.debtBoost ? ` (beim gewählten Hebel voll aufgebaut: ${de(l.debtBoost * 100, 2)} %)` : ''}.</p>
+    ${hist ? `<details class="fb-anl"><summary class="small">Letzte Quartale</summary>${hist}</details>` : ''}
+    ${l.log?.length ? `<ul class="small firm-dec">${l.log.slice(0, 4).map((x) => `<li>Tag ${de(x.day)}: ${esc(x.what)}</li>`).join('')}</ul>` : ''}
+    ${help(`Umsatz wird zur Forderung, bis die Kundschaft zahlt; Einkäufe werden zur Verbindlichkeit, bis die Firma ihre Lieferanten bezahlt. Die Kasse bewegt sich darum jeden Handelstag mit den Zahlungen, nicht mit dem Gewinn. Fehlt Geld, zieht die Firma ihre Kreditlinie. Reicht die Linie nicht, ist sie überzogen: Dann droht die Zahlungsunfähigkeit, auch wenn die Firma Gewinn macht. Es gibt eine Warnung, wenn die Reserve nur noch die Kosten von etwa ${daysD(l.warnDays)} deckt, und bei einer Überziehung eine Frist von ${de(l.grace)} Handelstagen mit Überziehungszins. Antworten: umschulden (die Bank macht aus der Überziehung einen Laufzeitkredit, wenn Verschuldung und Note es erlauben), Anlagen verkaufen (mit Abschlag, kostet Kapazität), an der Börse eine Kapitalerhöhung, vor der Börse Geld nachschießen. Der Hebel „Verschuldung“ setzt das Ziel für Erweiterungen (ein Vielfaches des EBITDA) und den Kreditrahmen dafür und für Zukäufe. Erweiterungen laufen über Investitionskredite bis zu diesem Rahmen (die Zinsen stehen im Plan), die Kasse bleibt Reserve; Anlagen, die mit der Firma wachsen müssen, bezahlt sie aus der Kasse. Wachstum bringen nur Erweiterungen, die tatsächlich gebaut sind – ist der Rahmen ausgeschöpft, wird die Erweiterung gekürzt. Gebaute Erweiterungen verlieren langsam an Wirkung und wollen erneuert werden.`)}`, { cls: 'fb-card' });
+}
+
+/** Karten untereinander: Liquidität (Stufe 5), GuV, Euro-Treiber, Bilanz in voller Breite, Kapitalfluss (leer ohne Hauptbuch) */
 export function accHtml(f) {
   if (!f?.acc) return '';
-  return `${guvHtml(f)}${driversHtml(f)}${bilanzHtml(f)}${kapitalflussHtml(f)}`;
+  return `${liqHtml(f)}${guvHtml(f)}${driversHtml(f)}${bilanzHtml(f)}${kapitalflussHtml(f)}`;
 }

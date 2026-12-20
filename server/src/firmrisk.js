@@ -220,6 +220,16 @@ function insolvent(F, pf, s, why) {
   } else if (pf.status !== 'listed') F.end(pf, 'insolvenz');
 }
 
+/**
+ * Zahlungsunfähigkeit aus der Buchhaltung (firmacc.js, Stufe 5: Frist der Liquiditätslücke verstrichen): Insolvenz im
+ * nächsten Tagestakt wie ein erneuter Bruch der Kreditauflagen; ohne Risikomodul sofort.
+ */
+export function insolventLater(F, pf, why) {
+  if (F.cfg.firmRisk !== false && C.on(F)) { state(pf).doom = why; return; }
+  const s = F.stockOf(pf);
+  if (s?.fund) insolvent(F, pf, s, why);
+}
+
 /** Optionen des Bankgesprächs mit Kosten in € */
 export function options(F, pf, s) {
   const b = state(pf);
