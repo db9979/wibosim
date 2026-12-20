@@ -18,6 +18,9 @@ import { RATINGS } from './ratings.js';
 import { clamp, fmt, gauss, r2, rnd, uid } from './util.js';
 import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Vergütung und Lobby als Aufwand
 import { effNd } from './fundamentals.js';   // Nettoschulden mit Überleitung (Hauptbuch, Stufe 2)
+import * as FR from './firmrules.js';   // Paket 5: Aufsichtsrat ab Gründung, Geschäftsordnung
+import * as C from './firmops.js';
+import * as Z from './firmzahl.js';
 
 export const AUTHORITY = 'Börsenaufsicht Wiborien';
 const PAPER = 'Börsenzeitung';
@@ -200,6 +203,7 @@ export function agmPlan(F, p, o = {}) {
   if (o.convene) {
     if (!g.cfg.agmEnabled) throw new Error('Hauptversammlungen sind derzeit abgeschaltet');
     if (g.agm.state.held[pf.symbol] === g.season.n) throw new Error('In dieser Saison hat die Hauptversammlung schon getagt – die Anträge gelten für die nächste');
+    if (F.cfg.firmAgmYearly !== false && pf.agmFy === Math.floor((pf.reports ?? 0) / 4)) throw new Error('In diesem Geschäftsjahr hat die Hauptversammlung schon getagt – die Anträge gelten für die nächste (einmal je Geschäftsjahr, also alle vier Quartalsberichte)');
     g.agm.announce(s);
   }
   F.touch();
@@ -344,10 +348,142 @@ export function agmApply(F, m, s, results) {
     g.chronicle?.add?.(pf.symbol, { kind: 'agm', title: 'Entlastung des Vorstands verweigert', text: 'Die Aktionäre haben die Arbeit des Vorstands nicht gebilligt.' });
   }
   pf.agmPlan = null;
+  pf.agmFy = Math.floor((pf.reports ?? 0) / 4);   // Paket 5: Hauptversammlung dieses Geschäftsjahres gehalten
   pf.lastAgm = { day: g.day, results: results.map((r) => ({ key: r.key, title: r.title, ok: r.ok, share: r.share })) };
   F.logDecision(pf, { kind: 'agm', text: `Hauptversammlung: ${results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'} (${String(r.share).replace('.', ',')} %)`).join(' · ')}` });
   F.tell(pf, `Ergebnis der Hauptversammlung ${pf.name}`, results.map((r) => `${r.title}: ${r.ok ? 'angenommen' : 'abgelehnt'}`).join(' · '));
   F.touch();
+}
+
+// ====================================================================== Paket 5: Aufsichtsrat ab der Gründung
+/**
+ * Jede Spielerfirma hat ab der Gründung einen Aufsichtsrat aus drei erfundenen Mitgliedern (Vertreter der Anteilseigner,
+ * eines im Vorsitz). Nach dem Börsengang übernehmen die größten menschlichen Aktionäre (firmmarket.boardMembers) deren
+ * Sitze und stimmen über Großprojekte, Anleihen, Joint Ventures und Standorte ab; ohne sie genehmigen die Mitglieder der
+ * Firma wie bisher sofort. Ab 500 Beschäftigten wählt die Belegschaft ein Drittel, ab 2.000 die Hälfte der Sitze.
+ * Vergütung je Jahr nach Umsatzklasse (firmrules.AR_PAY); menschliche Aktionäre im Aufsichtsrat bekommen nichts. Die
+ * Vergütung ist ein laufender Abschlag aufs Gewinnniveau (Personal, wie die Gehälter): bei neuen Firmen ab der Gründung,
+ * bei älteren Spielständen gilt der heutige Betrag als schon enthalten (kein Sprung), Änderungen wirken ab dann.
+ */
+export const arOn = (F) => C.on(F) && F.cfg.firmBoardNpc !== false;
+export const goOn = (F) => C.on(F) && F.cfg.firmGo !== false;
+function hashRnd(key) {
+  let h = 2166136261;
+  for (const ch of String(key)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return () => { h = (Math.imul(h ^ (h >>> 15), 2246822507) + 0x6d2b79f5) >>> 0; return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+}
+const AR_PAST = ['früher Finanzvorstand eines Versorgers', 'Professorin für Unternehmensführung', 'Wirtschaftsprüfer im Ruhestand', 'Gründer einer Maschinenbaufirma', 'ehemalige Bankvorständin', 'Anwalt für Gesellschaftsrecht'];
+const AR_EMP = ['Betriebsratsvorsitz', 'Gewerkschaftssekretärin', 'Meister in der Fertigung', 'Ingenieurin, Vertrauensfrau'];
+/** feste Mitglieder je Firma (gleiche Namen bei jedem Aufruf): drei für die Anteilseigner, drei für die Belegschaft */
+function arPeople(pf) {
+  const rnd = hashRnd(`${pf.id}:aufsichtsrat`);
+  const names = new Set();
+  const used = new Set();
+  const one = (side, i) => {
+    let nm = FR.keyName(rnd);
+    for (let t = 0; t < 12 && names.has(nm.name); t++) nm = FR.keyName(rnd);
+    names.add(nm.name);
+    // Werdegang: je Mitglied ein anderer (fester Zufall)
+    const list = side === 'anteil' ? AR_PAST : AR_EMP;
+    let j = Math.floor(rnd() * list.length) % list.length;
+    for (let t = 0; t < list.length && used.has(list[j]); t++) j = (j + 1) % list.length;
+    used.add(list[j]);
+    return { id: `${side}${i}`, name: nm.name, past: list[j], side };
+  };
+  return [0, 1, 2].map((i) => one('anteil', i)).concat([0, 1, 2].map((i) => one('arbeit', i)));
+}
+/** Jahresumsatz für die Vergütungsklasse */
+const revOf = (s) => { try { return s?.fund ? C.revenueOf(s).year : 0; } catch { return 0; } };
+/** Beschäftigte (Hauptbuch, sonst Schätzung) für die Mitbestimmung */
+function staffN(F, pf, s) { try { return Math.max(0, Math.round(Z.staffOf(F, pf, s) ?? s?.employees ?? 0)); } catch { return 0; } }
+/** Besetzung heute: Sitze der Anteilseigner (menschliche Aktionäre zuerst, sonst Mitglieder der Firma), Sitze der Belegschaft */
+export function arSeats(F, pf, s = F.stockOf(pf)) {
+  const people = arPeople(pf);
+  const mb = FR.mbOf(staffN(F, pf, s));
+  const own = mb.seats - mb.emp;
+  let humans = [];
+  try { humans = F.boardMembers?.(pf) ?? []; } catch { humans = []; }
+  humans = humans.slice(0, own);
+  const npc = people.filter((x) => x.side === 'anteil').slice(0, Math.max(0, own - humans.length));
+  const emp = people.filter((x) => x.side === 'arbeit').slice(0, mb.emp);
+  const rev = revOf(s);
+  // Vorsitz: das erste Mitglied der Firma auf Anteilseignerseite, sonst der größte Aktionär
+  const rows = [
+    ...humans.map((h, i) => ({ name: h.name, side: 'anteil', human: true, pct: h.pct, elected: !!h.elected, chair: !npc.length && i === 0, pay: 0 })),
+    ...npc.map((x, i) => ({ name: x.name, past: x.past, side: 'anteil', human: false, chair: i === 0 })),
+    ...emp.map((x) => ({ name: x.name, past: x.past, side: 'arbeit', human: false, chair: false })),
+  ];
+  for (const r of rows) if (!r.human) r.pay = FR.arPay(rev, r.chair);
+  return { rows, mb, eur: rows.reduce((a, r) => a + (r.pay ?? 0), 0), rev, band: FR.keyBand(rev).label };
+}
+export function arEnsure(F, pf) {
+  if (!arOn(F) || pf.status === 'ipo' || pf.status === 'closed') return pf.ar ?? null;
+  const s = F.stockOf(pf);
+  if (!s?.fund) return pf.ar ?? null;
+  if (!pf.ar) {
+    const cur = arSeats(F, pf, s);
+    const fresh = (pf.reports ?? 0) === 0;
+    // neue Firma: Vergütung ab der Gründung als Abschlag; ältere Spielstände: schon enthalten (kein Sprung)
+    if (fresh && cur.eur > 0) C.mut(F, pf, s, () => C.level(s, -FR.eurToLevel(cur.eur, C.qE(s))), 'fuehrung');
+    pf.ar = { eur: cur.eur, paid: 0, since: F.g.day, migr: !fresh, mb: cur.mb.kind };
+  }
+  return pf.ar;
+}
+/** Quartal: Vergütung mitschreiben, Änderungen (Umsatzklasse, Mitbestimmung, Aktionäre statt Mitglieder) nachführen */
+export function arQuarter(F, pf, s) {
+  const ar = arEnsure(F, pf);
+  if (!ar || !s?.fund) return;
+  ar.paid = Math.round((ar.paid ?? 0) + ar.eur / 4);
+  const cur = arSeats(F, pf, s);
+  const d = cur.eur - ar.eur;
+  if (Math.abs(d) >= 1000) {
+    const k = FR.eurToLevel(Math.abs(d), C.qE(s));
+    C.mut(F, pf, s, () => C.level(s, d > 0 ? -k : k / Math.max(0.5, 1 - k)), 'fuehrung');
+    ar.eur = cur.eur;
+  }
+  ar.mb = cur.mb.kind;
+}
+/** Ansicht (Reiter „Aufsicht“): Mitglieder, Vergütung, Mitbestimmung */
+export function arView(F, pf) {
+  if (!arOn(F)) return null;
+  const ar = arEnsure(F, pf);
+  const s = F.stockOf(pf);
+  if (!ar || !s?.fund) return null;
+  const cur = arSeats(F, pf, s);
+  return { rows: cur.rows, mb: cur.mb, eurYear: cur.eur, booked: ar.eur, paid: ar.paid ?? 0, band: cur.band, migr: !!ar.migr, since: ar.since, listed: pf.status === 'listed', npcLog: (pf.boardLog ?? []).filter((x) => x.npc).slice(0, 4) };
+}
+
+// ====================================================================== Paket 5: Geschäftsordnung
+/** Geschäftsordnung setzen (Aktion firmGo): je Art von Anlass eine Vorgabe oder keine */
+export function goSet(F, p, o = {}) {
+  const pf = F.founderFirm(p);
+  if (pf.status === 'ipo' || pf.status === 'closed') throw new Error('Gerade nicht möglich');
+  if (!goOn(F)) throw new Error('Die Geschäftsordnung ist derzeit abgeschaltet');
+  const cat = String(o.cat ?? '');
+  if (!FR.GO_CATS[cat]) throw new Error('Unbekannte Art von Anlass');
+  const style = o.style == null || o.style === '' ? null : String(o.style);
+  if (style && !FR.GO_STYLES[style]) throw new Error('Unbekannte Vorgabe');
+  pf.go ??= {};
+  if ((pf.go[cat] ?? null) === style) return F.view(p);
+  pf.go[cat] = style;
+  pf.go.since ??= F.g.day;
+  F.logDecision(pf, { kind: 'go', text: `Geschäftsordnung, ${FR.GO_CATS[cat].label}: ${style ? `Vorgabe „${FR.GO_STYLES[style].label}“` : 'keine Vorgabe (Frist verpasst zählt wieder)'}` });
+  F.touch();
+  return F.view(p);
+}
+export function goView(F, pf) {
+  if (!goOn(F)) return null;
+  const keyFor = (cat) => {
+    const kinds = Object.entries(FR.GO_ROLE).filter(([k]) => (cat === 'krise' ? FR.CRISES[k] && k !== 'tarif' : cat === 'anlass' ? FR.GO_ANLASS[k] : k === cat)).map(([, r]) => r);
+    const roles = [...new Set(kinds)];
+    return roles.map((r) => ({ role: r, title: FR.KEY_ROLES[r]?.title ?? r, name: FR.keyOf(pf, r)?.name ?? null }));
+  };
+  const chair = (pf.keys ?? []).find((k) => k.chair);
+  return {
+    cats: Object.entries(FR.GO_CATS).map(([id, x]) => ({ id, label: x.label, short: x.short, style: FR.goStyle(pf.go, id), reps: keyFor(id) })),
+    styles: Object.entries(FR.GO_STYLES).map(([id, x]) => ({ id, label: x.label, short: x.short })),
+    chair: chair ? chair.name : null, repK: FR.GO_REP_K, log: (pf.goLog ?? []).slice(0, 6),
+  };
 }
 
 // ====================================================================== Lobby

@@ -6458,6 +6458,13 @@ ul.p1-list > li { margin: 0; }
 .fpl-bar i.neg { background: var(--down); }
 .fpl-eff { padding-left: 18px; margin: 4px 0 8px; }
 .fpl-list, .fpl-opts { list-style: none; padding: 0; }
+/* Paket 5: Personalplan (aktuelle Wahl), Geschäftsordnung (Vorgabe je Art von Anlass) */
+.fpl-opt.cur > div:first-child b { color: var(--accent); }
+.fgo-list { list-style: none; padding: 0; margin: 0 0 8px; }
+.fgo-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+#v-gruender .fgo-row .seg { margin-bottom: 0; grid-template-columns: repeat(4, auto); grid-auto-flow: row; }
+.fgo-row .seg button { padding: 0 10px; white-space: nowrap; }
+@media (max-width: 560px) { .fgo-row { grid-template-columns: 1fr; } #v-gruender .fgo-row .seg { grid-template-columns: 1fr 1fr; } }
 .fpl-mkt, .fpl-sub, .fpl-opt { display: flex; gap: 10px; justify-content: space-between; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
 .fpl-mkt > div:first-child, .fpl-sub > div:first-child, .fpl-opt > div:first-child { min-width: 0; flex: 1; }
 .fpl-mkt .row-actions { justify-content: flex-end; }

@@ -513,6 +513,11 @@ const GAME_SCHEMA = {
   firmStartProducts: [3, { group: 'Spielerfirmen: Tiefe', label: 'Startprodukte bei der Gründung höchstens (2 oder 3 je nach Kapital und Branche, im Gewinnniveau schon enthalten; 0 oder 1 = aus)', unit: 'Produkte', min: 0, max: 3 }],
   firmKeyCands:      [3, { group: 'Spielerfirmen: Tiefe', label: 'Bewerber je Führungsrolle und Firmenmonat (unterschiedlich in Stärke, Gehalt und Schwerpunkt)', unit: 'Personen', min: 1, max: 5 }],
   firmKeyPoach:      [true, { group: 'Spielerfirmen: Tiefe', label: 'Abwerben von Schlüsselpersonen zwischen Firmen (Ablöse an die Firma, gedeckelt)' }],
+  // Paket 5: Personal und Führung in Euro, Geschäftsordnung, Aufsichtsrat (firmlabor.js, firmgov.js)
+  firmPersonal:      [true, { group: 'Spielerfirmen: Tiefe', label: 'Personalplan (schlank, nach Bedarf, mit Puffer) und Weiterbildung in Euro; Mitbestimmung ab 500 bzw. 2.000 Beschäftigten' }],
+  firmBoardNpc:      [true, { group: 'Spielerfirmen: Tiefe', label: 'Aufsichtsrat ab der Gründung (drei Mitglieder der Firma mit Vergütung in Euro; nach dem Börsengang übernehmen die größten Aktionäre deren Sitze)' }],
+  firmGo:            [true, { group: 'Spielerfirmen: Tiefe', label: 'Geschäftsordnung: Vorgabe je Art von Anlass bei verpasster Frist (zählt dann nicht als verpasst in der Quartalsnote)' }],
+  firmAgmYearly:     [true, { group: 'Spielerfirmen: Tiefe', label: 'Hauptversammlung der Spielerfirmen einmal je Geschäftsjahr (vier Quartalsberichte) statt in jeder Saison' }],
   firmBuy:           [true, { group: 'Spielerfirmen: Tiefe', label: 'Notierte Spielerfirmen dürfen Startups und kleine Computerfirmen kaufen' }],
   firmBuyMaxMcap:    [800, { group: 'Spielerfirmen: Tiefe', label: 'Computerfirma als Kaufziel: Börsenwert höchstens', unit: 'Mio. €', min: 0, max: 100_000 }],
   firmBuyMaxPct:     [100, { group: 'Spielerfirmen: Tiefe', label: 'Kaufpreis höchstens', unit: '% des eigenen Werts', min: 5, max: 200 }],

@@ -53,9 +53,29 @@ export function ensure(pf, F = null) {
   pf.keys ??= [];
   // Gehälter: erst ab jetzt erfasst, wenn die Person schon vorher da war (nichts nachrechnen)
   for (const k of pf.keys) { k.paidSal ??= 0; k.paidSince ??= F?.g?.day ?? k.day; }
+  if (pf.keys.some((k) => !Number.isFinite(k.salEur))) migrateSal(pf, F);
   pf.keyLog ??= [];
   pf.miles ??= {};
   return pf;
+}
+/**
+ * Paket 5: Gehälter in Euro. Ältere Spielstände führten das Gehalt als Anteil am Gewinnniveau (k.sal). Die Person erhält
+ * das Jahresgehalt ihres Bandes (Umsatzklasse, Stärke, Schwerpunkt); das verbuchte Gewinnniveau (k.applied) bleibt
+ * unverändert – kein Sprung im Kurs oder in der Kasse. Die höhere Gehaltszeile ist in der bisherigen Wirkung enthalten
+ * (Wirkung brutto = netto + Gehalt), k.sal wird auf den Euro-Betrag umgestellt.
+ */
+function migrateSal(pf, F) {
+  let s = null;
+  try { s = F?.stockOf?.(pf) ?? null; } catch { s = null; }
+  const rev = s?.fund ? C.revenueOf(s).year : 0;
+  const E = s?.fund ? C.qE(s) : 0;
+  for (const k of pf.keys) {
+    if (Number.isFinite(k.salEur)) continue;
+    k.salEur = R.keyCandSal(k, rev) * (1 + (k.raises ?? 0) * R.KEY_POACH.raise);
+    k.salEur = Math.round(k.salEur);
+    if (E > 0) k.sal = r6(R.eurToLevel(k.salEur, E));
+    k.migr = 5;
+  }
 }
 /** frühere Markteinführungen: Wirkung steckt schon im Gewinnniveau (einmaliger Sprung), sie folgt ab jetzt der Kurve */
 function migrate(pf, F) {
@@ -408,13 +428,31 @@ function cands(pf, F = null) {
   if (F) A.cvs(F, pf, list);
   return list;
 }
-const netOf = (role, pow, sal) => (1 + R.keyLevel(role, pow)) * (1 - sal) - 1;
-/** Person in die Firma aufnehmen: Wirkung minus Gehalt aufs Gewinnniveau */
-function addKey(F, pf, s, c, { fee, sal, from = null }) {
-  const net = netOf(c.role, R.keyPow(c), sal);
-  C.mut(F, pf, s, () => { if (fee > 0) C.book(F, pf, s, -fee); C.level(s, net); }, 'fuehrung');
+/** Jahresumsatz für das Gehaltsband (Summe der letzten vier Quartale, sonst hochgerechnet) */
+const revOf = (s) => (s?.fund ? C.revenueOf(s).year : 0);
+/**
+ * Bewerbung in Zahlen: Jahresgehalt, Antrittsgeld und Personalberater in €, Wirkung und Gehalt als Anteil am
+ * Gewinnniveau E (so wird verbucht). Wirkung und Gehalt sind Euro-Beträge; beim Einstellen werden sie zum heutigen
+ * Gewinnniveau in einen Anteil umgerechnet.
+ */
+function candNums(c, s, salEur = null) {
+  const rev = revOf(s);
+  const E = C.qE(s);
+  const sal = Number.isFinite(salEur) ? salEur : R.keyCandSal(c, rev);
+  const fee = Number.isFinite(salEur) ? 0 : R.keyCandFee(c, rev);
+  const hunter = Number.isFinite(salEur) ? 0 : R.keyCandHunter(c, rev);
+  const effEur = R.keyEffEur(c.role, R.keyPow(c), rev);
+  const effK = R.keyLevel(c.role, R.keyPow(c), rev, E);
+  const salK = R.eurToLevel(sal, E);
+  return { rev, E, salEur: sal, fee, hunter, upfront: fee + hunter, effEur, effK, salK, net: R.keyNet(effK, salK) };
+}
+/** Person in die Firma aufnehmen: Wirkung minus Gehalt aufs Gewinnniveau, Antrittsgeld und Personalberater aus der Kasse */
+function addKey(F, pf, s, c, { salEur = null, from = null } = {}) {
+  const n = candNums(c, s, salEur);
+  const fee = n.fee, net = n.net;
+  C.mut(F, pf, s, () => { if (n.upfront > 0) C.book(F, pf, s, -n.upfront); C.level(s, net); }, 'fuehrung');
   const loyB = R.keyLoyB(c);
-  const k = { id: uid(3), role: c.role, name: c.name, past: c.past ?? '', str: c.str, trait: c.trait ?? null, wb: c.wb ?? null, loyB, sal: r6(sal), applied: r6(net), fee: Math.round(fee), loyal: clamp(55 + (pf.staff?.mood >= 60 ? 5 : 0) + loyB, 0, 100), day: F.g.day, raises: 0, raiseDay: null, paidSal: 0, paidSince: F.g.day, from, poach: null, cv: c.cv?.text ?? c.cvText ?? null };
+  const k = { id: uid(3), role: c.role, name: c.name, past: c.past ?? '', str: c.str, trait: c.trait ?? null, wb: c.wb ?? null, loyB, sal: r6(n.salK), salEur: Math.round(n.salEur), applied: r6(net), fee: Math.round(fee), hunter: Math.round(n.hunter), loyal: clamp(55 + (pf.staff?.mood >= 60 ? 5 : 0) + loyB, 0, 100), day: F.g.day, raises: 0, raiseDay: null, paidSal: 0, paidSince: F.g.day, from, poach: null, cv: c.cv?.text ?? c.cvText ?? null };
   pf.keys.push(k);
   if (pf.status === 'listed') news(F, pf, `${k.name} wird ${R.KEY_ROLES[k.role].title} der ${pf.name}${from ? ` (bisher ${from})` : ''}`, 0.03, { title: `${R.KEY_ROLES[k.role].title}: ${k.name}` });
   return k;
@@ -442,33 +480,33 @@ export function key(F, p, o = {}) {
     if (!c || c.hired) throw new Error('Diese Bewerbung liegt nicht mehr vor');
     if (R.keyOf(pf, c.role)) throw new Error(`Die Stelle ${R.KEY_ROLES[c.role].title} ist schon besetzt – neue Bewerbungen gibt es im nächsten Firmenmonat`);
     if (op === 'talk') {
-      // Gespräch führen: kleine Kosten aus dem Quartalsbudget, deckt die Wechselbereitschaft auf
+      // Gespräch führen: kostet nichts außer Zeit (eines je Firmenmonat), deckt die Wechselbereitschaft auf
       if (c.talked) throw new Error(`Mit ${c.name} gab es schon ein Gespräch`);
-      const cost = R.KEY_TALK * E;
-      const over = P.gate(F, pf, s, cost, o);
-      C.mut(F, pf, s, () => C.book(F, pf, s, -cost), 'fuehrung');
-      P.spend(F, pf, s, cost, 'personal');
-      P.charge(F, pf, s, over, `Gespräch mit ${c.name}`);
+      const mk = monthOf(F, pf);
+      if (pf.talkR?.m === mk && pf.talkR.n >= R.KEY_TALKS) throw new Error(`Höchstens ${R.KEY_TALKS === 1 ? 'ein Gespräch' : `${R.KEY_TALKS} Gespräche`} je Firmenmonat – das nächste im neuen Monat`);
+      pf.talkR = { m: mk, n: (pf.talkR?.m === mk ? pf.talkR.n : 0) + 1 };
       c.talked = true;
-      decide(F, pf, `Gespräch mit ${c.name} (${R.KEY_ROLES[c.role].title}, ${mio(cost)}): Wechselbereitschaft ${R.KEY_WB[c.wb]?.label ?? 'unklar'}`);
+      decide(F, pf, `Gespräch mit ${c.name} (${R.KEY_ROLES[c.role].title}): Wechselbereitschaft ${R.KEY_WB[c.wb]?.label ?? 'unklar'}`);
       F.touch();
       return F.view(p);
     }
     if (pf.keys.length >= R.KEY_MAX) throw new Error(`Höchstens ${R.KEY_MAX} Schlüsselpersonen`);
-    const fee = R.keyCandFee(c) * E;
-    const over = P.gate(F, pf, s, fee, o);   // Antrittsgeld zieht aus dem Quartalsbudget
-    const k = addKey(F, pf, s, c, { fee, sal: R.keyCandSal(c) });
-    P.spend(F, pf, s, fee, 'personal');
+    const up = candNums(c, s).upfront;
+    const over = P.gate(F, pf, s, up, o);   // Antrittsgeld und Personalberater ziehen aus dem Quartalsbudget
+    const k = addKey(F, pf, s, c);
+    const fee = k.fee;
+    P.spend(F, pf, s, up, 'personal');
     P.charge(F, pf, s, over, `Antrittsgeld ${k.name}`);
     // die übrigen Bewerbungen der Rolle bleiben bis zum nächsten Firmenmonat sichtbar, die Stelle ist aber besetzt
     c.hired = true;
     const tr = R.KEY_TRAITS[c.trait]?.label;
-    decide(F, pf, `${k.name} eingestellt als ${R.KEY_ROLES[k.role].title} (Stärke ${k.str}${tr ? `, ${tr}` : ''}, Antrittsgeld ${mio(fee)})`);
+    decide(F, pf, `${k.name} eingestellt als ${R.KEY_ROLES[k.role].title} (Stärke ${k.str}${tr ? `, ${tr}` : ''}, Jahresgehalt ${mio(k.salEur)}, Antrittsgeld ${mio(fee)}, Personalberater ${mio(k.hunter)})`);
     logKey(pf, g.day, `${k.name} eingestellt (${R.KEY_ROLES[k.role].label})`);
   } else if (op === 'fire') {
     const k = pf.keys.find((y) => y.id === String(o.id ?? ''));
     if (!k) throw new Error('Unbekannte Person');
-    const pay = 0.5 * (k.fee ?? 0);
+    // Abfindung: ein halbes Jahresgehalt (Paket 5; vorher die Hälfte des Antrittsgelds)
+    const pay = Math.round(0.5 * (k.salEur ?? 0) * (k.chair ? 1 + R.KEY_CHAIR : 1));
     if (pay > 0) C.mut(F, pf, s, () => C.book(F, pf, s, -pay), 'fuehrung');
     if (k.poach) clearPoach(F, k);
     dropKey(F, pf, s, k);
@@ -479,9 +517,11 @@ export function key(F, p, o = {}) {
     if (!k?.poach) throw new Error('Für diese Person liegt kein Abwerbeangebot vor');
     if (op === 'release') { settlePoach(F, pf, s, k, true); F.touch(); return F.view(p); }
     // Gegenangebot: Gehalt +25 %, Loyalität steigt – die Person bleibt
-    const extra = k.sal * R.KEY_POACH.raise;
+    const addEur = Math.round((k.salEur ?? 0) * R.KEY_POACH.raise);
+    const extra = R.eurToLevel(addEur, E);
     C.mut(F, pf, s, () => C.level(s, -extra), 'fuehrung');
     k.sal = r6(k.sal + extra);
+    k.salEur = Math.round((k.salEur ?? 0) + addEur);
     k.applied = r6((1 + k.applied) * (1 - extra) - 1);
     k.loyal = clamp(k.loyal + 20, 0, 100);
     k.raises = (k.raises ?? 0) + 1;
@@ -491,6 +531,15 @@ export function key(F, p, o = {}) {
     decide(F, pf, `Gegenangebot an ${k.name}: Gehalt +${Math.round(R.KEY_POACH.raise * 100)} % – bleibt`);
     logKey(pf, g.day, `${k.name}: Gegenangebot, bleibt`);
     k.poach = null;
+  } else if (op === 'chair') {
+    // Sprecherin bzw. Sprecher des Vorstands: +KEY_CHAIR aufs Gehalt, vertritt in der Geschäftsordnung, wo keine Rolle zuständig ist
+    const k = pf.keys.find((y) => y.id === String(o.id ?? ''));
+    if (!k) throw new Error('Unbekannte Person');
+    const old = pf.keys.find((y) => y.chair);
+    if (old) setChair(F, pf, s, old, false);
+    if (old !== k) setChair(F, pf, s, k, true);
+    decide(F, pf, old === k ? `${k.name} gibt den Vorstandsvorsitz ab` : `${k.name} wird Sprecher/in des Vorstands (Gehalt +${Math.round(R.KEY_CHAIR * 100)} %)`);
+    logKey(pf, g.day, old === k ? `${k.name}: Vorsitz abgegeben` : `${k.name}: Vorsitz übernommen`);
   } else if (op === 'poach') {
     if (F.cfg.firmKeyPoach === false) throw new Error('Abwerbung ist derzeit abgeschaltet');
     const q = firmBy(F, o.to);
@@ -520,6 +569,23 @@ export function key(F, p, o = {}) {
   } else throw new Error('Unbekannte Aktion');
   F.touch();
   return F.view(p);
+}
+/** Vorsitz setzen oder abgeben: der Aufschlag aufs Gehalt geht ins Gewinnniveau und in k.applied (Weggang nimmt ihn mit) */
+function setChair(F, pf, s, k, on) {
+  if (!!k.chair === on) return;
+  if (on) {
+    const x = r6(R.eurToLevel(R.KEY_CHAIR * (k.salEur ?? 0), C.qE(s)));   // gerundet: Abgeben stellt genau wieder her
+    C.mut(F, pf, s, () => C.level(s, -x), 'fuehrung');
+    k.applied = r6((1 + (k.applied ?? 0)) * (1 - x) - 1);
+    k.chair = { x };
+  } else {
+    const x = k.chair?.x ?? 0;
+    if (x > 0 && x < 1) {
+      C.mut(F, pf, s, () => C.level(s, 1 / (1 - x) - 1), 'fuehrung');
+      k.applied = r6((1 + (k.applied ?? 0)) / (1 - x) - 1);
+    }
+    k.chair = null;
+  }
 }
 /** Nähe der Gründer wie bei Partnerverträgen (firmmarket.js): gleicher Anschluss, Freunde, Clan */
 export function closeTo(F, a, b) {
@@ -554,7 +620,7 @@ function settlePoach(F, pf, s, k, release = false) {
   if (to) {
     const ts = F.stockOf(to);
     if (po.abl > 0) C.mut(F, to, ts, () => C.book(F, to, ts, -po.abl), 'fuehrung');
-    const nk = addKey(F, to, ts, { role: k.role, name: k.name, past: `zuvor bei ${pf.name}`, str: k.str, trait: k.trait ?? null, wb: k.wb ?? null, cvText: k.cv ?? null }, { fee: 0, sal: k.sal * (1 + R.KEY_POACH.raise), from: pf.name });
+    const nk = addKey(F, to, ts, { role: k.role, name: k.name, past: `zuvor bei ${pf.name}`, str: k.str, trait: k.trait ?? null, wb: k.wb ?? null, cvText: k.cv ?? null }, { salEur: Math.round((k.salEur ?? 0) * (1 + R.KEY_POACH.raise)), from: pf.name });
     nk.fee = po.abl;
     to.keyWon = (to.keyWon ?? 0) + 1;
     F.tell(to, `${k.name} wechselt zu euch`, `Neue Stelle: ${R.KEY_ROLES[k.role].title}. Ablöse an ${pf.name}: ${mio(po.abl)}.`);
@@ -574,9 +640,8 @@ function quarterKeys(F, pf, s) {
   const f = s.fund;
   const q = f?.quarters ?? [];
   const growing = q.length >= 2 && q.at(-1).eps > q.at(-2).eps;
-  // gezahlte Gehälter mitschreiben (Gehalt je Quartal = Anteil × Gewinnniveau, wie in der Ansicht)
-  const E = C.qE(s);
-  for (const k of pf.keys) k.paidSal = Math.round((k.paidSal ?? 0) + k.sal * E);
+  // gezahlte Gehälter mitschreiben (Jahresgehalt ÷ 4, mit Vorsitz-Aufschlag; wie in der Ansicht)
+  for (const k of pf.keys) k.paidSal = Math.round((k.paidSal ?? 0) + salQ(k));
   for (const k of pf.keys) {
     // Schwerpunkt und Wechselbereitschaft verschieben das Ziel dauerhaft (loyB)
     const t = clamp(R.loyalTarget({ mood: pf.staff?.mood ?? 60, raises: k.raises ?? 0, growing }) + (k.loyB ?? 0), 5, 95);
@@ -607,7 +672,8 @@ function mileOk(F, pf, id) {
     case 'wert100': return pf.status === 'listed' && !!s && !s.delisted && s.last * s.shares >= 1e8;
     case 'serie4': { const q = (f?.quarters ?? []).slice(-5); return q.length === 5 && q.every((x, i) => i === 0 || x.eps > q[i - 1].eps); }
     case 'marke70': return (pf.brand?.value ?? 0) > 70;
-    case 'krisenfest': { const c = pf.crises ?? []; return c.length >= 3 && !c.some((x) => x.auto); }
+    // Paket 5: nur selbst entschiedene Krisen (nicht nach Geschäftsordnung)
+    case 'krisenfest': { const c = (pf.crises ?? []).filter((x) => !x.go); return c.length >= 3 && !c.some((x) => x.auto); }
     case 'portfolio': return pf.products.filter((x) => !x.plan).length >= 3;
     case 'team': return pf.keys.length >= R.KEY_MAX;
     case 'zukauf': return (pf.buysDone?.length ?? 0) > 0;
@@ -676,16 +742,19 @@ export function shiftDays(pf, d) {
 }
 
 // ====================================================================== Ansichten
+/** Gehalt je Quartal in € (Vorsitz mit Aufschlag) */
+const salQ = (k) => Math.round((k.salEur ?? 0) * (k.chair ? 1 + R.KEY_CHAIR : 1) / 4);
 const loyalText = (l) => (l >= 75 ? 'sehr treu' : l >= 55 ? 'zufrieden' : l >= 35 ? 'unruhig' : 'auf dem Sprung');
 const dec = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('de-DE', { maximumFractionDigits: d });
 /** Wirkung in Worten; pow = wirksame Stärke (Stärke × Schwerpunkt, firmrules.keyPow) */
 const eurQ = (x) => (Math.abs(x) >= 50_000 ? `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mio. €` : `${Math.round(x / 1000).toLocaleString('de-DE')} Tsd. €`);
 /** Gewinnwirkung in Worten: Betrag je Quartal beim heutigen Gewinnniveau E, Prozent dahinter */
 const lvlTxt = (k, E) => (E > 0 ? `Gewinn +${eurQ(k * E)} je Quartal (+${pctS(k, 2)})` : `Gewinn +${pctS(k, 2)}`);
-function keyEffect(role, pow, E = 0) {
-  if (role === 'technik') return `Projektstufen +${dec(R.keyStageBonus(pow) * 100)} Prozentpunkte Erfolgschance`;
-  if (role === 'finanzen') return `${lvlTxt(R.keyLevel(role, pow), E)}, Anleihekupon −${dec(R.keyCouponCut(pow), 2)} Punkte, Absicherungsgebühr −${dec((1 - R.keyHedgeK(pow)) * 100, 0)} %`;
-  return `${lvlTxt(R.keyLevel(role, pow), E)}, Marke +${dec(R.keyBrandLift(pow))}, Absatz +${dec(3 * pow)} %`;
+function keyEffect(role, pow, E = 0, rev = 0) {
+  const lv = R.keyLevel(role, pow, rev, E);
+  if (role === 'technik') return `${lvlTxt(lv, E)}, Projektstufen +${dec(R.keyStageBonus(pow) * 100)} Prozentpunkte Erfolgschance`;
+  if (role === 'finanzen') return `${lvlTxt(lv, E)}, Anleihekupon −${dec(R.keyCouponCut(pow), 2)} Punkte, Absicherungsgebühr −${dec((1 - R.keyHedgeK(pow)) * 100, 0)} %`;
+  return `${lvlTxt(lv, E)}, Marke +${dec(R.keyBrandLift(pow))}, Absatz +${dec(3 * pow)} %`;
 }
 const traitView = (id) => { const t = R.KEY_TRAITS[id]; return t ? { id, label: t.label, pro: t.pro, con: t.con } : null; };
 function milesView(pf) {
@@ -708,14 +777,13 @@ function shareView(F, pf) {
  * Bewerber in € je Quartal: Wirkung aufs Gewinnniveau (brutto), Gehalt, Netto (wie beim Einstellen verbucht) und
  * nach wie vielen Quartalen das Antrittsgeld wieder herein ist. Wirkungen ohne €-Wert (Projektchancen, Kupon, Marke) nur als Text.
  */
-function candMoney(c, E) {
-  const sal = R.keyCandSal(c);
-  const pow = R.keyPow(c);
-  const gross = R.keyLevel(c.role, pow) * E;
-  const net = netOf(c.role, pow, sal) * E;
-  const fee = R.keyCandFee(c) * E;
+function candMoney(c, s) {
+  const n = candNums(c, s);
+  const gross = n.effK * n.E;
+  const net = n.net * n.E;
+  const fee = n.upfront;
   return {
-    gross: Math.round(gross), net: Math.round(net),
+    gross: Math.round(gross), net: Math.round(net), effYear: Math.round(n.effEur), salYear: Math.round(n.salEur), hunter: Math.round(n.hunter), upfront: Math.round(n.upfront),
     // Antrittsgeld zurück nach … Quartalen; über 40 Quartale (zehn Jahre) rechnet es sich nicht
     payback: net > 0 && fee / net <= 40 ? r2(fee / net) : null, noPay: !(net > 0 && fee / net <= 40),
     extra: c.role === 'technik' ? 'bessere Projektchancen' : c.role === 'finanzen' ? 'günstigere Anleihen und Absicherung' : 'Marke und Absatz',
@@ -761,9 +829,11 @@ export function view(F, pf, p) {
       careCost: Math.round(careCost(pf, s, x)), canCare: (c.phase === 'reife' || c.phase === 'rueckgang') && x.care < R.PROD_CARE.max && x.careR !== pf.reports,
       ...SC.productView(pf, x, pf.products) };
   });
-  const keys = pf.keys.map((k) => ({ id: k.id, role: k.role, title: R.KEY_ROLES[k.role]?.title ?? k.role, name: k.name, past: k.past, str: k.str, trait: traitView(k.trait), salary: Math.round(k.sal * E), loyal: k.loyal, loyalText: loyalText(k.loyal), fee: k.fee, day: k.day, effect: keyEffect(k.role, R.keyPow(k), E), from: k.from ?? null, cv: k.cv ?? null,
-    paid: Math.round((k.fee ?? 0) + (k.paidSal ?? 0)), paidSal: Math.round(k.paidSal ?? 0), paidSince: k.paidSince ?? k.day, raises: k.raises ?? 0, raiseDay: k.raiseDay ?? null, net: Math.round((k.applied ?? 0) * E),
-    poach: k.poach ? { fromName: k.poach.fromName, due: k.poach.due, left: k.poach.due - g.day, abl: k.poach.abl, leaveP: r2(R.leaveP(k.loyal)), counter: Math.round(k.sal * R.KEY_POACH.raise * E) } : null }));
+  const rev = revOf(s);
+  const band = R.keyBand(rev);
+  const keys = pf.keys.map((k) => ({ id: k.id, role: k.role, title: R.KEY_ROLES[k.role]?.title ?? k.role, name: k.name, past: k.past, str: k.str, trait: traitView(k.trait), salary: salQ(k), salYear: Math.round((k.salEur ?? 0) * (k.chair ? 1 + R.KEY_CHAIR : 1)), chair: !!k.chair, hunter: k.hunter ?? 0, loyal: k.loyal, loyalText: loyalText(k.loyal), fee: k.fee, day: k.day, effect: keyEffect(k.role, R.keyPow(k), E, rev), from: k.from ?? null, cv: k.cv ?? null, migr: k.migr ?? null, sever: Math.round(0.5 * (k.salEur ?? 0) * (k.chair ? 1 + R.KEY_CHAIR : 1)),
+    paid: Math.round((k.fee ?? 0) + (k.hunter ?? 0) + (k.paidSal ?? 0)), paidSal: Math.round(k.paidSal ?? 0), paidSince: k.paidSince ?? k.day, raises: k.raises ?? 0, raiseDay: k.raiseDay ?? null, net: Math.round((k.applied ?? 0) * E),
+    poach: k.poach ? { fromName: k.poach.fromName, due: k.poach.due, left: k.poach.due - g.day, abl: k.poach.abl, leaveP: r2(R.leaveP(k.loyal)), counter: Math.round((k.salEur ?? 0) * R.KEY_POACH.raise / 4) } : null }));
   const free = (role) => !R.keyOf(pf, role);
   return {
     E: Math.round(E),
@@ -774,8 +844,9 @@ export function view(F, pf, p) {
     keysOn: keysOn(F), poachOn: F.cfg.firmKeyPoach !== false, keys,
     // Wechselbereitschaft bleibt verdeckt, bis ein Gespräch geführt ist (nicht in der Antwort)
     cands: keysOn(F) ? cands(pf, F).map((x) => { const { wb, salK, old, ...c } = x; return { ...c, title: R.KEY_ROLES[c.role].title, trait: traitView(c.trait), wb: c.talked ? wb : null, wbLabel: c.talked ? R.KEY_WB[wb]?.label ?? null : null, hired: !!c.hired, talked: !!c.talked,
-      fee: Math.round(R.keyCandFee(x) * E), salary: Math.round(R.keyCandSal(x) * E), pow: r2(R.keyPow(x)), effect: keyEffect(c.role, R.keyPow(x), E), free: free(c.role), ...candMoney(x, E) }; }) : [],
-    candsN: R.keyCandsN(F.cfg), talkCost: Math.round(R.KEY_TALK * E),
+      fee: R.keyCandFee(x, rev), salary: Math.round(R.keyCandSal(x, rev) / 4), pow: r2(R.keyPow(x)), effect: keyEffect(c.role, R.keyPow(x), E, rev), free: free(c.role), ...candMoney(x, s) }; }) : [],
+    candsN: R.keyCandsN(F.cfg), talkCost: 0, talksLeft: Math.max(0, R.KEY_TALKS - (pf.talkR?.m === monthOf(F, pf) ? pf.talkR.n : 0)),
+    band: { label: band.label, lo: band.lo, hi: band.hi, rev: Math.round(rev), chairK: R.KEY_CHAIR, hunterK: R.KEY_HUNTER },
     pay: payView(F, pf, s, E, keys),
     poachTargets: keysOn(F) && founderP ? F.active().filter((q) => q !== pf && q.owner !== pf.owner && q.status !== 'ipo' && (q.keys ?? []).length).map((q) => ({ symbol: q.symbol, name: q.name, keys: q.keys.map((k) => ({ role: k.role, title: R.KEY_ROLES[k.role]?.title, name: k.name, str: k.str, busy: !!k.poach, free: free(k.role) })) })) : [],
     poachOut: pf.poachOut ?? null, poachUsed: pf.poachR === monthOf(F, pf), keyLog: pf.keyLog.slice(0, 6),
@@ -800,7 +871,7 @@ export function adminRow(F, pf) {
 }
 /** Fehlerkorrektur der Spielleitung: eingestellte Schlüsselpersonen (Antrittsgeld zurück, Wirkung heraus) */
 export function undoItems(pf) {
-  return (pf.keys ?? []).map((k) => ({ kind: 'key', id: k.id, label: `Schlüsselperson ${k.name} (${R.KEY_ROLES[k.role]?.title ?? k.role}, Tag ${k.day})`, amount: k.fee ?? 0 }));
+  return (pf.keys ?? []).map((k) => ({ kind: 'key', id: k.id, label: `Schlüsselperson ${k.name} (${R.KEY_ROLES[k.role]?.title ?? k.role}, Tag ${k.day})`, amount: (k.fee ?? 0) + (k.hunter ?? 0) }));
 }
 export function adminUndo(F, pf, kind, id) {
   ensure(pf, F);
@@ -811,11 +882,12 @@ export function adminUndo(F, pf, kind, id) {
   if (!k) throw new Error('Diese Person ist nicht mehr in der Firma');
   if (k.poach) clearPoach(F, k);
   dropKey(F, pf, s, k);
-  if ((k.fee ?? 0) > 0) C.mut(F, pf, s, () => C.book(F, pf, s, k.fee), 'fuehrung');
+  const back = Math.round((k.fee ?? 0) + (k.hunter ?? 0));   // Antrittsgeld und Personalberater
+  if (back > 0) C.mut(F, pf, s, () => C.book(F, pf, s, back), 'fuehrung');
   const what = `Schlüsselperson ${k.name} (${R.KEY_ROLES[k.role]?.title ?? k.role})`;
-  F.logDecision(pf, { kind: 'depth', text: `Spielleitung: ${what} zurückgenommen (Fehlerkorrektur), ${mio(k.fee ?? 0)} erstattet` });
-  F.tell(pf, 'Einstellung zurückgenommen', `Die Spielleitung hat die Einstellung von ${k.name} wegen eines Fehlers zurückgenommen und das Antrittsgeld (${mio(k.fee ?? 0)}) der Firmenkasse erstattet.`);
+  F.logDecision(pf, { kind: 'depth', text: `Spielleitung: ${what} zurückgenommen (Fehlerkorrektur), ${mio(back)} erstattet` });
+  F.tell(pf, 'Einstellung zurückgenommen', `Die Spielleitung hat die Einstellung von ${k.name} wegen eines Fehlers zurückgenommen und Antrittsgeld und Personalberater (${mio(back)}) der Firmenkasse erstattet.`);
   F.touch();
-  return { kind, label: what, refund: Math.round(k.fee ?? 0) };
+  return { kind, label: what, refund: back };
 }
 export function catalog() { return R.depthCatalog(); }

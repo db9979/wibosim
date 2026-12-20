@@ -136,11 +136,16 @@ export function respond(F, p, o = {}) {
 function settle(F, pf, s, optId, auto, o = {}) {
   const a = state(pf);
   const K = KINDS[a.cur.kind];
-  const opt = K.options.find((x) => x.id === (auto ? K.def : optId));
+  // Paket 5: Geschäftsordnung – bei verpasster Frist gilt die Vorgabe statt der Standardantwort (Vertretung: etwas günstiger)
+  const goSt = auto && F.cfg.firmGo !== false ? R.goStyle(pf.go, 'anlass') : null;
+  const goId = goSt ? R.goAnlassOpt(a.cur.kind, goSt) : null;
+  const rep = goId ? R.goRep(pf, a.cur.kind) : null;
+  const repK = rep ? R.goRepK(R.keyPow(rep)) : 1;
+  const opt = K.options.find((x) => x.id === (goId ?? (auto ? K.def : optId)));
   if (!opt) throw new Error('Bitte eine Antwort wählen');
   const sk = stakeK(F), E = C.qE(s) * sk;
   if (opt.cost) {
-    const real = opt.cost * E;
+    const real = opt.cost * E * repK;
     const over = K.budget && !auto ? P.gate(F, pf, s, real, o) : 0;
     if (K.budget) P.spend(F, pf, s, real, 'projekte');
     C.mut(F, pf, s, () => C.book(F, pf, s, -real), K.why);
@@ -149,8 +154,9 @@ function settle(F, pf, s, optId, auto, o = {}) {
   if (opt.level) C.mut(F, pf, s, () => C.level(s, opt.level * sk), K.why);
   if (opt.mood && pf.staff) pf.staff.mood = clamp((pf.staff.mood ?? 60) + opt.mood * sk, 0, 100);
   if (opt.later?.length) a.later.push({ due: (pf.reports ?? 0) + 1, kind: a.cur.kind, label: opt.label, later: opt.later, E: Math.round(E), k: sk, why: K.why });
-  a.log = [{ day: F.g.day, kind: a.cur.kind, title: K.title, name: a.cur.name, choice: opt.label, auto }, ...a.log].slice(0, 8);
-  F.logDecision(pf, { kind: 'anlass', text: `${K.title} (${a.cur.name}): ${auto ? 'Frist verpasst – ' : ''}„${opt.label}“` });
+  a.log = [{ day: F.g.day, kind: a.cur.kind, title: K.title, name: a.cur.name, choice: opt.label, auto, ...(goId ? { go: true } : {}) }, ...a.log].slice(0, 8);
+  if (goId) pf.goLog = [{ day: F.g.day, cat: 'anlass', title: K.title, choice: opt.label, by: rep?.name ?? null }, ...(pf.goLog ?? [])].slice(0, 8);
+  F.logDecision(pf, { kind: 'anlass', text: `${K.title} (${a.cur.name}): ${goId ? `Frist verstrichen – nach Geschäftsordnung${rep ? ` (vertreten durch ${rep.name})` : ''} ` : auto ? 'Frist verpasst – ' : ''}„${opt.label}“` });
   a.cur = null;
   F.touch();
 }

@@ -86,7 +86,8 @@ export function revenueOf(s) {
   let m = 0.08;
   try { m = baseMargin(s); } catch { /* Standard */ }
   const q = s?.fund ? (Math.max(0, s.fund.consensus) * s.shares) / Math.max(0.01, m) : 0;
-  return { q: Math.round(q), year: Math.round(q * 4), n: 0, est: true };
+  const qr = Math.round(q);
+  return { q: qr, year: qr * 4, n: 0, est: true };
 }
 /** Wert der Firma in € (notiert: innerer Wert, sonst Buchwert) */
 export function valueOf(pf, s) {
@@ -109,7 +110,9 @@ export function book(F, pf, s, real) {
   const plan = ACC.planOf(F, pf, s);
   ACC.asBook(() => { if (real < 0) F.g.credit.onPayout(s, -real); else F.g.credit.onCapitalIncrease(s, real); });
   if (pf.status === 'listed' && !plan) f.consensus = Math.max(0.01, f.consensus * clamp(1 + real / valueOf(pf, s), 0.5, 1.5));
-  pf.ctlBook = r2((pf.ctlBook ?? 0) + real / pf.scale);   // Summe aller Schritt-C-Buchungen (Spielerkonto, für Admin und Simulation)
+  // Summe aller Schritt-C-Buchungen (Spielerkonto, für Admin und Simulation); auf 1e-6 statt Cent je Skaleneinheit gerundet,
+  // sonst verliert die Zuordnung der Kasse (firminfo.track) bei krummen Beträgen einige Euro
+  pf.ctlBook = Math.round(((pf.ctlBook ?? 0) + real / pf.scale) * 1e6) / 1e6;
 }
 /**
  * Laufender Posten (Quartalsabrechnung der Lieferkette, Tarif, Projekte, Spreads, Wechselkurse, Energie): wie book, auf
@@ -175,7 +178,7 @@ export function dueEvening(F) {
 /** Erfolgschance der Stufe i eines Projekts (laufende Stufe mit Befund und Stufenentscheidung) */
 export function stagePOf(pf, x, i = x.stage, o = {}) {
   const cur = i === x.stage;
-  return R.stageP(x.kind, i, { budget: x.budget, size: x.size, mood: pf.staff?.mood ?? 60, accel: x.accel, bonus: R.keyBonus(pf), signal: cur ? x.signal ?? null : null, choice: cur ? x.mode ?? null : null, ...o });
+  return R.stageP(x.kind, i, { budget: x.budget, size: x.size, mood: pf.staff?.mood ?? 60, accel: x.accel, bonus: R.keyBonus(pf) + (R.HR_TRAIN[pf.hr?.train]?.dp ?? 0), signal: cur ? x.signal ?? null : null, choice: cur ? x.mode ?? null : null, ...o });
 }
 
 // ====================================================================== 1. Projekte
@@ -406,7 +409,7 @@ function stageChoice(F, pf, s, x, choice, o = {}) {
   const extra = R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget, choice }) - R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget });
   const over = !o.auto && extra > 0 ? P.gate(F, pf, s, extra * (x.jv ? x.jv.E * x.jv.share : qE(s)), o) : 0;
   if (cls) x.cls = cls;
-  decide(F, pf, 'project', `Projekt ${x.name}: ${o.auto ? 'Frist verstrichen – ' : ''}${R.STAGE_CHOICE[choice].label} (Befund ${R.STAGE_SIGNAL[x.signal]?.label ?? '–'})`);
+  decide(F, pf, 'project', `Projekt ${x.name}: ${o.go ? 'Frist verstrichen – nach Geschäftsordnung ' : o.auto ? 'Frist verstrichen – ' : ''}${R.STAGE_CHOICE[choice].label} (Befund ${R.STAGE_SIGNAL[x.signal]?.label ?? '–'})`);
   nextStage(F, pf, s, x, choice);
   P.charge(F, pf, s, over, `Projekt ${x.name} gründlich`);
 }
@@ -509,18 +512,26 @@ export function respondCrisis(F, p, o = {}) {
 }
 function settleCrisis(F, pf, s, optId, auto) {
   const C = R.CRISES[pf.crisis.kind];
-  const opt = auto ? C.options.find((x) => x.worst) : C.options.find((x) => x.id === optId);
+  // Paket 5: Geschäftsordnung – bei verpasster Frist gilt die Vorgabe statt der schlechtesten Antwort; vertritt ein
+  // Schlüsselvorstand, sinken die Sofortkosten etwas (R.goRepK). Zählt in der Quartalsnote nicht als verpasst.
+  const goSt = auto && F.cfg.firmGo !== false ? R.goStyle(pf.go, 'krise') : null;
+  const goId = goSt ? R.goCrisisOpt(pf.crisis.kind, goSt) : null;
+  const rep = goId ? R.goRep(pf, pf.crisis.kind) : null;
+  const repK = rep ? R.goRepK(R.keyPow(rep)) : 1;
+  const opt = goId ? C.options.find((x) => x.id === goId) : auto ? C.options.find((x) => x.worst) : C.options.find((x) => x.id === optId);
   if (!opt) throw new Error('Bitte eine Reaktion wählen');
   const E = qE(s);
   // Lieferkette Stufe 1: Kostenfaktor aus der Deckung (Lieferengpass, normiert auf Standardverträge: Standard = 1)
   const scK = Number.isFinite(pf.crisis.sc?.factor) ? pf.crisis.sc.factor : 1;
   // krisenerfahrene Führungskraft (Schwerpunkt „Krisenerfahren“): Sofortkosten gedämpft
-  if (opt.cost) mut(F, pf, s, () => book(F, pf, s, -opt.cost * scK * E * R.keyCrisis(pf)), 'krisen');
+  if (opt.cost) mut(F, pf, s, () => book(F, pf, s, -opt.cost * scK * E * R.keyCrisis(pf) * repK), 'krisen');
   if (opt.later && (opt.later.p ?? 0) > 0) pf.fx.push({ due: pf.reports + 1, kind: pf.crisis.kind, label: opt.label, ...opt.later, ...(scK !== 1 && opt.later.cost ? { cost: opt.later.cost * scK } : {}), E });
-  pf.crises = [{ kind: pf.crisis.kind, title: C.title, day: F.g.day, choice: opt.label, auto, pub: !!C.pub }, ...pf.crises].slice(0, 8);
-  decide(F, pf, 'crisis', `${C.title}: ${auto ? 'Frist verpasst – automatisch ' : ''}„${opt.label}“`);
+  pf.crises = [{ kind: pf.crisis.kind, title: C.title, day: F.g.day, choice: opt.label, auto, pub: !!C.pub, ...(goId ? { go: true } : {}) }, ...pf.crises].slice(0, 8);
+  if (goId) pf.goLog = [{ day: F.g.day, cat: 'krise', title: C.title, choice: opt.label, by: rep?.name ?? null }, ...(pf.goLog ?? [])].slice(0, 8);
+  decide(F, pf, 'crisis', `${C.title}: ${goId ? `Frist verstrichen – nach Geschäftsordnung${rep ? ` (vertreten durch ${rep.name})` : ''} ` : auto ? 'Frist verpasst – automatisch ' : ''}„${opt.label}“`);
   if (C.pub && pf.status === 'listed') news(F, pf, `${pf.name} reagiert auf ${C.title.toLowerCase()}: ${opt.label}`, 0, { short: `${C.title}: ${opt.label}` });
-  if (auto) F.tell(pf, `Frist verpasst: ${C.title}`, `Der Vorstand hat nicht entschieden – es gilt „${opt.label}“.`);
+  if (goId) F.tell(pf, `Geschäftsordnung: ${C.title}`, `Der Vorstand hat nicht selbst entschieden – nach der Geschäftsordnung gilt „${opt.label}“${rep ? `, vertreten durch ${rep.name}` : ''}.`);
+  else if (auto) F.tell(pf, `Frist verpasst: ${C.title}`, `Der Vorstand hat nicht entschieden – es gilt „${opt.label}“.`);
   pf.crisis = null;
   F.touch();
 }
@@ -563,7 +574,9 @@ export function staff(F, p, o = {}) {
 function quarterStaff(F, pf, s) {
   const g = F.g;
   const popWork = g.pop?.on ? g.pop.mood?.arbeit ?? 0 : 0;
-  const t = R.moodTarget({ wage: pf.staff.wage, popWork, focus: pf.levers?.focus, brand: pf.brand.value });
+  // Paket 5: Personalplan und Weiterbildung verschieben das Ziel (firmlabor.hrMood; ohne Personalplanung 0)
+  const hrM = F.cfg.firmPersonal !== false && pf.hr ? (R.HR_PLAN[pf.hr.plan]?.mood ?? 0) + (R.HR_TRAIN[pf.hr.train]?.mood ?? 0) : 0;
+  const t = R.moodTarget({ wage: pf.staff.wage, popWork, focus: pf.levers?.focus, brand: pf.brand.value }) + hrM;
   pf.staff.mood = Math.round(clamp(pf.staff.mood + 0.35 * (t - pf.staff.mood), 0, 100));
   const ps = R.strikeP(pf.staff.mood, popWork);
   if (ps > 0 && Math.random() < ps) {
@@ -860,7 +873,13 @@ export function day(F, pf) {
   for (const x of pf.projects) stageWindow(F, pf, s, x);
   // Stufenentscheidung nicht getroffen: nach der Frist geht es wie geplant weiter
   const now = g.clock?.now?.() ?? Date.now();
-  for (const x of [...pf.projects]) if (x.pick && (now >= x.pick.dueAt || g.day > x.pick.day)) stageChoice(F, pf, s, x, 'plan', { auto: true });   // spätestens am nächsten Handelstag
+  // spätestens am nächsten Handelstag; Paket 5: mit Geschäftsordnung gilt deren Vorgabe statt „wie geplant“
+  const goP = F.cfg.firmGo !== false ? R.goStyle(pf.go, 'projekt') : null;
+  for (const x of [...pf.projects]) if (x.pick && (now >= x.pick.dueAt || g.day > x.pick.day)) {
+    const ch = goP ? R.GO_PROJ[goP] : 'plan';
+    if (goP) { const rep = R.goRep(pf, 'projekt'); pf.goLog = [{ day: g.day, cat: 'projekt', title: `Projekt ${x.name}`, choice: R.STAGE_CHOICE[ch].label, by: rep?.name ?? null }, ...(pf.goLog ?? [])].slice(0, 8); }
+    stageChoice(F, pf, s, x, ch, { auto: true, go: !!goP });
+  }
   decideDue(F, pf, s);
   midReports(F, pf);
   if (pf.crisis && g.day >= pf.crisis.due) settleCrisis(F, pf, s, null, true);

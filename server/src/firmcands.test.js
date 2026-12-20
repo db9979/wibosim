@@ -48,7 +48,7 @@ test('Regeln: Schwerpunkte haben je einen Vor- und einen Nachteil, Stärke koste
   }
   for (const trait of Object.keys(R.KEY_TRAITS)) {
     const c1 = { str: 1, trait }, c3 = { str: 3, trait };
-    assert.ok(R.keyCandSal(c3) > R.keyCandSal(c1) && R.keyCandFee(c3) > R.keyCandFee(c1), 'stärker = teurer');
+    for (const rev of [10e6, 100e6, 400e6]) assert.ok(R.keyCandSal(c3, rev) > R.keyCandSal(c1, rev) && R.keyCandFee(c3, rev) > R.keyCandFee(c1, rev), 'stärker = teurer');
   }
   assert.equal(R.keyPow({ str: 2 }), 2, 'ältere Personen ohne Schwerpunkt wirken mit ihrer Stärke');
   assert.ok(R.keyPow({ str: 2, trait: 'wachstum' }) > 2 && R.keyPow({ str: 2, trait: 'sparsam' }) < 2);
@@ -90,14 +90,17 @@ test('Ansicht: Wirkung netto je Quartal, Wechselbereitschaft verdeckt, Einstellu
   const d = g.firm.view(p).firm.depth;
   assert.equal(d.cands.length, 9);
   assert.equal(d.candsN, 3);
-  const E = C.qE(s);
+  const E = C.qE(s), rev = C.revenueOf(s).year;
   for (const c of d.cands) {
     const raw = pf.cands.list.find((x) => x.id === c.id);
     assert.equal(c.wb, null, 'Wechselbereitschaft verdeckt');
     assert.ok(c.trait?.label && c.trait.pro && c.trait.con);
-    assert.equal(c.salary, Math.round(R.keyCandSal(raw) * E));
-    assert.equal(c.fee, Math.round(R.keyCandFee(raw) * E));
-    assert.equal(c.net, Math.round(((1 + R.keyLevel(c.role, R.keyPow(raw))) * (1 - R.keyCandSal(raw)) - 1) * E));
+    assert.equal(c.salYear, R.keyCandSal(raw, rev), 'Jahresgehalt in € nach Band');
+    assert.equal(c.salary, Math.round(R.keyCandSal(raw, rev) / 4));
+    assert.equal(c.fee, R.keyCandFee(raw, rev));
+    assert.equal(c.hunter, Math.round(0.3 * c.salYear), 'Personalberater 30 % des Jahresgehalts');
+    assert.ok(c.fee <= c.salYear, 'Antrittsgeld höchstens ein Jahresgehalt');
+    assert.equal(c.net, Math.round(R.keyNet(R.keyLevel(c.role, R.keyPow(raw), rev, E), R.eurToLevel(c.salYear, E)) * E));
     assert.ok(!('salK' in c), 'keine Rohwerte in der Antwort');
   }
   assert.ok(!JSON.stringify(d.cands).includes('"salK"'));
@@ -118,13 +121,15 @@ test('Einstellen: Rolle besetzt, übrige Bewerbungen bleiben sichtbar, Gehalt un
   const c = tech[0];
   const raw = pf.cands.list.find((x) => x.id === c.id);
   const lvl0 = s.fund.consensus;
+  const E0 = C.qE(s), rev = C.revenueOf(s).year;
   const used0 = g.firm.view(p).firm.play?.budget?.used ?? 0;
   g.firm.keyPerson(p, { op: 'hire', id: c.id });
   const k = pf.keys[0];
   assert.equal(k.trait, raw.trait);
-  assert.ok(Math.abs(k.sal - R.keyCandSal(raw)) < 1e-6, 'Gehalt nach Stärke, Schwerpunkt und Forderung');
+  assert.equal(k.salEur, R.keyCandSal(raw, rev), 'Jahresgehalt nach Band, Stärke, Schwerpunkt und Forderung');
+  assert.ok(Math.abs(k.sal - R.eurToLevel(k.salEur, E0)) < 1e-5, 'als Anteil am Gewinnniveau verbucht');
   assert.equal(k.loyB, R.keyLoyB(raw));
-  assert.ok(Math.abs(k.applied - ((1 + R.keyLevel('technik', R.keyPow(raw))) * (1 - R.keyCandSal(raw)) - 1)) < 1e-6);
+  assert.ok(Math.abs(k.applied - R.keyNet(R.keyLevel('technik', R.keyPow(raw), rev, E0), k.sal)) < 1e-4);
   assert.ok(s.fund.consensus < lvl0, 'Technik: Gehalt drückt das Gewinnniveau (Wirkung über Projektchancen)');
   assert.ok(Math.abs(R.keyBonus(pf) - R.keyStageBonus(R.keyPow(raw))) < 1e-9);
   const v = g.firm.view(p).firm;
@@ -159,7 +164,7 @@ test('Einstellen: Rolle besetzt, übrige Bewerbungen bleiben sichtbar, Gehalt un
   assert.ok(pf.cands.list.every((x) => !x.hired));
 });
 
-test('Gespräch führen: kostet wenig, deckt die Wechselbereitschaft auf, nur einmal; Loyalität folgt ihr', async () => {
+test('Gespräch führen: kostenlos, eines je Firmenmonat, deckt die Wechselbereitschaft auf; Loyalität folgt ihr', async () => {
   const g = new Game({ store: new Store(dir()) });
   const { p, pf, s } = await startup(g);
   day(g, settings.game.quarterDays + 1);
@@ -167,7 +172,9 @@ test('Gespräch führen: kostet wenig, deckt die Wechselbereitschaft auf, nur ei
   const raw = pf.cands.list.find((x) => x.id === c.id);
   const eq0 = s.fund.bs.eq;
   g.firm.keyPerson(p, { op: 'talk', id: c.id });
-  assert.ok(s.fund.bs.eq < eq0, 'Kosten aus der Firmenkasse');
+  assert.equal(s.fund.bs.eq, eq0, 'Gespräch kostet nichts');
+  const other = g.firm.view(p).firm.depth.cands.find((x) => x.role === 'finanzen');
+  assert.throws(() => g.firm.keyPerson(p, { op: 'talk', id: other.id }), /je Firmenmonat/);
   const c2 = g.firm.view(p).firm.depth.cands.find((x) => x.id === c.id);
   assert.equal(c2.wb, raw.wb);
   assert.ok(c2.talked && c2.wbLabel);

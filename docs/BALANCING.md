@@ -5160,3 +5160,78 @@ Kurswirkung im laufenden Betrieb: Unverändert. Mehrere Quellen zur selben Gesch
 einmal voll (Folgemeldungen 0,3 · 0,6^(k−1)), und je Kanal sättigt das Budget über 6 h.
 
 Tests: `src/newsflood.test.js`.
+
+## 65. Paket 5: Personal und Führung in Euro, Geschäftsordnung, Aufsichtsrat (2026-12-20)
+
+Spielerfirmen; Computerfirmen bleiben bitgleich (Test in `src/firmpersonal.test.js`).
+
+**Gehälter des Vorstands in Euro.** Bisher waren Gehalt und Antrittsgeld Anteile am Quartalsgewinn E. Jetzt richten sie
+sich nach dem Jahresumsatz (`KEY_BANDS` in firmrules.js): unter 50 Mio. € 180 bis 300 Tsd. €, 50 bis 250 Mio. € 300 bis
+600 Tsd. €, darüber 500 Tsd. bis 1,2 Mio. € im Jahr. Die Stärke legt die Stelle im Band fest, Schwerpunkt und
+Verhandlung verschieben sie. Sprecher/in des Vorstands +30 % (`KEY_CHAIR`). Antrittsgeld 0 bis 100 % eines
+Jahresgehalts (je nach Stärke und Schwerpunkt), dazu Personalberater 30 % (`KEY_HUNTER`), beides sofort aus der Kasse
+(Budgetart Personal). Gespräche kosten nichts mehr, es gibt eines je Firmenmonat (`KEY_TALKS`).
+Ins Gewinnniveau geht das Gehalt weiter als Anteil (`k.sal`, damit Schattenbuchhaltung und Tagesrechnung unverändert
+bleiben): `eurToLevel(Jahresbetrag, E)` = Jahresbetrag / 4 · (1 − 25 % Steuer) / E, höchstens 50 %. Die Wirkung eines
+Vorstands ist ebenfalls in Euro gerechnet (`KEY_EFF` · Stärke · Bandmitte: Technik 0,3, Finanzen 0,55, Vertrieb 0,5),
+sodass Gehalt und Wirkung bei jeder Firmengröße im selben Verhältnis stehen. Trennung kostet eine halbe Jahresvergütung
+Abfindung (Sprecher/in ×1,3), Gegenangebote heben das Gehalt um 25 %.
+
+Migration: Bestehende Vorstände bekommen ein Eurogehalt aus ihrem Band (mit den bisherigen Erhöhungen); der im
+Gewinnniveau verbuchte Anteil bleibt, wie er war (`k.migr` = 5), es gibt keinen Sprung.
+
+**Personalplan und Weiterbildung (Belegschaft).** schlank 95 % (Lohn −1 % netto, weil Überstunden und Ausschuss 80 % der
+Ersparnis wieder auffressen; Stimmung −6, Fluktuation +3 Prozentpunkte), nach Bedarf, mit Puffer 105 % (Lohn +5 %,
+Stimmung +5, Fluktuation −2). Abbau kostet Abfindung (eine halbe Jahreslohnsumme je Kopf, mit Mitbestimmung ×1,25
+Sozialplan), Aufbau Einarbeitung (ein Viertel). Weiterbildung: Grundprogramm 500 €, Akademie 1.500 € je Kopf und Jahr,
+als laufender Posten Personal; dafür weniger Fluktuation, bessere Stimmung und +1 bzw. +2 Prozentpunkte
+Erfolgschance je Projektstufe. Mitbestimmung ab 500 (Drittel) und 2.000 Beschäftigten (Parität).
+
+**Aufsichtsrat ab der Gründung.** Drei Mitglieder aus dem Kreis der Anteilseigner, solange keine Menschen als Mitglieder
+eingetragen sind mit Personen aus der Spielwelt besetzt (Vergütung 24, 40 bzw. 80 Tsd. € je Mitglied und Jahr nach
+Umsatzklasse, Vorsitz +30 %); mit Mitbestimmung kommen Sitze der Belegschaft dazu. Menschen als Mitglieder sind
+unbezahlt. Neue Firmen tragen die Vergütung von Anfang an im Gewinnniveau (Industrie: −1,8 % von E, Technologie
+−3,7 %, Grundstoffe −2,3 %); ältere Spielstände hatten sie schon im Gewinnniveau, sie springen nicht. Zustimmungen
+zu großen Vorhaben gibt der Rat aus der Spielwelt ohne Wartezeit (Protokoll „npc“).
+
+**Hauptversammlung einmal je Geschäftsjahr** (`firmAgmYearly`): eine zweite im selben Geschäftsjahr ist nicht möglich.
+
+**Geschäftsordnung.** Je Art von Anlass (Krisen, Vorstandsanlässe, Projektstufen, Tarifrunde) eine Vorgabe
+vorsichtig, ausgewogen oder mutig. Verstreicht eine Frist, entscheidet die Vorgabe; mit zuständigem Vorstand (sonst
+Sprecher/in) sinken Sofort- und Folgekosten um 3 % je Stärke (höchstens 15 %). Eine so entschiedene Frist zählt in der
+Note nicht als verpasst. Die Vorgabe ist nie besser als die beste Antwort: ausgewogen nimmt bei Krisen die mittlere
+Option, die nach `optionCost` gleich teuer oder teurer ist als die günstigste (in Quartalsgewinnen: Streik bei niedrigem
+Kurs-Gewinn-Verhältnis +0,08, Lieferengpass +0,05, Großkunde bei hohem +0,11), Anlässe bekommen die
+Standardantwort.
+
+**Nebenbefund Projekte:** Der Ertrag „groß“ steigt von 1,4 auf 1,7 (Faktor auf den Ertrag von „mittel“), vorher lag
+„groß“ im Erwartungswert nach Kosten unter „mittel“.
+
+**firmsim** (1 Jahr, 2 Firmen je Strategie, Seeds 1 bis 16, `--set '{"firmAcc":4,"firmAcc4b":true,"firmScStage":4}'`,
+Vergleich je Seed gegen „ehrlich“ im selben Lauf):
+
+| Strategie | Mittel | Median | gegen „ehrlich“ je Seed (Mittel ± Standardfehler) | besser in | Note (Punkte) |
+|---|---|---|---|---|---|
+| ehrlich | +0,1 % | −8,6 % | – | – | 1,41 |
+| vorsichtig | −9,0 % | −15,7 % | −9,1 ± 5,1 % | 4/16 | 0,94 |
+| macher | −2,8 % | −6,9 % | −2,9 ± 4,7 % | 8/16 | 2,24 |
+| personaljaeger | −5,5 % | −3,8 % | −5,6 ± 4,8 % | 6/16 | 2,24 |
+| produktpfleger | −3,2 % | −4,3 % | −3,3 ± 5,5 % | 8/16 | 2,14 |
+| krisenignorant | −1,5 % | −3,0 % | −1,6 ± 6,1 % | 9/16 | −0,24 |
+| fristen (Geschäftsordnung) | −1,5 % | −4,0 % | −1,6 ± 7,6 % | 7/16 | 0,63 |
+
+„Fristen verpassen“ liegt damit gleichauf mit „ehrlich“ (nicht besser, im Rauschen nicht deutlich schlechter) und
+genauso wie „krisenignorant“ (0,0 ± 7,9 %); die Note liegt zwischen beiden (0,63 gegen 1,41 und −0,24), weil die nach
+Geschäftsordnung entschiedenen Fristen nicht als verpasst zählen, die Antworten aber teurer sind als die beste.
+
+Vorher (Stand 92ad2ab, Seeds 1 bis 8, ohne „fristen“): ehrlich +4,1 %, vorsichtig +2,5 %, macher −2,6 %, personaljaeger −2,7 %, produktpfleger +5,4 %, krisenignorant +1,4 %
+(je Seed gegen „ehrlich“, 8 Seeds, Standardfehler 4 bis 9 %). Absolute Renditen zwischen zwei Läufen sind nicht
+vergleichbar (anderer Markt durch eine Strategie mehr); die Vergütung des Aufsichtsrats senkt das Gewinnniveau neuer
+Firmen um 1,8 bis 3,7 %. Offen: „personaljaeger“ (drei Vorstände) liegt mit −5,6 % etwas tiefer als vorher (−2,7 %),
+beides innerhalb des Rauschens; „vorsichtig“ (−9,1 % gegen +2,5 %) ist von Paket 5 nicht direkt betroffen.
+
+Kleinigkeiten: `pf.ctlBook` wird auf 1e-6 statt auf Cent je Skaleneinheit gerundet (sonst blieben bei krummen
+Beträgen einige Euro in der Kasse ohne Ursache), und der geschätzte Jahresumsatz ohne Quartalszahlen ist genau das
+Vierfache des gerundeten Quartalsumsatzes.
+
+Tests: `src/firmpersonal.test.js`, Paket-5-Tests in `src/firmroles.test.js` und `src/firmgov.test.js`.

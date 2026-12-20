@@ -323,14 +323,18 @@ test('Gehälter: Beträge unter 1 Mio. € in €, Übersicht je Führungskraft,
   const c = d0.cands[0];
   assert.ok(Number.isFinite(c.net) && Number.isFinite(c.gross));
   const raw = pf.cands.list.find((x) => x.id === c.id);
-  assert.equal(c.net, Math.round(((1 + R.keyLevel(c.role, R.keyPow(raw))) * (1 - R.keyCandSal(raw)) - 1) * C.qE(s)));
-  assert.equal(c.salary, Math.round(R.keyCandSal(raw) * C.qE(s)));
-  if (c.net > 0) assert.ok(Math.abs(c.payback - c.fee / c.net) < 0.02);
+  // Paket 5: Gehalt und Wirkung in Euro (Band nach Umsatzklasse), verbucht als Anteil am Gewinnniveau
+  const rev = C.revenueOf(s).year, E = C.qE(s);
+  const salK = R.eurToLevel(R.keyCandSal(raw, rev), E);
+  assert.equal(c.net, Math.round(R.keyNet(R.keyLevel(c.role, R.keyPow(raw), rev, E), salK) * E));
+  assert.equal(c.salary, Math.round(R.keyCandSal(raw, rev) / 4));
+  assert.equal(c.upfront, c.fee + c.hunter);
+  if (c.net > 0 && c.upfront / c.net <= 40) assert.ok(Math.abs(c.payback - c.upfront / c.net) < 0.02);
   else assert.equal(c.payback, null);
   g.firm.keyPerson(p, { op: 'hire', id: c.id });
   let d = g.firm.view(p).firm.depth;
   const k = d.keys[0];
-  assert.equal(k.paid, k.fee, 'zu Beginn: nur Antrittsgeld');
+  assert.equal(k.paid, k.fee + k.hunter, 'zu Beginn: nur Antrittsgeld und Personalberater');
   assert.equal(k.raiseDay, null);
   assert.equal(d.pay.keys, k.salary);
   assert.ok(d.pay.shareE > 0 && d.pay.shareE < 1);
@@ -339,7 +343,7 @@ test('Gehälter: Beträge unter 1 Mio. € in €, Übersicht je Führungskraft,
   const sal = k.salary;
   toReport(g, pf);
   d = g.firm.view(p).firm.depth;
-  if (d.keys[0]) assert.ok(d.keys[0].paid >= k.fee + 0.5 * sal, 'Gehalt des Quartals erfasst');
+  if (d.keys[0]) assert.ok(d.keys[0].paid >= k.fee + k.hunter + 0.5 * sal, 'Gehalt des Quartals erfasst');
   // Abfindung in der Entscheidungsliste in € statt „0,0 Mio. €“
   if (pf.keys[0]) {
     g.firm.keyPerson(p, { op: 'fire', id: pf.keys[0].id });
