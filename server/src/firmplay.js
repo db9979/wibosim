@@ -31,7 +31,7 @@ export const BUDGET = {
   overMaxK: 1,           // höchstens so viel des Rahmens zusätzlich (Ausgaben eines Quartals ≤ 2 × Rahmen)
 };
 /** Kategorien, die aus dem Budget ziehen (Schlüssel wie die Gewinnbrücke) */
-export const BUDGET_KINDS = { projekte: 'Projekte', standorte: 'Standorte', marke: 'Werbung', preiskampf: 'Preiskampf', produkte: 'Relaunches', personal: 'Führungskräfte (Antrittsgeld, Gespräche)',
+export const BUDGET_KINDS = { projekte: 'Projekte', standorte: 'Standorte', marke: 'Werbung', preiskampf: 'Preiskampf', produkte: 'Relaunches', personal: 'Personal (Antrittsgeld, Personalberater, Abfindungen, Einarbeitung)',
   einkauf: 'Einkauf (Lieferantenwechsel, Zweitlieferant)', logistik: 'Lager und Logistik (Eröffnungen, Fuhrpark)' };   // Lieferkette (ab Stufe 1)
 /** Investitionsbudget eines Quartals in € (E: Quartalsgewinn, cash: Kasse, invest: Hebel) */
 export function budgetLimit({ E = 0, cash = 0, invest = 'normal' } = {}) {
@@ -227,7 +227,8 @@ export function reportEnd(F, pf, s, q, cred = null) {
   const facts = {
     listed: pf.status === 'listed', surprise: q?.surprise, first: !br || br.prevLabel === 'Gründung' || pf.reports <= 1,
     opNow: br?.op, opPrev: br?.prevOp,
-    crisesOk: crises.filter((x) => !x.auto).length, crisesMissed: crises.filter((x) => x.auto).length,
+    // Paket 5: nach Geschäftsordnung entschiedene Krisen zählen weder als gelöst noch als verpasst
+    crisesOk: crises.filter((x) => !x.auto && !x.go).length, crisesMissed: crises.filter((x) => x.auto && !x.go).length,
     launches: done.filter((x) => x.how === 'erfolgreich eingeführt').length, failed: done.filter((x) => x.how === 'gescheitert').length,
     adhocBad: (pf.adhoc ?? []).filter((a) => a.report === pf.reports - 1 && a.status === 'uncovered').length,
     notices: (pf.notices ?? []).filter((n) => inQ(n.day)).length,

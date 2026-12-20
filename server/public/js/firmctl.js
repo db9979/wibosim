@@ -20,6 +20,7 @@ import { logistikTabHtml, logistikTileHtml, kapitalCardHtml } from './firmlog.js
 import { vertriebTabHtml, vertriebTileHtml } from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb
 import { texteHtml } from './firmtexte.js';   // Paket 4: Texte des Vorstands (Personal, Lage & Krisen, Produkte)
 import { rolesCardHtml, b2bCardHtml, b2bTileHtml } from './firmroles.js';   // Lieferkette Stufe 4: Zuständigkeiten, Handel mit Spielerfirmen
+import { hrCardHtml, arCardHtml, goCardHtml } from './firmpersonal.js';   // Paket 5: Personalplan, Aufsichtsrat ab der Gründung, Geschäftsordnung
 
 // Bereiche (Paket 2 „Sechs Bereiche“): Cockpit, Vorstand & Aufsicht, Geschäft, Personal, Finanzen, Wachstum & Berichte –
 // Aufteilung, Unterreiter und alte Adressen (Aliase) stehen rein in firmareas.js.
@@ -136,7 +137,7 @@ export function tabHtml(f, v) {
   if (tab === 'personal') {
     if (k === 'fuehrung') return `<div class="grid2">${rolesCardHtml(f)}${keysCardHtml(f, { cands: false })}</div>${payCardHtml(f)}${f.depth?.keysOn ? candsCardHtml(f) : ''}`;   // Bewerbungen in voller Breite (Vergleich nebeneinander)
     if (k === 'tarif') return plusTabHtml(f, 'tarif');
-    return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}</div>${texteHtml(f, 'personal/belegschaft')}`;
+    return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}</div>${hrCardHtml(f)}${texteHtml(f, 'personal/belegschaft')}`;
   }
   if (tab !== 'geschaeft') return '';
   if (k === 'kunden') return `${clientsTabHtml(f)}${f.depth?.sc?.sl ? secHtml('vertrieb', 'Vertrieb', vertriebTabHtml(f)) : ''}${secHtml('marke', 'Marke und Investorentag', `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`)}`;   // Großkunden, Vertrieb (Lieferkette Stufe 3), Marke
@@ -151,7 +152,10 @@ export function finCtlHtml(f, v) {
   return `<div class="grid2">${cat ? financeHtml(f, cat) : ''}${bankHtml(f)}</div>${f.ctl ? buyTabHtml(f) : ''}`;
 }
 /** Aufsichtsrat (Bereich Vorstand & Aufsicht) */
-export function supervisoryHtml(f) { return f.mkt ? boardHtml(f) : ''; }
+export function supervisoryHtml(f) {
+  // Paket 5: Aufsichtsrat ab der Gründung und Geschäftsordnung; die Abstimmungen der Aktionäre (boardHtml) nach dem Börsengang
+  return `${arCardHtml(f)}${goCardHtml(f)}${f.mkt && (f.status === 'listed' || !f.ar) ? boardHtml(f) : ''}`;
+}
 export { kapitalCardHtml, plusTabHtml, growthTabHtml };
 export { reportsHtml };
 

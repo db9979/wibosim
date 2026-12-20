@@ -204,6 +204,38 @@ test('Hauptversammlung: Anträge, Gründergruppe stimmt, Interessenkonflikt, Ver
   settings.game.agmEnabled = false;
 });
 
+test('Paket 5: Hauptversammlung einmal je Geschäftsjahr, Aufsichtsrat nach dem Börsengang mit Aktionären, Mitglieder der Firma genehmigen sofort', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  settings.game.agmEnabled = true;
+  try {
+    const { p, other, pf, s } = await listed(g, { float: 0.3 });
+    // Aufsichtsrat: der Zeichner hält Aktien, ab dem Mindestwert hat er einen Sitz statt eines Mitglieds der Firma
+    const a = g.firm.view(p).firm.ar;
+    assert.ok(a && a.rows.length === 3, 'drei Sitze');
+    const human = a.rows.filter((r) => r.human);
+    assert.equal(human.length, G.arSeats(g.firm, pf, s).rows.filter((r) => r.human).length);
+    if (human.length) assert.ok(human.every((r) => r.pay === 0) && human.some((r) => r.name === other.name), 'Aktionäre ohne Vergütung');
+    // Hauptversammlung: einmal je Geschäftsjahr
+    g.firm.agmPlan(p, { convene: true });
+    const m = g.agm.open.find((x) => x.symbol === pf.symbol);
+    assert.ok(m);
+    m.endsAt = 0;
+    g.agm.tick();
+    assert.equal(pf.agmFy, Math.floor(pf.reports / 4));
+    assert.equal(g.firm.agmReady(s), false, 'im selben Geschäftsjahr keine zweite');
+    assert.equal(g.firm.view(p).firm.agmYear.held, true);
+    g.agm.state.held[pf.symbol] = -1;   // neue Saison simuliert
+    assert.throws(() => g.firm.agmPlan(p, { convene: true }), /Geschäftsjahr/);
+    // ohne menschliche Mitglieder: Mitglieder der Firma genehmigen sofort und stehen im Protokoll
+    const log0 = (pf.boardLog ?? []).length;
+    const keep = settings.game.firmBoardMinValue;
+    settings.game.firmBoardMinValue = 1e12;
+    try { assert.equal(g.firm.boardGate(pf, 'site', { open: 'nord' }, p), false); } finally { settings.game.firmBoardMinValue = keep; }
+    assert.equal(pf.boardLog.length, Math.min(6, log0 + 1));
+    assert.ok(pf.boardLog[0].npc && pf.boardLog[0].ok);
+  } finally { settings.game.agmEnabled = false; }
+});
+
 test('Lobby: nur Gründer, nur eigene Branche, kostet Kasse und Ansehen, Register, Skandal, gedeckelte Wirkung', async () => {
   const g = new Game({ store: new Store(dir()) });
   const { p, other, pf, s } = await listed(g);

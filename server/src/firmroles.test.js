@@ -190,6 +190,28 @@ async function pair(g, sectors = ['materials', 'industry']) {
   return { a, b };
 }
 
+test('Paket 5: Geschäftsordnung – Vertretung durch die zuständige Führungskraft, sonst den Vorsitz; Vorgabe nur aus den Antworten des Vorstands', async () => {
+  const R = await import('./firmrules.js');
+  const pf = { keys: [{ role: 'technik', name: 'Tessa Gronau', str: 3 }, { role: 'vertrieb', name: 'Bert Ulmer', str: 1, chair: { x: 0.01 } }] };
+  assert.equal(R.goRep(pf, 'rueckruf').name, 'Tessa Gronau', 'Rückruf: Technik');
+  assert.equal(R.goRep(pf, 'grosskunde').name, 'Bert Ulmer', 'Großkunde: Vertrieb');
+  assert.equal(R.goRep(pf, 'streik').name, 'Bert Ulmer', 'Finanzen unbesetzt: Vorsitz vertritt');
+  assert.equal(R.goRep({ keys: [] }, 'streik'), null);
+  assert.ok(R.goRepK(3) < R.goRepK(1) && R.goRepK(1) < 1 && R.goRepK(0) === 1 && R.goRepK(10) >= 0.85);
+  for (const [kind, c] of Object.entries(R.CRISES)) for (const st of Object.keys(R.GO_STYLES)) assert.ok(c.options.some((o) => o.id === R.goCrisisOpt(kind, st)), `${kind}/${st}`);
+  const AN = await import('./firmanlass.js');
+  for (const [kind, K] of Object.entries(AN.KINDS)) for (const st of Object.keys(R.GO_STYLES)) assert.ok(K.options.some((o) => o.id === R.goAnlassOpt(kind, st)), `Anlass ${kind}/${st}`);
+  const g = new Game({ store: new Store(dir()) });
+  const { p, pf: f } = await startup(g, 'industry');
+  g.firm.goSet(p, { cat: 'anlass', style: 'vorsichtig' });
+  g.firm.goSet(p, { cat: 'projekt', style: 'mutig' });
+  assert.deepEqual({ a: f.go.anlass, p: f.go.projekt }, { a: 'vorsichtig', p: 'mutig' });
+  const v = g.firm.view(p).firm.go;
+  assert.equal(v.cats.find((c) => c.id === 'anlass').style, 'vorsichtig');
+  g.firm.goSet(p, { cat: 'projekt', style: '' });
+  assert.equal(f.go.projekt, null, 'Vorgabe entfernt');
+});
+
 test('Handel: Regeln (rein) – Kreis und Gegenrichtung, Volumen gedeckelt', () => {
   const cs = [{ sup: 'A', buy: 'B', in: 'stahl' }, { sup: 'B', buy: 'C', in: 'stahl' }];
   assert.equal(B2B.cycleOf(cs, 'B', 'A', 'stahl'), 'gegen');

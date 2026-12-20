@@ -84,6 +84,8 @@ const mio = (x) => Z.mioTxt(x);   // wie die Anzeige: Mio. € ab 50 Tsd. €, s
 const pctTxt = (x, d = 1) => `${(x * 100).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
 const nowYear = () => new Date().getFullYear();
 const ROLE = { founder: 'Gründer', cofounder: 'Mitgründer' };
+/** Geschäftsjahr einer Spielerfirma (Paket 5: Hauptversammlung einmal je Geschäftsjahr = vier Quartalsberichte) */
+const fyOf = (pf) => Math.floor((pf.reports ?? 0) / 4);
 /** Ende einer Firma: Grund → Text */
 export const END_TEXT = {
   aufgeloest: 'aufgelöst', insolvenz: 'insolvent', delisted: 'von der Börse genommen', admin: 'von der Spielleitung beendet',
@@ -203,6 +205,9 @@ export class Firms {
       GR.shiftDays(pf, d);   // Wachstum über Saisons
       RK.shiftDays(pf, d); AN.shiftDays(pf, d);   // Bankgespräch, Vorstandsanlässe
       SC.shiftDays(pf, d);   // Lieferkette: Fristen, Protokoll
+      // Paket 5: Aufsichtsrat seit, Protokolle der Geschäftsordnung und der Personalplanung
+      if (Number.isFinite(pf.ar?.since)) pf.ar.since += d;
+      for (const x of [...(pf.goLog ?? []), ...(pf.hr?.log ?? [])]) if (Number.isFinite(x.day)) x.day += d;
     }
     X.shiftDays(this, d);
     EXT.shiftAll(this, d);
@@ -271,6 +276,8 @@ export class Firms {
   /** Saisonende (game/day.js): Firmenanleihen der Spieler gehen mit dem Depot an die Emissionsbank zurück */
   bondsSeasonEnd() { X.seasonReset(this); }
   boardGate(pf, kind, params, p) { return X.boardGate(this, pf, kind, params, p); }
+  /** menschliche Mitglieder des Aufsichtsrats (notiert: die größten Aktionäre außerhalb der Gründergruppe) */
+  boardMembers(pf) { return X.boardMembers(this, pf); }
   /** genehmigte Maßnahme des Aufsichtsrats ausführen */
   boardExec(pf, r) {
     const p = this.g.players.get(pf.owner);
@@ -822,6 +829,7 @@ export class Firms {
     try { D.quarter(this, pf, s); BUY.quarter(this, pf, s); } catch (e) { console.warn('[firma/tiefe]', pf.id, e.message); }
     try { SC.quarter(this, pf, s); } catch (e) { console.warn('[firma/lieferkette]', pf.id, e.message); }   // Abweichungsrechnung, Einmalanteile
     EXT.quarter(this, pf, s);   // [Paket Strategie] Tarifrunde, Ausland, Töchter, Verantwortungs-Rating (fängt Fehler selbst)
+    try { G.arQuarter(this, pf, s); } catch (e) { console.warn('[firma/aufsichtsrat]', pf.id, e.message); }   // Paket 5: Vergütung des Aufsichtsrats
     GR.quarter(this, pf, s);   // Langzeitprojekte und Firmenstufe (fängt Fehler selbst)
     try { I.reportEnd(this, pf, s, q); } catch (e) { console.warn('[firma/info]', pf.id, e.message); }
     try { DL.close(this, pf, s, q); } catch (e) { console.warn('[firma/tageszahlen]', pf.id, e.message); }   // Tage des Quartals an die berichteten Zahlen anpassen
@@ -949,6 +957,8 @@ export class Firms {
   agmReady(s) {
     const pf = s?.firm ? this.bySymbol(s.symbol) : null;
     if (!pf || pf.status !== 'listed') return true;
+    // Paket 5: einmal je Geschäftsjahr (vier Quartalsberichte), nicht mehr in jeder Saison
+    if (this.cfg.firmAgmYearly !== false && pf.agmFy === fyOf(pf)) return false;
     const g = this.g, qd = Math.max(3, this.cfg.quarterDays ?? 21);
     if (pf.agmDueSeason !== g.season.n || !Number.isFinite(pf.agmDue)) {
       pf.agmDue = Math.max(g.day + Math.max(3, Math.round(qd / 3)), (pf.ipoDay ?? 0) + qd);
@@ -1481,6 +1491,8 @@ export class Firms {
   // ================================================================ Schritt C (Regeln in firmrules.js, Logik in firmops.js/firmmarket.js)
   project(p, o) { return C.project(this, p, o); }
   crisis(p, o) { return C.respondCrisis(this, p, o); }
+  /** Paket 5: Geschäftsordnung (firmgov.goSet) */
+  goSet(p, o) { return G.goSet(this, p, o); }
   staff(p, o) { return C.staff(this, p, o); }
   site(p, o) { return C.site(this, p, o); }
   /** Verantwortung (firmesg act: Umbau, Nachhaltigkeitsbericht) – Aktion firmEsg und Beschlussbogen */
@@ -1753,6 +1765,9 @@ export class Firms {
       growth: GR.view(this, pf, p),   // Wachstum über Saisons
       risk: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? RK.view(this, pf, s) : null,   // Bank, Preisrisiko (BALANCING 36)
       anlass: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? AN.view(this, pf, s) : null,   // Vorstandsanlass
+      ar: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? G.arView(this, pf) : null,   // Paket 5: Aufsichtsrat ab der Gründung
+      go: C.on(this) && pf.status !== 'ipo' && pf.status !== 'closed' ? G.goView(this, pf) : null,   // Paket 5: Geschäftsordnung
+      agmYear: listed && this.cfg.firmAgmYearly !== false ? { fy: fyOf(pf), held: pf.agmFy === fyOf(pf) } : null,
       legacy: LEG.view(this, pf, p),   // [Vermächtnis]
       net: NET.view(this, pf, p),   // Wirtschaftsrat, Mentor, Liefernetz
       lobbyBills: pf.owner === p.id && (pf.status === 'startup' || listed) ? this.#lobbyBills(pf) : [],
@@ -1952,6 +1967,7 @@ export function firmActions(game, need) {
     ...RK.actions(game, need),   // firmBank: Antwort auf das Bankgespräch (firmrisk.js)
     firmLiq: (p, m) => ({ firm: ACC.liqRespond(game.firm, need(p), { option: m.option }) }),   // Buchhaltung Stufe 5: Antwort auf eine Liquiditätslücke
     ...AN.actions(game, need),   // firmAnlass: Vorstandsanlass (firmanlass.js)
+    firmGo: (p, m) => ({ firm: G.goSet(game.firm, need(p), { cat: m.cat, style: m.style }) }),   // Paket 5: Geschäftsordnung
   };
   // Schlanke Antworten: Mit {lite: true} lässt die Antwort die festen Kataloge weg (eigene Aktion firmCatalog, wird im
   // Browser zwischengespeichert); mit {rev} und unveränderter Ansicht kommt nur {same: true, rev} zurück.

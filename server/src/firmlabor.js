@@ -14,7 +14,9 @@ import * as C from './firmops.js';
 import * as A from './firmai.js';
 import * as ESG from './firmesg.js';
 import { clamp, r2, rnd, uid } from './util.js';
-import { on as onK, founderOnly, news, mio, qdOf, front, seeded } from './firmstrat.js';
+import { on as onK, founderOnly, news, mio, qdOf, front, seeded, spend } from './firmstrat.js';
+import * as R from './firmrules.js';   // Paket 5: Personalplan, Weiterbildung, Mitbestimmung, Geschäftsordnung (Tarif)
+import * as Z from './firmzahl.js';   // Beschäftigte und Lohnsumme laut Hauptbuch
 
 const KEY = 'firmLabor', LABEL = 'Die Tarifrunde';
 export const on = (F) => onK(F, KEY);
@@ -193,6 +195,17 @@ export function day(F, pf, s) {
   const r = L.round;
   if (r.due - g.day === 1) sendDue(F, pf, `t${r.id}${r.stage}`, `Tarifrunde: Frist morgen`, `${pf.name}: Ohne Antwort bis Handelstag ${r.due} entscheidet eine Zwangsschlichtung (Gebühr, weniger Vertrauen beim Betriebsrat).`);
   if (g.day >= r.due) {
+    // Paket 5: Geschäftsordnung – die Vorgabe antwortet an Stelle des Vorstands (keine Zwangsschlichtung)
+    const style = goOn(F) ? R.goStyle(pf.go, 'tarif') : null;
+    const pick = style ? R.GO_TARIF[r.stage === 'offen' ? 'offen' : 'warnstreik']?.[style] : null;
+    if (pick) {
+      const rep = R.goRep(pf, 'tarif');
+      pf.goLog = front(pf.goLog, { day: g.day, cat: 'tarif', title: 'Tarifrunde', choice: (r.stage === 'offen' ? OFFERS : STAGE2)[pick].label, by: rep?.name ?? null }, 8);
+      F.logDecision(pf, { kind: 'go', text: `Tarifrunde: Frist verstrichen – nach Geschäftsordnung „${(r.stage === 'offen' ? OFFERS : STAGE2)[pick].label}“${rep ? ` (vertreten durch ${rep.name})` : ''}` });
+      if (r.stage === 'offen') offer(F, pf, s, pick); else second(F, pf, s, pick);
+      F.touch();
+      return;
+    }
     if (r.offer == null) r.offer = r.neutral;
     arbitrate(F, pf, s, LAB.forceFeeK, true);
     F.touch();
@@ -211,7 +224,7 @@ export function quarter(F, pf, s) {
   const L = ensure(F, pf);
   const mood = pf.staff?.mood ?? 60, wage = pf.staff?.wage ?? 'markt';
   const recentStrike = L.last?.how === 'streik' && F.g.day - L.last.day <= 4 * qdOf(F);
-  L.turnover = r2(clamp(0.06 + (60 - mood) / 350 + (wage === 'niedrig' ? 0.03 : wage === 'hoch' ? -0.02 : 0) + (recentStrike ? 0.02 : 0), 0.03, 0.3));
+  L.turnover = r2(clamp(0.06 + (60 - mood) / 350 + (wage === 'niedrig' ? 0.03 : wage === 'hoch' ? -0.02 : 0) + (recentStrike ? 0.02 : 0) + hrTurn(F, pf), 0.03, 0.3));
   if (L.turnover > 0.1) { const cost = (L.turnover - 0.1) * 1.5 * C.qE(s); C.mut(F, pf, s, () => C.bookRun(F, pf, s, -cost), 'tarif'); }
   if (L.moodAdj) {
     pf.staff.mood = Math.round(clamp(pf.staff.mood + 0.35 * L.moodAdj, 0, 100));
@@ -226,6 +239,105 @@ export function shiftDays(pf, d) {
   if (L.round) for (const k of ['day', 'due']) if (Number.isFinite(L.round[k])) L.round[k] += d;
   if (L.last && Number.isFinite(L.last.day)) L.last.day += d;
   for (const x of L.hist ?? []) if (Number.isFinite(x.day)) x.day += d;
+}
+
+// ====================================================================== Paket 5: Personalplan, Weiterbildung, Mitbestimmung
+const HR_KEY = 'firmPersonal', HR_LABEL = 'Die Personalplanung';
+export const hrOn = (F) => onK(F, HR_KEY);
+const goOn = (F) => onK(F, 'firmGo');
+export function hrEnsure(pf) {
+  pf.hr ??= { plan: 'bedarf', train: 'keine', changed: null, trainPaid: 0, log: [] };
+  pf.hr.log ??= [];
+  return pf.hr;
+}
+/** Fluktuation: Verschiebung aus Personalplan und Weiterbildung (Prozentpunkte als Anteil) */
+function hrTurn(F, pf) {
+  if (!hrOn(F) || !pf.hr) return 0;
+  return (R.HR_PLAN[pf.hr.plan]?.turn ?? 0) + (R.HR_TRAIN[pf.hr.train]?.turn ?? 0);
+}
+/** Stimmung: Zielverschiebung (firmops.quarterStaff) */
+export function hrMood(F, pf) {
+  if (!hrOn(F) || !pf.hr) return 0;
+  return (R.HR_PLAN[pf.hr.plan]?.mood ?? 0) + (R.HR_TRAIN[pf.hr.train]?.mood ?? 0);
+}
+/** Projektchancen: Weiterbildung verbessert die Qualität (Prozentpunkte je Stufe) */
+export function hrDp(F, pf) { return hrOn(F) && pf?.hr ? R.HR_TRAIN[pf.hr.train]?.dp ?? 0 : 0; }
+/** Beschäftigte und Lohn: aus dem Hauptbuch (Stufe 4), sonst Schätzung aus den Mitarbeitenden (60 Tsd. € je Kopf und Jahr) */
+export function staffNums(F, pf, s) {
+  const led = Z.staffCost(F, pf, s);
+  if (led?.N > 0) return { N: led.N, lohnQ: led.lohnQ, wage: led.wage, est: false };
+  const N = Math.max(0, Math.round(Z.staffOf(F, pf, s) ?? s?.employees ?? 0));
+  return { N, lohnQ: N * 15_000, wage: 60_000, est: true };
+}
+/** Mitbestimmung nach Beschäftigten (Drittelbeteiligung ab 500, paritätisch ab 2.000) */
+export function mbNow(F, pf, s) { return R.mbOf(staffNums(F, pf, s).N); }
+/** Folgen eines Wechsels des Personalplans: Köpfe, Einmalkosten, Lohnwirkung je Quartal und als Gewinnniveau */
+export function hrPlanCost(F, pf, s, to) {
+  const hr = hrEnsure(pf), from = hr.plan;
+  const st = staffNums(F, pf, s);
+  const base = st.N / (R.HR_PLAN[from]?.hc ?? 1);   // Bedarf in Köpfen
+  const heads = Math.round(base * ((R.HR_PLAN[to]?.hc ?? 1) - (R.HR_PLAN[from]?.hc ?? 1)));
+  const mb = R.mbOf(st.N);
+  const once = heads < 0 ? -heads * st.wage * R.HR_SEVER * (mb.emp > 0 ? R.HR_SOZ : 1) : heads * st.wage * R.HR_RAMP;
+  const wageQ = st.lohnQ * (R.hrWageK(to) / R.hrWageK(from) - 1);   // > 0: mehr Lohn
+  const E = C.qE(s);
+  const k = E > 0 ? clamp(-wageQ * (1 - R.KEY_TAX) / E, -0.3, 0.3) : 0;
+  return { heads, once: Math.round(once), wageQ: Math.round(wageQ), level: k, N: st.N, soz: heads < 0 && mb.emp > 0 };
+}
+/** Aktion firmPersonal: Personalplan (op plan) bzw. Weiterbildung (op train), je höchstens einmal im Quartal */
+export function hrAct(F, p, o = {}) {
+  const { pf, s } = founderOnly(F, p, HR_KEY, HR_LABEL);
+  const hr = hrEnsure(pf);
+  const op = String(o.op ?? '');
+  if (op === 'plan') {
+    const to = String(o.plan ?? '');
+    if (!R.HR_PLAN[to] || to === hr.plan) throw new Error('Bitte einen anderen Personalplan wählen');
+    if (hr.planR === (pf.reports ?? 0)) throw new Error('Der Personalplan ändert sich höchstens einmal je Quartal');
+    const c = hrPlanCost(F, pf, s, to);
+    if (c.once > 0) spend(F, pf, s, c.once, 'personal', o, c.heads < 0 ? 'Abfindungen' : 'Einarbeitung');
+    if (c.level) C.mut(F, pf, s, () => C.level(s, c.level), 'personal');
+    if (pf.staff) pf.staff.mood = clamp((pf.staff.mood ?? 60) + (c.heads < 0 ? -4 : c.heads > 0 ? 2 : 0), 0, 100);
+    const txt = `Personalplan ${R.HR_PLAN[to].label} (bisher ${R.HR_PLAN[hr.plan].label}): ${c.heads < 0 ? `${-c.heads} Stellen abgebaut, Abfindungen ${mio(c.once)}${c.soz ? ' (Sozialplan mit dem Betriebsrat)' : ''}` : `${c.heads} Leute eingestellt, Einarbeitung ${mio(c.once)}`}; Lohn ${c.wageQ >= 0 ? '+' : '−'}${mio(Math.abs(c.wageQ))} je Quartal`;
+    hr.plan = to; hr.planR = pf.reports ?? 0;
+    hr.log = front(hr.log, { day: F.g.day, text: txt }, 8);
+    F.logDecision(pf, { kind: 'staff', text: txt });
+  } else if (op === 'train') {
+    const to = String(o.train ?? '');
+    if (!R.HR_TRAIN[to] || to === hr.train) throw new Error('Bitte ein anderes Weiterbildungsprogramm wählen');
+    if (hr.trainR === (pf.reports ?? 0)) throw new Error('Die Weiterbildung ändert sich höchstens einmal je Quartal');
+    const txt = `Weiterbildung: ${R.HR_TRAIN[to].label} (bisher ${R.HR_TRAIN[hr.train].label})`;
+    hr.train = to; hr.trainR = pf.reports ?? 0;
+    hr.log = front(hr.log, { day: F.g.day, text: txt }, 8);
+    F.logDecision(pf, { kind: 'staff', text: txt });
+  } else throw new Error('Unbekannte Aktion');
+  F.touch();
+  return F.view(p);
+}
+/** Quartalsbericht: Weiterbildung bezahlen (laufender Posten Personal), Mitbestimmung nachführen */
+export function hrQuarter(F, pf, s) {
+  if (!hrOn(F)) { if (pf.hr) pf.hr.train = 'keine'; return; }
+  const hr = hrEnsure(pf);
+  const st = staffNums(F, pf, s);
+  const cost = (R.HR_TRAIN[hr.train]?.eur ?? 0) * st.N / 4;
+  if (cost > 0) { C.mut(F, pf, s, () => C.bookRun(F, pf, s, -cost), 'personal'); hr.trainPaid = Math.round((hr.trainPaid ?? 0) + cost); }
+  const mb = R.mbOf(st.N);
+  if (hr.mb && hr.mb !== mb.kind) {
+    F.tell(pf, `Mitbestimmung: ${mb.label}`, mb.emp ? `Mit ${st.N.toLocaleString('de-DE')} Beschäftigten wählt die Belegschaft ${mb.emp} von ${mb.seats} Mitgliedern des Aufsichtsrats. Stellenabbau braucht dann einen Sozialplan (Abfindungen ×${String(R.HR_SOZ).replace('.', ',')}).` : 'Die Belegschaft ist unter die Schwelle gefallen; der Aufsichtsrat besteht wieder nur aus Vertretern der Anteilseigner.');
+    hr.log = front(hr.log, { day: F.g.day, text: `Mitbestimmung: ${mb.label}` }, 8);
+  }
+  hr.mb = mb.kind;
+}
+export function hrView(F, pf, s) {
+  const hr = hrEnsure(pf);
+  const st = staffNums(F, pf, s);
+  const mb = R.mbOf(st.N);
+  return {
+    on: true, plan: hr.plan, train: hr.train, planUsed: hr.planR === (pf.reports ?? 0), trainUsed: hr.trainR === (pf.reports ?? 0),
+    N: st.N, est: st.est, wage: st.wage, lohnQ: st.lohnQ, util: r2(1 / (R.HR_PLAN[hr.plan]?.hc ?? 1)), mb: { ...mb, next: mb.kind === 'keine' ? R.MB.drittel : mb.kind === 'drittel' ? R.MB.paritaet : null },
+    plans: Object.entries(R.HR_PLAN).map(([id, x]) => { const c = id === hr.plan ? null : hrPlanCost(F, pf, s, id); return { id, label: x.label, short: x.short, mood: x.mood, turn: x.turn, util: r2(1 / x.hc), cur: id === hr.plan, heads: c?.heads ?? 0, once: c?.once ?? 0, wageQ: c?.wageQ ?? 0, soz: !!c?.soz }; }),
+    trains: Object.entries(R.HR_TRAIN).map(([id, x]) => ({ id, label: x.label, short: x.short, eur: x.eur, perQ: Math.round(x.eur * st.N / 4), turn: x.turn, mood: x.mood, dp: x.dp, cur: id === hr.train })),
+    trainPaid: hr.trainPaid ?? 0, log: hr.log.slice(0, 6), sever: R.HR_SEVER, soz: R.HR_SOZ, ramp: R.HR_RAMP,
+  };
 }
 
 // ====================================================================== Ansichten
@@ -270,6 +382,7 @@ export function todo(F, pf, add) {
 export function botAct(F, pf, p, strat, tryDo) {
   const r = pf.labor?.round;
   if (!on(F) || !r) return;
+  if (strat === 'fristen') return;   // lässt die Frist verstreichen (es gilt die Geschäftsordnung)
   let c;
   if (r.stage === 'offen') c = strat === 'tarifhart' || strat === 'gierig' ? 'hart' : strat === 'vorsichtig' && r.demand - r.neutral < 1.5 ? 'annehmen' : 'kompromiss';
   else c = strat === 'tarifhart' ? 'hart' : strat === 'vorsichtig' ? 'nachbessern' : 'schlichtung';

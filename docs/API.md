@@ -1107,9 +1107,11 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   möglichen Großkunden oder den Ausfall der ältesten offenen Forderung (Stufe 3); `scIndexJump {value: {i, jump}}` setzt einen Sprung im Einkaufsindex `i`. Alle ohne Knopf in der
   Oberfläche (nur über die Admin-Schnittstelle).
 - `firmKey {op: 'hire', id, over?}` (Bewerbung aus `firm.depth.cands`: je Rolle `depth.candsN` Personen mit `trait {id, label, pro, con}`,
-  `fee`, `salary`, `net`, `pow`, `hired`, `talked`, `wb`/`wbLabel` erst nach dem Gespräch; das Antrittsgeld zieht aus dem
-  Quartalsbudget, `over: true` überzieht mit Aufschlag), `{op: 'talk', id, over?}` (Gespräch: Kosten `depth.talkCost`, deckt die
-  Wechselbereitschaft auf), `{op: 'fire', id}` (Abfindung), `{op: 'poach', to, role}`
+  `fee`, `hunter`, `upfront`, `salary` (je Quartal), `salYear`, `net`, `pow`, `hired`, `talked`, `wb`/`wbLabel` erst nach dem
+  Gespräch; Paket 5: Jahresgehalt in Euro nach Umsatzklasse `depth.band {label, lo, hi, rev, chairK, hunterK}`; Antrittsgeld
+  und Personalberater ziehen aus dem Quartalsbudget, `over: true` überzieht mit Aufschlag), `{op: 'talk', id}` (Gespräch:
+  kostenlos, eines je Firmenmonat (`depth.talksLeft`), deckt die Wechselbereitschaft auf), `{op: 'chair', id}` (Sprecher/in
+  des Vorstands setzen bzw. abgeben, Gehalt +30 %), `{op: 'fire', id}` (Abfindung: ein halbes Jahresgehalt), `{op: 'poach', to, role}`
   (Abwerbeangebot an eine Person einer anderen Spielerfirma, `to` = Kürzel oder Name, einmal je Quartal; gleicher Anschluss
   verboten), `{op: 'counter'|'release', id}` (Antwort auf ein Abwerbeangebot an die eigene Person).
 - `firmBuy {op: 'offer', target, prem}` (nur notierte Firmen; `target` = Kürzel eines Startups oder einer kleinen
@@ -1124,6 +1126,13 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   pending, inbound, done[], integ, targets[]` mit `quotes[] {prem, price, total, ok, why, p}`). `firmInfo`/`company.firm` und
   `portrait.firmDepth` enthalten den öffentlichen Teil (`products[] {name, phase}`, `share`, `keys[]`, `miles[]`, `milePts`,
   `buy {pending, done[]}`).
+- Paket 5: `firmPersonal {op: 'plan', plan: 'schlank'|'bedarf'|'puffer', over?}` (Personalplan, Abfindung bzw. Einarbeitung aus
+  dem Quartalsbudget) und `{op: 'train', train: 'keine'|'basis'|'stark'}` (Weiterbildung, laufend je Quartal), je einmal je
+  Quartal; Ansicht `firm.plus.hr {plan, train, N, est, lohnQ, util, mb, plans[], trains[], log[]}`. `firmGo {cat:
+  'krise'|'anlass'|'projekt'|'tarif', style: 'vorsichtig'|'ausgewogen'|'mutig'|''}` (Geschäftsordnung; Ansicht `firm.go`).
+  `firm.ar {rows[] {name, side, human, chair, pay}, mb, eurYear, paid, band}` (Aufsichtsrat ab der Gründung),
+  `firm.agmYear {fy, held}` (Hauptversammlung einmal je Geschäftsjahr). Einstellungen `firmPersonal`, `firmBoardNpc`,
+  `firmGo`, `firmAgmYearly`.
 - Rangliste: `firmRanking.rows[].parts.miles` (Meilensteinpunkte, höchstens 25) zählt in `score` mit.
 - Admin: Aktion `firmBuyStop {value: {id}}` (laufenden Kauf der Firma stoppen), `firmUndo` zusätzlich mit `kind: 'key'`
   (Einstellung einer Schlüsselperson zurücknehmen, Antrittsgeld zurück); `GET /api/admin/firms` liefert `buys[]` und je Firma

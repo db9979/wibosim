@@ -49,7 +49,7 @@ export function dayAll(F) {
 export function quarter(F, pf, s) {
   if (!C.on(F)) return;
   ensure(F, pf);
-  for (const [k, fn] of [['tarif', LAB.quarter], ['ausland', AB.quarter], ['toechter', SUBS.quarter], ['verantwortung', ESG.quarter]]) {
+  for (const [k, fn] of [['tarif', LAB.quarter], ['personal', LAB.hrQuarter], ['ausland', AB.quarter], ['toechter', SUBS.quarter], ['verantwortung', ESG.quarter]]) {
     try { fn(F, pf, s); } catch (e) { console.warn(`[firma/${k}]`, pf.id, e.message); }
   }
 }
@@ -77,6 +77,7 @@ export function view(F, pf, p) {
     subs: SUBS.on(F) ? SUBS.view(F, pf, s) : null,
     abroad: AB.on(F) ? AB.view(F, pf, s) : null,
     labor: LAB.on(F) ? LAB.view(F, pf, s) : null,
+    hr: LAB.hrOn(F) ? LAB.hrView(F, pf, s) : null,   // Paket 5: Personalplan, Weiterbildung, Mitbestimmung
   };
 }
 export function publicView(F, pf) {
@@ -116,6 +117,7 @@ export function actions(game, need) {
     firmAbroad: (p, m) => ({ firm: AB.act(game.firm, need(p), { op: m.op, id: m.id, quarters: m.quarters, over: m.over === true }) }),
     firmSubs: (p, m) => ({ firm: SUBS.act(game.firm, need(p), { op: m.op, id: m.id, pct: m.pct, keep: m.keep }) }),
     firmLabor: (p, m) => ({ firm: LAB.act(game.firm, need(p), { choice: m.choice }) }),
+    firmPersonal: (p, m) => ({ firm: LAB.hrAct(game.firm, need(p), { op: m.op, plan: m.plan, train: m.train, over: m.over === true }) }),
   };
 }
 

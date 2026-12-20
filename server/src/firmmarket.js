@@ -664,7 +664,14 @@ export function boardMembers(F, pf) {
 /** Muss der Aufsichtsrat zustimmen? Legt den Antrag an und liefert true (dann wartet die Maßnahme) */
 export function boardGate(F, pf, kind, params, p) {
   const m = boardMembers(F, pf);
-  if (!m.length) return false;
+  if (!m.length) {
+    // Paket 5: Aufsichtsrat aus Mitgliedern der Firma (firmgov.arSeats) – genehmigt wie bisher sofort, steht aber im Protokoll
+    if (pf.ar && F.cfg.firmBoardNpc !== false && C.on(F)) {
+      pf.boardLog = [{ day: F.g.day, kind, text: boardText(kind, params), ok: true, yes: R.AR_SEATS, no: 0, npc: true }, ...(pf.boardLog ?? [])].slice(0, 6);
+      F.logDecision(pf, { kind: 'board', text: `Aufsichtsrat genehmigt: ${R.BOARD_ITEMS[kind]} (${boardText(kind, params)})` });
+    }
+    return false;
+  }
   if (pf.boardReq) throw new Error('Dem Aufsichtsrat liegt schon ein Antrag vor – erst nach dessen Entscheidung');
   const g = F.g;
   pf.boardReq = { id: uid(3), kind, params, day: g.day, due: g.day + R.BOARD_DAYS, seats: m.map((x) => x.pid), votes: {} };

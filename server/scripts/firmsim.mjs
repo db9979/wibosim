@@ -50,7 +50,7 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86_400_000;
-const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'produktpfleger', 'personaljaeger', 'aufkaeufer', 'budgetbrecher', 'patentklaeger', 'kundenpfleger', 'ausweicher', 'gruenbauer', 'greenwash', 'auslandzocker', 'holding', 'tarifhart'];   // patentklaeger…ausweicher: Paket 1; letzte fünf: Paket Strategie (firmplus.js STRATS_F)
+const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'produktpfleger', 'personaljaeger', 'aufkaeufer', 'budgetbrecher', 'patentklaeger', 'kundenpfleger', 'ausweicher', 'gruenbauer', 'greenwash', 'auslandzocker', 'holding', 'tarifhart', 'fristen'];   // patentklaeger…ausweicher: Paket 1; gruenbauer…tarifhart: Paket Strategie (firmplus.js STRATS_F); fristen: Paket 5
 const STRATS_ARG = (() => { const a = process.argv.slice(2); const i = a.indexOf('--strats'); return i >= 0 ? a[i + 1].split(',') : null; })();
 const STRATS = process.env.FIRMSIM_STRATS ? process.env.FIRMSIM_STRATS.split(',') : STRATS_ARG ?? STRATS_ALL;
 const LABEL = {
@@ -62,6 +62,7 @@ const LABEL = {
   budgetbrecher: 'Budgetbrecher (alles machen, über dem Rahmen)',
   patentklaeger: 'Patentkläger (klagen, hohe Gebühr)', kundenpfleger: 'Kundenpfleger (Zusatzleistung)', ausweicher: 'Ausweicher (Telefonkonferenz)',
   gruenbauer: 'Grünbauer (nachhaltig umbauen)', greenwash: 'Greenwasher (offensiv, ohne Umbau)', auslandzocker: 'Auslandszocker (alle Länder, ungesichert)', holding: 'Holding (Töchter, Budgetanteil)', tarifhart: 'Tarif hart (immer hart bleiben)',
+  fristen: 'Fristen verpassen (Geschäftsordnung)',
 };
 const SECTORS = ['tech', 'industry', 'consumer', 'utilities', 'pharma', 'logistics', 'media', 'materials', 'telecom', 'health'];
 
@@ -324,7 +325,7 @@ function report(all, A) {
     console.log(`Mittlerer Rang je Strategie: ${STRATS.map((k) => { const a = ranks.filter((x) => x.strat === k).map((x) => x.rank); return `${k} ${f(mean(a), 1)}`; }).join(' · ')}`);
   }
   const has = (k) => STRATS.includes(k);
-  if (STRATS.some((k) => ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher'].includes(k))) {
+  if (STRATS.some((k) => ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'fristen'].includes(k))) {
     console.log('\nSchritt C je Firma (Ø): Buchungen Schritt C (€ Spielerkonto) / Produkte / gescheitert / Krisen / davon Frist verpasst / Streiks / Absicherung (€) / Förderungen / zurückgefordert / Anleihen / ausgefallen / Staatsaufträge / Verschiebung (€, max |…|) / Preiskämpfe / Marke');
     for (const k of STRATS) {
       const a = F.filter((x) => x.strat === k);
@@ -339,7 +340,7 @@ function report(all, A) {
     const paid = cr.reduce((a, c) => a + c.paid, 0), back = cr.reduce((a, c) => a + c.back + c.reset + (c.end ?? 0), 0);
     console.log(`\nGläubiger (simulierter Anleger): gezeichnet ${f(paid, 0)} €, zurück (Kupons, Rückzahlung, Quote, Geldkurs) ${f(back, 0)} € → ${pct(paid > 0 ? back / paid - 1 : NaN)}; Ausschreibungen je Lauf Ø ${f(mean(all.map((r) => r.tenders ?? 0)))}`);
     const cmp = (a, b) => (has(a) && has(b) ? `${LABEL[a]} gegen ${LABEL[b]}: Median ${pct(rows[a].med - rows[b].med)} Punkte, Ø ${pct(rows[a].mean - rows[b].mean)} Punkte` : null);
-    for (const t of [cmp('macher', 'vorsichtig'), cmp('zocker', 'vorsichtig'), cmp('subvention', 'vorsichtig'), cmp('anleihepleite', 'ehrlich'), cmp('jvschieb', 'vorsichtig'), cmp('krisenignorant', 'vorsichtig'), cmp('preiskampf', 'vorsichtig'), cmp('hinundher', 'ausschuetter')].filter(Boolean)) console.log(t);
+    for (const t of [cmp('macher', 'vorsichtig'), cmp('zocker', 'vorsichtig'), cmp('subvention', 'vorsichtig'), cmp('anleihepleite', 'ehrlich'), cmp('jvschieb', 'vorsichtig'), cmp('krisenignorant', 'vorsichtig'), cmp('preiskampf', 'vorsichtig'), cmp('hinundher', 'ausschuetter'), cmp('fristen', 'ehrlich'), cmp('fristen', 'krisenignorant')].filter(Boolean)) console.log(t);
   }
   if (STRATS.some((k) => ['produktpfleger', 'personaljaeger', 'aufkaeufer'].includes(k))) {
     console.log('\nTiefe je Firma (Ø): Produkte am Ende / Relaunches / Schlüsselpersonen / abgeworben / verloren / Zukäufe / Aufschlag über fairem Wert (€ Spielerkonto) / Marktanteil / Meilensteine · übernommen');

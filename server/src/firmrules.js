@@ -33,14 +33,15 @@ export const PROJ_GAIN = { std: 0.03, pharma: 0.075 };
 export const PROJ_G = 0.003;
 export const PROJ_G_DECAY = 0.85;           // je Quartal
 /**
- * Umfang: k = Kosten (und Relaunch-Kosten), gain = Ertrag des Produkts, dp = Erfolgschance je Stufe. Abnehmender
- * Grenznutzen: „groß“ kostet 1,6-mal so viel, bringt aber nur 1,4-mal den Ertrag und ist riskanter; „klein“ ist im
- * Verhältnis am günstigsten (docs/BALANCING.md, Abschnitt 36 – vorher war „groß“ linear besser).
+ * Umfang: k = Kosten (und Relaunch-Kosten), gain = Ertrag des Produkts, dp = Erfolgschance je Stufe. „Klein“ ist im
+ * Verhältnis am günstigsten und sicher; „groß“ kostet 1,6-mal so viel, ist riskanter und länger, hat aber den höchsten
+ * Erwartungswert (Paket 5: gain von 1,4 auf 1,7 – vorher lag „groß“ beim üblichen Kurs-Gewinn-Verhältnis mit +0,1 Quartalsgewinnen
+ * weit unter „klein“ und „mittel“ mit je +0,23 und war eine tote Option; jetzt etwa +0,31, bei niedriger Bewertung negativ).
  */
 export const PROJ_SIZE = {
   klein: { label: 'klein', k: 0.5, gain: 0.6, dp: 0.02, short: 'günstig, kleinerer Ertrag, kürzere Stufen' },
   mittel: { label: 'mittel', k: 1, gain: 1, dp: 0, short: 'üblicher Ertrag und Zeitplan' },
-  gross: { label: 'groß', k: 1.6, gain: 1.4, dp: -0.03, short: 'größter Ertrag, aber teurer je Ertrag, riskanter und länger' },
+  gross: { label: 'groß', k: 1.6, gain: 1.7, dp: -0.03, short: 'höchster Erwartungswert, aber teuer, riskanter und länger' },
 };
 /** Marktsättigung: jedes eigene Produkt, das schon am Markt ist (nicht im Rückgang), senkt den Ertrag eines neuen um 20 % */
 export const PROJ_SAT = 0.8;
@@ -394,6 +395,103 @@ export const BOARD_DAYS = 2;
 /** Was der Aufsichtsrat genehmigen muss */
 export const BOARD_ITEMS = { project: 'Großprojekt', bond: 'Anleihe', jv: 'Joint Venture', site: 'Neuer Standort' };
 
+// ====================================================================== 7b. Paket 5: Aufsichtsrat, Geschäftsordnung, Personalplan
+/**
+ * Aufsichtsrat ab der Gründung (§ 95 AktG: mindestens drei Mitglieder): drei erfundene Mitglieder (Computer), Vergütung je
+ * Mitglied und Jahr nach Umsatzklasse (wie KEY_BANDS), Vorsitz +KEY_CHAIR. Nach dem Börsengang übernehmen die größten
+ * menschlichen Aktionäre Sitze der Anteilseigner (firmmarket.boardMembers). Mitbestimmung nach Beschäftigten (Hauptbuch N):
+ * ab 500 ein Drittel der Sitze für die Arbeitnehmer (1 von 3), ab 2.000 paritätisch (3 von 6, Vorsitz mit Zweitstimme
+ * bei den Anteilseignern).
+ */
+export const AR_SEATS = 3;
+export const AR_PAY = [24_000, 40_000, 80_000];   // je Mitglied und Jahr in €, Index wie KEY_BANDS
+export const MB = { drittel: 500, paritaet: 2000 };
+export function arPay(revYear, chair = false) { const i = Math.max(0, KEY_BANDS.indexOf(keyBand(revYear))); return Math.round(AR_PAY[i] * (chair ? 1 + KEY_CHAIR : 1)); }
+/** Mitbestimmung nach Beschäftigten: Sitze gesamt und davon Arbeitnehmer */
+export function mbOf(N) {
+  const n = Number(N) || 0;
+  if (n >= MB.paritaet) return { kind: 'paritaet', label: 'paritätisch (ab 2.000 Beschäftigten)', seats: 6, emp: 3 };
+  if (n >= MB.drittel) return { kind: 'drittel', label: 'Drittelbeteiligung (ab 500 Beschäftigten)', seats: 3, emp: 1 };
+  return { kind: 'keine', label: 'keine (unter 500 Beschäftigten)', seats: AR_SEATS, emp: 0 };
+}
+/**
+ * Geschäftsordnung: je Art von Anlass eine Vorgabe, die gilt, wenn der Vorstand die Frist verpasst. Ohne Geschäftsordnung
+ * bleibt alles wie bisher (Krise: schlechteste Antwort, Anlass: Standardantwort, Projekt: wie geplant, Tarif:
+ * Zwangsschlichtung) und die verpasste Krisenfrist zählt in der Quartalsnote. Mit Geschäftsordnung zählt sie nicht – die
+ * Vorgabe wählt aber nur unter den Antworten, die auch der Vorstand hätte (die Vertretung durch eine Führungskraft spart nur wenige Prozent der Sofortkosten), und nur selbst gelöste Krisen zählen in der Quartalsnote positiv.
+ */
+export const GO_STYLES = {
+  vorsichtig: { label: 'vorsichtig', short: 'die sichere, meist teurere Antwort' },
+  ausgewogen: { label: 'ausgewogen', short: 'die mittlere Antwort (bei Vorstandsanlässen die Standardantwort)' },
+  mutig: { label: 'mutig', short: 'die günstigste, riskanteste Antwort' },
+};
+export const GO_CATS = {
+  krise: { label: 'Krisen', short: 'Rückruf, Datenleck, Streikdrohung, Großkunde, Abwerbung, Lieferengpass' },
+  anlass: { label: 'Vorstandsanlässe', short: 'die wöchentlichen kleinen Entscheidungen mit Frist bis zum Abend' },
+  projekt: { label: 'Projektstufen', short: 'wie es nach einer bestandenen Stufe weitergeht' },
+  tarif: { label: 'Tarifrunde', short: 'Angebot an die Gewerkschaft und Antwort nach einem Warnstreik' },
+};
+/** Krisen: Optionen stehen von sicher-teuer nach billig-riskant (die letzte ist die schlechteste Antwort) */
+const GO_IDX = { vorsichtig: 0, ausgewogen: 1, mutig: 2 };
+/**
+ * Vorstandsanlässe (firmanlass.js): ausgewogen = die Standardantwort (wie ohne Geschäftsordnung), vorsichtig = die Antwort
+ * ohne Streuung, mutig = die mit dem höchsten Erwartungswert (und meist der größten Streuung). So ist die Vorgabe nie
+ * besser als ein Vorstand, der selbst die beste Antwort wählt.
+ */
+export const GO_ANLASS = {
+  lieferant: { vorsichtig: 'wechseln', ausgewogen: 'abwarten', mutig: 'vorkasse' },
+  rabatt: { vorsichtig: 'nachgeben', ausgewogen: 'nachgeben', mutig: 'hart' },
+  kraft: { vorsichtig: 'halten', ausgewogen: 'ziehen', mutig: 'ziehen' },
+  gelegenheit: { vorsichtig: 'nein', ausgewogen: 'nein', mutig: 'gross' },
+  eilauftrag: { vorsichtig: 'ablehnen', ausgewogen: 'ablehnen', mutig: 'annehmen' },
+};
+export const GO_PROJ = { vorsichtig: 'gruendlich', ausgewogen: 'plan', mutig: 'zuegig' };
+export const GO_TARIF = { offen: { vorsichtig: 'annehmen', ausgewogen: 'kompromiss', mutig: 'hart' }, warnstreik: { vorsichtig: 'nachbessern', ausgewogen: 'schlichtung', mutig: 'hart' } };
+/** Vertretung: welcher Schlüsselvorstand eine Anlassart nach Vorgabe entscheidet (sonst die Sprecherin bzw. der Sprecher) */
+export const GO_ROLE = {
+  rueckruf: 'technik', datenleck: 'technik', abwerbung: 'technik', grosskunde: 'vertrieb', lieferengpass: 'vertrieb', streik: 'finanzen', tarif: 'finanzen',
+  lieferant: 'finanzen', rabatt: 'vertrieb', kraft: 'technik', gelegenheit: 'finanzen', eilauftrag: 'vertrieb', projekt: 'technik',
+};
+/** kleine Verbesserung, wenn ein Schlüsselvorstand vertritt: Sofort- und Folgekosten × (1 − GO_REP_K × wirksame Stärke) */
+export const GO_REP_K = 0.03;
+export function goRepK(pow) { return pow > 0 ? clamp(1 - GO_REP_K * pow, 0.85, 1) : 1; }
+export function goStyle(go, cat) { const v = go?.[cat]; return GO_STYLES[v] ? v : null; }
+/** Antwort nach Geschäftsordnung (null = keine Vorgabe, es bleibt beim bisherigen Weg) */
+export function goCrisisOpt(kind, style) {
+  const o = CRISES[kind]?.options;
+  if (!o || GO_IDX[style] == null) return null;
+  return o[Math.min(o.length - 1, GO_IDX[style])]?.id ?? null;
+}
+export function goAnlassOpt(kind, style) { return GO_ANLASS[kind]?.[style] ?? null; }
+/** Vertretung: zuständige Person (Rolle der Anlassart, sonst Sprecher/in), sonst null */
+export function goRep(pf, kind) {
+  const keys = pf?.keys ?? [];
+  return keyOf(pf, GO_ROLE[kind]) ?? keys.find((k) => k.chair) ?? null;
+}
+/**
+ * Personalplan (Hauptbuch N): Belegschaft gegenüber dem Bedarf. schlank 95 % (Lohn −5 %, davon fressen Überstunden und
+ * Ausschuss HR_OVER wieder auf; Stimmung und Fluktuation leiden), Bedarf 100 %, Puffer 105 % (Lohn +5 %, bessere Stimmung,
+ * weniger Fluktuation). Abbau kostet Abfindung (HR_SEVER Jahreslöhne je Kopf, mit Mitbestimmung Sozialplan ×HR_SOZ),
+ * Aufbau Einarbeitung (HR_RAMP Jahreslöhne je Kopf; die neuen Leute sind erst nach einem Quartal voll da).
+ */
+export const HR_PLAN = {
+  schlank: { label: 'schlank (95 %)', hc: 0.95, short: 'spart Lohn, aber Überstunden, Ausschuss und schlechtere Stimmung', mood: -6, turn: 0.03 },
+  bedarf: { label: 'nach Bedarf (100 %)', hc: 1, short: 'so viele Leute, wie Absatz und Fertigung brauchen', mood: 0, turn: 0 },
+  puffer: { label: 'mit Puffer (105 %)', hc: 1.05, short: 'kostet Lohn, dafür Luft für Urlaub, Krankheit und Spitzen', mood: 5, turn: -0.02 },
+};
+export const HR_OVER = 0.8;
+export const HR_SEVER = 0.5;
+export const HR_SOZ = 1.25;
+export const HR_RAMP = 0.25;
+/** Lohn-Wirkung eines Plans als Faktor auf die Lohnsumme (schlank: −5 % + 80 % davon zurück = −1 %) */
+export function hrWageK(plan) { const h = HR_PLAN[plan]?.hc ?? 1; return h < 1 ? 1 - (1 - h) * (1 - HR_OVER) : h; }
+/** Weiterbildung: Budget je Beschäftigtem und Jahr; wirkt auf Fluktuation, Stimmung und Projektchancen (Qualität) */
+export const HR_TRAIN = {
+  keine: { label: 'keine', eur: 0, turn: 0, mood: 0, dp: 0, short: 'nur die Pflichtschulungen' },
+  basis: { label: 'Grundprogramm', eur: 500, turn: -0.01, mood: 2, dp: 0.01, short: '500 € je Kopf und Jahr: weniger Fluktuation, etwas bessere Projekte' },
+  stark: { label: 'Akademie', eur: 1500, turn: -0.03, mood: 4, dp: 0.02, short: '1.500 € je Kopf und Jahr: deutlich weniger Fluktuation, bessere Projekte' },
+};
+
 // ====================================================================== 8. Marke & Kommunikation
 /**
  * Werbung: cost = laufende Kosten als Anteil am Gewinnniveau (der Markt preist sie ein wie Löhne). Bis 0.117 liefen sie
@@ -482,9 +580,40 @@ export const KEY_MAX = 3;
 export const KEY_CANDS = 3;
 export const KEY_CANDS_MAX = 5;
 export function keyCandsN(cfg) { const n = Math.round(Number(cfg?.firmKeyCands ?? KEY_CANDS)); return Number.isFinite(n) ? clamp(n, 1, KEY_CANDS_MAX) : KEY_CANDS; }
-/** laufendes Gehalt als Abschlag aufs Gewinnniveau, Antrittsgeld in Quartalsgewinnen */
-export function keySalary(str) { return 0.002 + 0.003 * str; }
-export function keyFee(str) { return 0.08 * str; }
+/**
+ * Paket 5 „Personal und Führung in Euro“: Gehaltsband je Jahr nach Umsatzklasse der Firma (Jahresumsatz in €). Stärke 1
+ * verdient den unteren Rand, Stärke 3 den oberen; dazu Schwerpunkt (KEY_TRAITS sal) und persönliche Forderung (salK).
+ * Vorher waren Gehälter ein Anteil des Gewinnniveaus (0,2–0,8 % je Quartal, 44–104 Tsd. € im Jahr) – eine Firma mit
+ * Verlust hatte billige Vorstände.
+ */
+export const KEY_BANDS = [
+  { max: 50e6, lo: 180_000, hi: 300_000, label: 'Jahresumsatz unter 50 Mio. €' },
+  { max: 250e6, lo: 300_000, hi: 600_000, label: 'Jahresumsatz 50 bis 250 Mio. €' },
+  { max: Infinity, lo: 500_000, hi: 1_200_000, label: 'Jahresumsatz über 250 Mio. €' },
+];
+/** Vorsitz (Sprecherin bzw. Sprecher des Vorstands, Vorsitz im Aufsichtsrat): Aufschlag aufs Gehalt bzw. die Vergütung */
+export const KEY_CHAIR = 0.3;
+/** Personalberater: Honorar beim Einstellen, Anteil am ersten Jahresgehalt */
+export const KEY_HUNTER = 0.3;
+/** Steuersatz der Buchhaltung (accrules.TAX): Gehälter sind Aufwand vor Steuern, das Gewinnniveau zählt nach Steuern */
+export const KEY_TAX = 0.25;
+export function keyBand(revYear) { const r = Number(revYear) || 0; return KEY_BANDS.find((b) => r < b.max) ?? KEY_BANDS.at(-1); }
+/** Mitte des Bandes (Maßstab der Wirkungen) */
+export function keyBandMid(revYear) { const b = keyBand(revYear); return (b.lo + b.hi) / 2; }
+/** Jahresgehalt in € nach Stärke (1 unterer, 3 oberer Rand des Bandes) */
+export function keySalary(str, revYear) { const b = keyBand(revYear); return b.lo + (b.hi - b.lo) * clamp(((Number(str) || 1) - 1) / 2, 0, 1); }
+/** Antrittsgeld als Anteil am Jahresgehalt: 25 % je Stärkestufe, mit Schwerpunkt („Bodenständig“ +25 %), höchstens 100 % */
+export function keyFeeK(str, trait = null) { return clamp(0.25 * (Number(str) || 1) * (KEY_TRAITS[trait]?.fee ?? 1), 0, 1); }
+/**
+ * Wirkung aufs Ergebnis in € je Jahr (vor Steuern): Anteil KEY_EFF × wirksame Stärke × Mitte des Gehaltsbandes. Geeicht
+ * mit firmsim (docs/BALANCING.md, Paket 5): bei Stärke 2 trägt die Wirkung etwa das Gehalt, schwächere Personen kosten
+ * netto etwas, stärkere bringen etwas – dafür sind Antrittsgeld und Personalberater höher. Technik wirkt vor allem über
+ * die Projektchancen (keyStageBonus), Finanzen über Kupon und Absicherung, Vertrieb über Marke und Absatz.
+ */
+export const KEY_EFF = { technik: 0.3, finanzen: 0.55, vertrieb: 0.5 };
+export function keyEffEur(role, pow, revYear) { return (KEY_EFF[role] ?? 0) * (Number(pow) || 0) * keyBandMid(revYear); }
+/** Jahresbetrag in € (vor Steuern) als Anteil am Quartalsgewinn E (nach Steuern), höchstens 50 % */
+export function eurToLevel(yearEur, E) { return E > 0 ? clamp(((Number(yearEur) || 0) / 4) * (1 - KEY_TAX) / E, 0, 0.5) : 0; }
 /**
  * Schwerpunkt einer Bewerbung: je ein Vor- und ein Nachteil, damit keine Wahl offensichtlich die beste ist.
  * sal/fee: Faktor auf Gehalt bzw. Antrittsgeld, x: Faktor auf die Wirkung (wirksame Stärke = Stärke × x),
@@ -498,21 +627,25 @@ export const KEY_TRAITS = {
 };
 /** Wechselbereitschaft (verdeckt bis zum Gespräch): Verschiebung der Loyalität */
 export const KEY_WB = { gering: { label: 'gering', loyal: 8 }, mittel: { label: 'mittel', loyal: 0 }, hoch: { label: 'hoch', loyal: -10 } };
-/** Gespräch führen: deckt die Wechselbereitschaft auf, kostet einen kleinen Anteil des Quartalsgewinns */
-export const KEY_TALK = 0.01;
+/** Gespräch führen: deckt die Wechselbereitschaft auf, kostet nichts (Zeit), höchstens KEY_TALKS je Firmenmonat */
+export const KEY_TALK = 0;
+export const KEY_TALKS = 1;
 const traitOf = (k) => KEY_TRAITS[k?.trait] ?? null;
 /** wirksame Stärke (Stärke × Schwerpunkt); Personen ohne Schwerpunkt (ältere Spielstände) wirken mit ihrer Stärke */
 export function keyPow(k) { return k ? (k.str ?? 0) * (traitOf(k)?.x ?? 1) : 0; }
-/** Gehalt einer Bewerbung (Anteil am Gewinnniveau): Stärke, Schwerpunkt und persönliche Forderung (salK) */
-export function keyCandSal(c) { return keySalary(c.str) * (traitOf(c)?.sal ?? 1) * (c.salK ?? 1); }
-export function keyCandFee(c) { return keyFee(c.str) * (traitOf(c)?.fee ?? 1); }
+/** Jahresgehalt einer Bewerbung in €: Band nach Umsatzklasse, Stärke, Schwerpunkt und persönliche Forderung (salK) */
+export function keyCandSal(c, revYear) { return Math.round(keySalary(c.str, revYear) * (traitOf(c)?.sal ?? 1) * (c.salK ?? 1)); }
+/** Antrittsgeld einer Bewerbung in € (Anteil am Jahresgehalt) und Honorar des Personalberaters */
+export function keyCandFee(c, revYear) { return Math.round(keyFeeK(c.str, c.trait) * keyCandSal(c, revYear)); }
+export function keyCandHunter(c, revYear) { return Math.round(KEY_HUNTER * keyCandSal(c, revYear)); }
 /** Loyalitätsverschiebung aus Schwerpunkt und Wechselbereitschaft */
 export function keyLoyB(c) { return (traitOf(c)?.loyal ?? 0) + (KEY_WB[c?.wb]?.loyal ?? 0); }
 /** Faktor auf die Sofortkosten einer Krise (bester krisenerfahrener Mensch im Vorstand) */
 export function keyCrisis(pf) { return Math.min(1, ...(pf?.keys ?? []).map((k) => traitOf(k)?.crisis ?? 1)); }
-/** dauerhafte Wirkung aufs Gewinnniveau (ohne Gehalt) */
-// Vertrieb 0,003 → 0,002 je Stärke: dazu wirkt die Marke; vorher war der Vertriebsvorstand netto fast immer ein Gewinn
-export function keyLevel(role, str) { return role === 'vertrieb' ? 0.002 * str : role === 'finanzen' ? 0.0035 * str : 0; }
+/** dauerhafte Wirkung aufs Gewinnniveau (ohne Gehalt) als Anteil am Quartalsgewinn E: Euro-Wirkung (keyEffEur) ÷ E */
+export function keyLevel(role, pow, revYear, E) { return eurToLevel(keyEffEur(role, pow, revYear), E); }
+/** Gewinnniveau netto (Wirkung und Gehalt, beide als Anteil an E) – so wird es beim Einstellen verbucht */
+export function keyNet(effK, salK) { return (1 + effK) * (1 - salK) - 1; }
 export const keyStageBonus = (str) => 0.025 * str;
 export const keyBrandLift = (str) => 2 * str;
 export const keyCouponCut = (str) => 0.125 * str;          // Prozentpunkte weniger Kupon bei neuen Anleihen

@@ -27,6 +27,7 @@ import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansic
 import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan und Standorten
 import { callCardHtml, actCardHtml, initFirmP1 } from './firmpaket1.js';   // Paket 1: Telefonkonferenz, Aktionärsanträge
 import { initFirmPlus } from './firmplus.js';   // [Paket Strategie]
+import { initFirmPersonal } from './firmpersonal.js';   // Paket 5: Personalplan, Geschäftsordnung
 import { initFirmGrowth } from './firmgrowth.js';   // Wachstum über Saisons
 import { legacyAreaHtml, legacyBadge, playerLegacyHtml, initFirmLegacy } from './firmlegacy.js';   // [Vermächtnis] Chronik, Tradition, Nachfolge
 import { initFirmNet } from './firmnet.js';   // Mentoring, Wirtschaftsrat
@@ -456,10 +457,11 @@ function agmHtml(f, v) {
   const sel = (id, list, cur, fmtx) => `<select id="${id}"${locked ? ' disabled' : ''}><option value="0">kein Antrag</option>${list.map((x) => `<option value="${x}"${x === cur ? ' selected' : ''}>${esc(fmtx(x))}</option>`).join('')}</select>`;
   const last = f.lastAgm ? `<p class="small">Letzte Hauptversammlung (${esc(dayLbl(f.lastAgm.day, { year: false }))}): ${f.lastAgm.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)} %)`).join(' · ')}</p>` : '';
   const when = g.agmOpen ? `<p class="note">Die Hauptversammlung läuft: ${g.agmOpen.items.map((i) => esc(i.title)).join(', ')}. Abstimmen unter „Termine → Hauptversammlungen“.</p>`
+    : f.agmYear?.held ? '<p class="small muted">In diesem Geschäftsjahr hat die Hauptversammlung schon getagt – neue Anträge gelten für die nächste (einmal je Geschäftsjahr, also nach vier Quartalsberichten).</p>'
     : g.agmHeld ? '<p class="small muted">In dieser Saison hat die Hauptversammlung schon getagt – neue Anträge gelten für die nächste Saison.</p>'
       : cal ? `<p class="small"><b>Angesetzt: ${esc(dayLbl(cal.day, { wd: true, year: false }))}</b> (${inDays(cal.in)}). Bis dahin kann der Vorstand Anträge stellen; mit „Jetzt einberufen“ findet sie früher statt.</p>`
         : '<p class="small muted">Den Termin setzt die Börse rechtzeitig an – frühestens ein Quartal nach der Erstnotiz, mit Vorlauf.</p>';
-  return card('firmAgm', 'Hauptversammlung <span class="muted small">einmal je Saison</span>', `
+  return card('firmAgm', `Hauptversammlung <span class="muted small">${f.agmYear ? 'einmal je Geschäftsjahr' : 'einmal je Saison'}</span>`, `
     ${when}
     ${!g.agmEnabled ? '<p class="note">Hauptversammlungen sind derzeit abgeschaltet.</p>' : ''}
     ${help('Kapitalerhöhung: Derselbe Gewinn verteilt sich auf mehr Aktien – rein rechnerisch sinkt der Gewinn je Aktie bei 10 % neuen Aktien um etwa 9 %. Die Analysten rechnen damit, dass der Erlös in der Firma mitarbeitet; darum sinkt ihre Gewinnerwartung je Aktie nur wenig. Beide Werte rechnet der Server mit derselben Formel wie den Beschluss. Die Gründergruppe stimmt mit ihren Anteilen, Mitspieler mit Aktien im Depot und die Fonds stimmen mit. Bei Vergütung und Entlastung stimmt der Gründer nicht mit. Unter 50 % kann der Vorstand verlieren – eine verweigerte Entlastung kostet Glaubwürdigkeit. Die Vergütung kommt aus der Firmenkasse in dein Depot und wird veröffentlicht. Entlastung des Vorstands steht immer auf der Tagesordnung.')}
@@ -981,6 +983,7 @@ export function initFirm() {
   initFirmDepth({ run });
   initFirmRoles({ run });   // Lieferkette Stufe 4: Zuständigkeiten, Handel mit Spielerfirmen
   initFirmPlus({ run });   // [Paket Strategie]
+  initFirmPersonal({ run });   // Paket 5
   initFirmGrowth({ run });   // Wachstum über Saisons
   initFirmLegacy({ run });   // [Vermächtnis]
   initFirmNet({ run });   // Mentoring, Wirtschaftsrat

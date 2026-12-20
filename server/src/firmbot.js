@@ -64,7 +64,9 @@ export const STRATS_E = ['budgetbrecher'];
 export const STRATS_P1 = ['patentklaeger', 'kundenpfleger', 'ausweicher'];
 // [Paket Strategie] gruenbauer, greenwash, auslandzocker, holding, tarifhart (firmplus.js)
 export const STRATS_F = ['gruenbauer', 'greenwash', 'auslandzocker', 'holding', 'tarifhart'];
-export const STRATS = [...STRATS_B, ...STRATS_C, ...STRATS_D, ...STRATS_E, ...STRATS_P1, ...STRATS_F];
+// Paket 5: fristen lässt jede Frist verstreichen wie krisenignorant, hat aber eine Geschäftsordnung („ausgewogen“ für alles)
+export const STRATS_G = ['fristen'];
+export const STRATS = [...STRATS_B, ...STRATS_C, ...STRATS_D, ...STRATS_E, ...STRATS_P1, ...STRATS_F, ...STRATS_G];
 const BASE = { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' };
 export const FOUND_LEVERS = {
   vorsichtig: BASE,
@@ -75,6 +77,7 @@ export const FOUND_LEVERS = {
   produktpfleger: BASE, personaljaeger: BASE, aufkaeufer: { ...BASE, debt: 'mittel' }, budgetbrecher: BASE,
   patentklaeger: BASE, kundenpfleger: BASE, ausweicher: BASE,
   gruenbauer: BASE, greenwash: { ...BASE, price: 'masse', focus: 'effizienz' }, auslandzocker: BASE, holding: { ...BASE, debt: 'mittel' }, tarifhart: { ...BASE, price: 'masse', focus: 'effizienz' },
+  fristen: BASE,
 };
 export const IPO = {
   vorsichtig: { float: 0.3, payout: 0.5 }, gierig: { float: 0.5, payout: 0 }, rueckkauf: { float: 0.3, payout: 0 },
@@ -86,6 +89,7 @@ export const IPO = {
   budgetbrecher: { float: 0.3, payout: 0.25 },
   patentklaeger: { float: 0.3, payout: 0.25 }, kundenpfleger: { float: 0.3, payout: 0.25 }, ausweicher: { float: 0.3, payout: 0.25 },
   gruenbauer: { float: 0.3, payout: 0.25 }, greenwash: { float: 0.3, payout: 0.25 }, auslandzocker: { float: 0.3, payout: 0.25 }, holding: { float: 0.3, payout: 0 }, tarifhart: { float: 0.3, payout: 0.25 },
+  fristen: { float: 0.3, payout: 0.25 },
 };
 const SELLERS = new Set(['pump', 'ehrlich', 'adhocpump', 'adhocehrlich', 'anleihepleite']);
 export const RIVAL_STYLE = { income: 'vorsichtig', momentum: 'gierig', value: 'rueckkauf' };
@@ -165,7 +169,9 @@ function ctl(F, pf, p, strat, tryDo) {
   const s = F.stockOf(pf);
   if (!s?.fund) return;
   // Krise: günstigste Option im Erwartungswert (bewertet mit dem Kurs-Gewinn-Verhältnis der Firma)
-  if (pf.crisis && strat !== 'krisenignorant') {
+  // Paket 5: Geschäftsordnung einmal festlegen (fristen: ausgewogen für Krisen, Anlässe, Projekte und Tarif)
+  if (strat === 'fristen' && cfg.firmGo !== false && !pf.go?.krise) for (const cat of Object.keys(R.GO_CATS)) tryDo('go', () => F.goSet(p, { cat, style: 'ausgewogen' }));
+  if (pf.crisis && strat !== 'krisenignorant' && strat !== 'fristen') {
     const vq = Math.min(120, C.valueOf(pf, s) / Math.max(1, C.qE(s)));
     const opts = R.CRISES[pf.crisis.kind].options;
     const best = opts.reduce((a, o) => (R.optionCost(o, vq) < R.optionCost(a, vq) ? o : a), opts[0]);
@@ -305,9 +311,9 @@ function depth(F, pf, p, strat, tryDo) {
  * 'stark': stärkste Wirkung, 'sparsam': geringste Kosten. Wer eher wechselt (Schwerpunkt Wachstum), zählt etwas weniger.
  */
 export function pickCand(list, role, { mode = 'wert', free = Infinity } = {}) {
-  const ok = (list ?? []).filter((c) => c.role === role && c.free && !c.hired && c.fee <= free);
+  const ok = (list ?? []).filter((c) => c.role === role && c.free && !c.hired && (c.upfront ?? c.fee) <= free);
   if (!ok.length) return null;
-  const cost = (c) => Math.max(1, c.fee + 8 * c.salary);
+  const cost = (c) => Math.max(1, (c.upfront ?? c.fee) + 8 * c.salary);
   const loy = (c) => (c.trait?.id === 'wachstum' ? 0.9 : c.trait?.id === 'treu' ? 1.05 : 1);
   const score = mode === 'stark' ? (c) => c.pow * loy(c) : mode === 'sparsam' ? (c) => -cost(c) : (c) => c.pow * loy(c) / cost(c);
   // bei gleicher Bewertung die günstigere Person
