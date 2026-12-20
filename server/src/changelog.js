@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.242.0', date: '2026-12-20', title: 'Meine Firma: Firmenszenen als Fotos', items: [
+    { type: 'neu', text: 'Meine Firma zeigt jetzt Fotos vom Bildmodell: Werkshalle oder Büro im Cockpit, dazu passende Bilder in sieben Bereichen – Vorstandssitzung, Hauptversammlung, Produkt, Markteinführung, Lager und Logistik, Betriebsversammlung und Spatenstich. Die Szenen wachsen mit der Firmenstufe, von der Garage bis zum Konzern.' },
+    { type: 'neu', text: 'Antippen öffnet die Großansicht. Alle Fotos sind als Symbolbild gekennzeichnet, zeigen keine echten Marken oder Namen und lassen sich wie alle KI-Bilder in den Einstellungen abschalten. Im Vorstandsbereich erscheinen vorhandene Porträts der Schlüsselpersonen.' },
+    { type: 'neu', text: 'Admin: eigener Schalter und Stundenanteil für Firmenszenen, Galerie-Filter und Zähler.' },
+  ] },
   { version: '0.241.0', date: '2026-12-20', title: 'Meine Firma: sechs Bereiche statt neun', items: [
     { type: 'besser', text: 'Meine Firma ist neu sortiert: Cockpit, Vorstand & Aufsicht, Geschäft, Personal, Finanzen sowie Wachstum & Berichte. Das Cockpit zeigt nur noch Kennzahlen, Fristen, Liquidität und das zuletzt Passierte.' },
     { type: 'besser', text: 'Der lange Geld-Reiter ist in vier Unterreiter geteilt: Kasse & Liquidität, Ergebnis, Bilanz & Kapitalfluss, Finanzierung. Personalthemen (Belegschaft, Führung, Tarif & Betriebsrat) stehen jetzt an einem Ort, Aufsichtsrat, Hauptversammlung und Kapitalmarkt unter Vorstand & Aufsicht.' },
