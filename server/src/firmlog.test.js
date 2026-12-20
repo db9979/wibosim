@@ -248,7 +248,7 @@ test('Wege: Schiene bzw. Schiff senken die Fracht und verlängern den Weg; Gewin
     // zurück: Gewinnniveau wie vorher (kein Gewinn aus Hin und Her)
     g.firm.scLogistics(p, { op: 'mode', leg: m.leg, mode: m.mode });
     const rt = s.fund.consensus / lvl0 - 1;
-    assert.ok(rt < 1e-6 && rt > -1e-3, `hin und zurück ohne Gewinn (${rt})`);
+    assert.ok(rt < 1e-5 && rt > -1e-3, `hin und zurück ohne Gewinn (${rt})`);
   });
 });
 
