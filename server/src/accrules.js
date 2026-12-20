@@ -392,16 +392,150 @@ export function prodCm(drv) {
  * Produktlinien neu setzen (Liste prods: { id, name, V, P, DB }); gibt die Änderung des Deckungsbeitrags (vor Steuern)
  * zurück. Linien, die es nicht mehr gibt, entfallen.
  */
-export function setProdLines(drv, prods) {
+export function setProdLines(drv, prods, { keepSeg = false } = {}) {
   const base = drv.lines?.base;
   const cm0 = prodCm(drv);
   const keep = { base };
+  // Stufe 4b: Segmentlinien (Ausland, Töchter, Großkunden, Lieferungen an Partner …) bleiben stehen
+  if (keepSeg) for (const [id, l] of Object.entries(drv.lines ?? {})) if (SEG[id]) keep[id] = l;
   for (const p of prods ?? []) {
     const l = prodLine(p, base);
     if (l) keep[`p_${String(p.id).replace(/[^a-z0-9_-]/gi, '').slice(0, 20)}`] = l;
   }
   drv.lines = keep;
   return prodCm(drv) - cm0;
+}
+
+// ====================================================================== Stufe 4b: Lieferkette und Pakete (Abschnitt 17)
+/**
+ * Segmentlinien: Entscheidungen und Pakete mit eigener Umsatzquelle laufen auf Stufe 4b als eigene Linie statt als Menge
+ * im Stammgeschäft. Die Linie übernimmt beim Anlegen die Stückwerte des Stammgeschäfts (Preis, Material, Energie, Fracht,
+ * Lohn je Einheit); Mengen ändern sich mit dem Deckungsbeitrag. Nicht von der Nachfrage d skaliert.
+ */
+export const SEG = {
+  ausland: 'Ausland', toechter: 'Töchter', zukauf: 'Zukäufe', staat: 'Staatsaufträge', kunden: 'Großkunden', b2b: 'Lieferungen an Partner',
+};
+/** Anteil einer Konsensänderung, der über die Menge läuft (Rest über den Preis), Auslastungsgrenze, Preisband */
+export const PQ_SHARE = 0.5, D_CAP = 1.2, P_BAND = [0.6, 1.5];
+/** Anlaufkurve: neue Kapazität aus Erweiterungen wirkt über so viele Quartale (je ein gleicher Teil) */
+export const RAMP_Q = 4;
+/** Rückführung der Auslastung zum Plan je Quartal (Anteil von d − 1, der in den Preis wandert) */
+export const D_REVERT = 0.25;
+/** Glättung der Einkäufe (Handelstage bis zum Zielbestand) */
+export const INV_TAU = 10;
+const kvarOf = (l) => (l.kmat ?? 0) + (l.ken ?? 0) + (l.klog ?? 0) + (l.kpers ?? 0);
+/** Preisband der Grundlinie: Preis mindestens 2 % über den variablen Kosten, sonst im Band um den Bezugspreis */
+function pBand(l) {
+  const ref = l.Pref > 0 ? l.Pref : l.P;
+  const lo = Math.max(P_BAND[0] * ref, 1.02 * kvarOf(l)), hi = Math.max(lo, P_BAND[1] * ref);
+  return [lo, hi];
+}
+/**
+ * Konsens-Absorber mit Preis- und Mengenwirkung (Stufe 4b): Ein Teil share der Lücke zum Ziel läuft über die Nachfrage d
+ * (Menge), der Rest über den Stückpreis der Grundlinie. Die Menge steigt nicht über die Auslastungsgrenze dMax (liegt d
+ * schon darüber, steigt sie nicht weiter), der Preis bleibt im Band um den Bezugspreis; was übrig bleibt, nimmt der
+ * jeweils andere Hebel, zuletzt solveD (Menge ohne Grenze nach oben, unter D_MIN Leerkosten). Danach Plan = ni genau.
+ * Gibt { d, p, kal } (Änderungen) zurück.
+ */
+export function solveDP(drv, ni, { share = PQ_SHARE, dMax = D_CAP } = {}) {
+  const l = drv?.lines?.base;
+  const target = planEbt(ni);
+  const d0 = Number.isFinite(drv.d) ? drv.d : 1;
+  if (!l || !(l.Q > 0) || !(l.P > 0)) { const r = solveD(drv, ni); return { ...r, p: 0 }; }
+  l.Pref ??= l.P;
+  const P0 = l.P;
+  const gap0 = target - planGuv(drv).ebt;
+  if (Math.abs(gap0) <= 1e-12 * Math.max(1, Math.abs(target))) return { d: 0, p: 0, kal: 0 };
+  // 1. Mengenteil innerhalb der Grenzen
+  const A = baseCm(drv);
+  let d = A > 1e-9 ? d0 + (share * gap0) / A : d0;
+  const up = Math.max(dMax, d0), lo = Math.min(D_MIN, d0);
+  d = Math.min(up, Math.max(lo, d));
+  drv.d = d;
+  // 2. Preisteil (Rest der Lücke) im Band
+  const units = l.Q * d;
+  const gap1 = target - planGuv(drv).ebt;
+  if (units > 1e-9) {
+    const [pl, ph] = pBand(l);
+    let P = l.P + gap1 / units;
+    P = Math.min(Math.max(P, Math.min(pl, l.P)), Math.max(ph, l.P));
+    l.P = P;
+  }
+  // 3. Rest über die Menge (ohne Auslastungsgrenze), darunter Leerkosten
+  const r = solveD(drv, ni);
+  return { d: drv.d - d0, p: l.P - P0, kal: r.kal };
+}
+/**
+ * Rückführung der Auslastung (Stufe 4b, je Abschluss): ein Teil k von d − 1 wandert in den Preis – gleiches Ergebnis vor
+ * Steuern, die Menge nähert sich dem Plan, statt über Jahre zu driften. Preisband wie im Absorber.
+ */
+export function revertD(drv, k = D_REVERT) {
+  const l = drv?.lines?.base, d0 = Number.isFinite(drv?.d) ? drv.d : 1;
+  if (!l || !(l.Q > 0) || !(l.P > 0) || Math.abs(d0 - 1) < 1e-9) return 0;
+  const ebt0 = planGuv(drv).ebt;
+  const d1 = d0 - k * (d0 - 1);
+  if (!(d1 >= D_MIN)) return 0;
+  // gleiches Ergebnis: Deckungsbeitrag der fehlenden Menge über den Preis der verbleibenden Menge
+  const P1 = l.P + ((d0 - d1) * l.Q * unitCm(l)) / (l.Q * d1);
+  const [pl, ph] = pBand(l);
+  if (P1 < pl || P1 > ph) return 0;
+  const P0 = l.P;
+  drv.d = d1; l.P = P1;
+  const rest = planGuv(drv).ebt - ebt0;
+  if (Math.abs(rest) > 1e-6 * Math.max(1, Math.abs(ebt0))) { drv.d = d0; l.P = P0; return 0; }
+  return d1 - d0;
+}
+/**
+ * Ergebnis vor Steuern dEbt einer Segmentlinie zuordnen (Stufe 4b): Menge der Linie id ändert sich mit ihrem
+ * Deckungsbeitrag; fehlt die Linie, entsteht sie mit den Stückwerten des Stammgeschäfts. Fiele die Menge unter 0, geht
+ * der Rest in die Menge des Stammgeschäfts. Gibt den Teil zurück, den die Linie aufgenommen hat.
+ */
+export function segShift(drv, id, dEbt) {
+  if (!Number.isFinite(dEbt) || !dEbt || !SEG[id]) return 0;
+  const base = drv.lines?.base;
+  if (!base) { shiftCapacity(drv, dEbt); return 0; }
+  let l = drv.lines[id];
+  if (!l) {
+    if (dEbt < 0) { shiftCapacity(drv, dEbt); return 0; }
+    l = drv.lines[id] = { Q: 0, P: base.P, kmat: base.kmat ?? 0, ken: base.ken ?? 0, klog: base.klog ?? 0, ...(base.kpers ? { kpers: base.kpers } : {}), name: SEG[id] };
+  }
+  const u = unitCm(l);
+  if (!(u > 1e-9)) { shiftCapacity(drv, dEbt); return 0; }
+  let dQ = dEbt / u, got = dEbt;
+  if (l.Q + dQ < 0) { dQ = -l.Q; got = dQ * u; shiftCapacity(drv, dEbt - got); }
+  l.Q += dQ;
+  if (l.Q <= 1e-9) delete drv.lines[id];
+  return got;
+}
+/**
+ * Lieferungen an andere Spielerfirmen (Stufe 4b): Umsatz U je Quartal als Linie „b2b“ aus der Menge des Stammgeschäfts
+ * herausgelöst (die Menge ist kein Zusatzgeschäft). Stückwerte wie im Stammgeschäft; die Grundmenge sinkt um dieselbe
+ * Zahl Einheiten (höchstens um die Hälfte). Gibt die Änderung des Ergebnisses vor Steuern zurück (Rundung, Preisunterschied).
+ */
+export function setCarve(drv, id, U) {
+  const base = drv.lines?.base;
+  if (!base || !(base.P > 0) || !SEG[id]) return 0;
+  const ebt0 = planGuv(drv).ebt;
+  const d = Number.isFinite(drv.d) && drv.d > 0 ? drv.d : 1;
+  const old = drv.lines[id]?.Q ?? 0;
+  let Q = Math.max(0, Number(U) || 0) / base.P;
+  Q = Math.min(Q, old + 0.5 * base.Q * d);
+  const dQ = Q - old;
+  if (Math.abs(dQ) < 1e-9 && (Q > 0) === !!drv.lines[id]) return 0;
+  if (Q > 1e-9) drv.lines[id] = { Q, P: base.P, kmat: base.kmat ?? 0, ken: base.ken ?? 0, klog: base.klog ?? 0, ...(base.kpers ? { kpers: base.kpers } : {}), name: SEG[id] };
+  else delete drv.lines[id];
+  base.Q -= dQ / d;
+  return planGuv(drv).ebt - ebt0;
+}
+/**
+ * Stückpreise und Stückkosten aller Linien mit dem Kostenindex (Stufe 4b, je Abschluss): Preise und Einkauf folgen der
+ * Inflation wie die Fixkosten (Weitergabe an die Kunden). Bezugspreis der Grundlinie mit.
+ */
+export function indexUnits(drv, st) {
+  if (!(st > 0) || st === 1) return;
+  for (const l of Object.values(drv.lines ?? {})) {
+    for (const k of ['P', 'kmat', 'ken', 'klog', 'kpers', 'Pref']) if (Number.isFinite(l[k]) && l[k]) l[k] *= st;
+  }
 }
 
 /**

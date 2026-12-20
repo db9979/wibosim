@@ -232,7 +232,10 @@ function tellArea(F, pf, area, title, text) {
 function bookNow(F, pf, area, v) {
   const s = F.stockOf?.(pf);
   if (!s?.fund || !Number.isFinite(v) || Math.abs(v) < 1) return;
-  C.mut(F, pf, s, () => C.book(F, pf, s, v), area);
+  // Buchhaltung Stufe 4b: Auf-/Abschlag und Vertragsstrafe als laufende Abweichung – beim Lieferanten im Erlös der
+  // Lieferungen an Partner, beim Abnehmer im Material bzw. in der Fracht (sonst wie bisher als Einmalposten)
+  if (C.acc4b(F, pf, s)) C.mut(F, pf, s, () => C.bookRun(F, pf, s, v, { konto: area === 'vertrieb' ? 'ERL.b2b' : area === 'logistik' ? 'LOG' : 'MAT' }), area);
+  else C.mut(F, pf, s, () => C.book(F, pf, s, v), area);
   pf.sc.ledger[area] = Math.round((pf.sc.ledger[area] ?? 0) + v);
 }
 /** Vertrag beginnen: Spediteur strukturell beim Abnehmer, für den Lieferanten ein Abschluss im Vertrieb */

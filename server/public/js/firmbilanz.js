@@ -76,6 +76,26 @@ const de = (x, d = 0) => Number(x ?? 0).toLocaleString('de-DE', { maximumFractio
 const eur = (x) => `${de(x, Math.abs(x) < 100 ? 2 : 0)} €`;
 const ACC_LBL = { PERS: 'Personal', ENER: 'Energie', MAT: 'Material', LOG: 'Fracht', FUE: 'Forschung', MKT: 'Werbung und Vertrieb', STO: 'Standorte', SBA: 'Verwaltung', FIN_A: 'Zinsen' };
 
+/** Abschnitt Stufe 4b: Vorräte aus Einkauf und Verbrauch, Preis und Menge, Anlaufkurve, Lieferungen an Partner */
+function b4Html(b) {
+  const v = b.inv ?? {};
+  const hist = (v.hist ?? []).map((h) => `<p class="small"><b>${esc(h.label ?? '')}</b>: eingekauft ${mio(h.in)} · verbraucht ${mio(h.out)} · Bestand ${mio(h.stock)} (Ziel ${mio(h.T)})</p>`).join('');
+  return `<h3 class="small">Vorräte</h3>
+    <dl class="fi-cash">
+      <div><dt>Bestand heute</dt><dd class="num">${mio(v.stock ?? 0)}</dd></div>
+      <div><dt>Zielbestand${v.mode === 'tage' ? ' (Lagertage)' : ''}</dt><dd class="num">${mio(v.T ?? 0)}</dd></div>
+      <div><dt>Eingekauft in diesem Quartal</dt><dd class="num">${mio(v.in ?? 0)}</dd></div>
+      <div><dt>Verbraucht in diesem Quartal</dt><dd class="num">${mio(v.out ?? 0)}</dd></div>
+      ${v.days != null ? `<div><dt>Reichweite</dt><dd class="num">${de(v.days, 1)} Tage</dd></div>` : ''}
+    </dl>
+    ${hist ? `<details class="fb-anl"><summary class="small">Vorräte der letzten Quartale</summary>${hist}</details>` : ''}
+    <h3 class="small">Preis und Menge im Stammgeschäft</h3>
+    <p class="small">Stückpreis ${de(b.px * 100)} % des Bezugspreises · Auslastung ${de(b.util * 100)} % (höchstens ${de(b.dMax * 100)} % des Plans)</p>
+    ${b.ramp?.e ? `<p class="small">Erweiterungen im Anlauf: ${mio(b.ramp.e)} der neuen Kosten je Quartal sind noch nicht durch zusätzliche Menge gedeckt, voll wirksam in höchstens ${de(b.ramp.n)} ${b.ramp.n === 1 ? 'Quartal' : 'Quartalen'}.</p>` : ''}
+    ${b.b2b ? `<p class="small">Lieferungen an Partnerfirmen: ${mio(b.b2b)} je Quartal (eigene Umsatzlinie).</p>` : ''}
+    <p class="small muted">Was der Markt an Erwartung ändert, wirkt zur Hälfte über den Preis und zur Hälfte über die Menge; die Menge ist durch die Kapazität begrenzt. Preise und Stückkosten steigen mit dem Kostenindex. Vorräte entstehen aus echtem Einkauf und Verbrauch: Der Einkauf füllt das Lager zum Ziel hin auf, die Produktion verbraucht es.</p>`;
+}
+
 /** Karte „Euro-Treiber“ (Buchhaltung Stufe 4): Linien mit Absatz und Stückpreis, Kosten je Einheit, Fixkosten in Euro */
 export function driversHtml(f) {
   const d = f.acc?.drivers;
@@ -99,7 +119,7 @@ export function driversHtml(f) {
     <h3 class="small">Fixkosten je Quartal</h3>
     <dl class="fi-cash">${fixRows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd class="num">${sMio(-v)}</dd></div>`).join('')}</dl>
     ${en}
-    <p class="small muted">Nachfrage im Stammgeschäft ${de(d.d * 100)} % des Plans zu Beginn, Kostenindex ${de(d.idx, 3)} (steigt mit der Inflation).</p>
+    ${d.b4 ? b4Html(d.b4) : `<p class="small muted">Nachfrage im Stammgeschäft ${de(d.d * 100)} % des Plans zu Beginn, Kostenindex ${de(d.idx, 3)} (steigt mit der Inflation).</p>`}
     ${help('Umsatz und Kosten sind Treiber in Euro: Jede Linie verkauft eine Menge zu einem Stückpreis; Material, Energie, Fracht und Lohn fallen je Einheit an, die Produkte bringen ihre Stückrechnung aus der Lieferkette mit. Entscheidungen landen in ihrer Kostenart: Werbung, Standorte, Forschung, Ausrichtung und Führungskräfte als Fixkosten, Lohnrunden im Lohn je Einheit, Marke und Projekte in der Menge. Was der Markt an Erwartung ändert, zeigt sich als Nachfrage im Stammgeschäft. Jeder Handelstag bucht seinen Anteil, der Quartalsbericht rechnet ab.')}`, { cls: 'fb-card' });
 }
 

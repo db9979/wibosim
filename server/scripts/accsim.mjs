@@ -17,6 +17,9 @@ const QUARTERS = arg('--quartale', 8), SEED = arg('--seed', 7), SC = arg('--sc',
 // --auto 1: ohne die Entscheidungen der Messung (Projekt, Anleihe) – reiner Autopilot (Konsenspfad Stufe 2 gegen 3);
 // --acc 4: Euro-Treiber mit täglicher Buchung (Tabelle „Stufe 4“: Linien, Umsatz Hauptbuch gegen altes Modell, Abweichungen)
 const SWITCH = arg('--wechsel', 0), FROM = arg('--von', 2), AUTO = arg('--auto', 0);
+// --b4 1: Stufe 4b (Vorräte aus Bewegungen, Preis und Menge, Segmente, Anlaufkurve; Tabelle „Stufe 4b“);
+// --b4wechsel Q: Stufe 4b erst nach Quartal Q einschalten (Umstellung im laufenden Spiel)
+const B4 = arg('--b4', 0), B4SWITCH = arg('--b4wechsel', 0);
 
 function mulberry32(a) {
   return function () {
@@ -41,7 +44,7 @@ setUidSource((n) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i
 const { Store } = await import('../src/store.js');
 const { Game } = await import('../src/game.js');
 const ACC = await import('../src/firmacc.js');
-Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0, firmAcc: SWITCH ? FROM : STAGE, firmScStage: SC, firmMaxPerSeason: 20, firmMaxActive: 20 });
+Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0, firmAcc: SWITCH ? FROM : STAGE, firmAcc4b: !!B4 && !B4SWITCH, firmScStage: SC, firmMaxPerSeason: 20, firmMaxActive: 20 });
 settings.news.enabled = false;
 
 const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-accsim-db-')));
@@ -96,6 +99,12 @@ for (let qn = 1; qn <= QUARTERS; qn++) {
     }
   }
   if (SWITCH && qn === SWITCH) { settings.game.firmAcc = STAGE; ACC.ensureAll(g.firm); }
+  if (B4SWITCH && qn === B4SWITCH) {
+    const fv0 = firms.map((x) => { const s = g.firm.stockOf(x.pf); return s && x.pf.status !== 'closed' ? g.econ.fv(s) : null; });
+    settings.game.firmAcc4b = true; ACC.ensureAll(g.firm);
+    const fv1 = firms.map((x) => { const s = g.firm.stockOf(x.pf); return s && x.pf.status !== 'closed' ? g.econ.fv(s) : null; });
+    console.log(`Umstellung auf Stufe 4b nach Quartal ${qn}: ${firms.filter((x) => x.pf.acc?.p4?.b).length} Firmen umgestellt, größte Wertänderung ${Math.max(0, ...fv0.map((v, i) => (v && fv1[i] ? Math.abs(fv1[i] / v - 1) : 0))).toExponential(2)}`);
+  }
   // Entscheidungen, damit Haken feuern: Projekt, Anleihe (notiert), Rückkauf
   if (!AUTO) for (const x of firms) {
     if (x.pf.status === 'closed') continue;
@@ -145,6 +154,8 @@ const per = firms.map((x) => {
     stakeX: paid > 0 ? val / paid : null, accV: !!s?.fund?.bs?.accV, p3: !!x.pf.acc?.p3, e3fail: x.pf.acc?.e3fail?.why ?? null, cons: s?.fund?.consensus ?? null,
     epsSum: (s?.fund?.quarters ?? []).slice(-QUARTERS).reduce((a, q) => a + (q.eps ?? 0), 0) * (s?.shares ?? 0), niSum: (s?.fund?.quarters ?? []).slice(-QUARTERS).reduce((a, q) => a + (Number.isFinite(q.ni) ? q.ni : 0), 0),
     once: (x.pf.acc?.hist ?? []).reduce((a, r) => a + (r.once ?? 0), 0), onceWhy: Object.entries((x.pf.acc?.hist ?? []).reduce((o, r) => { for (const [k, v] of Object.entries(r.bridge?.gv ?? {})) if (!['markt', 'abschreibung', 'zinsen', 'steuern', 'investition'].includes(k)) o[k] = (o[k] ?? 0) + v; return o; }, {})).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).slice(0, 3).map(([k, v]) => `${k} ${(v / 1e6).toFixed(1)}`).join(', '),
+    b4: x.pf.acc?.p4?.b ? { px: x.pf.acc.drv.lines.base.P / (x.pf.acc.drv.lines.base.Pref || 1), inv: x.pf.acc.bal.UV_VOR ?? 0, invT: x.pf.acc.p4.b.invT, hist: x.pf.acc.p4.b.hist, ramp: (x.pf.acc.p4.b.ramp ?? []).reduce((t, r) => t + r.e, 0), segs: Object.entries(x.pf.acc.drv.lines).filter(([id]) => ['ausland', 'toechter', 'zukauf', 'staat', 'kunden', 'b2b'].includes(id)).map(([id, l]) => `${id} ${((l.Q * l.P) / 1e6).toFixed(1)}`).join(', ') } : null, e4bfail: x.pf.acc?.e4bfail?.why ?? null,
+    revLedSum: (s?.fund?.quarters ?? []).filter((q) => Number.isFinite(q.revLed)).reduce((a, q) => a + q.revLed, 0), revOldSum: (s?.fund?.quarters ?? []).filter((q) => Number.isFinite(q.revLed)).reduce((a, q) => a + (q.revOld ?? q.revenue), 0),
     p4: !!x.pf.acc?.p4, e4fail: x.pf.acc?.e4fail?.why ?? null, lines: x.pf.acc?.p4 ? Object.keys(x.pf.acc.drv?.lines ?? {}).length : null,
     revRatio: (() => { const qs = (s?.fund?.quarters ?? []).filter((q) => Number.isFinite(q.revLed) && (q.revOld ?? q.revenue) > 0); return qs.length ? qs.reduce((a, q) => a + q.revLed / (q.revOld ?? q.revenue), 0) / qs.length : null; })(),
     revSeries: (s?.fund?.quarters ?? []).filter((q) => Number.isFinite(q.revLed) && (q.revOld ?? q.revenue) > 0).map((q) => Math.round((q.revLed / (q.revOld ?? q.revenue)) * 100) / 100),
@@ -165,6 +176,11 @@ if (STAGE >= 4) {
   console.log('');
   console.log('Stufe 4: Firma  Treiber  Linien  Nachfrage d  Plan: Umsatz / Hebel / Leerkosten (Mio. €)  Umsatz Hauptbuch / alt  größte Mengenabweichung  laufende Abweichungen (Mio. €)');
   for (const r of per) console.log(`         ${r.sym.padEnd(6)} ${r.p4 ? 'ja     ' : r.e4fail ? 'Rückfall' : 'nein   '} ${String(r.lines ?? '–').padStart(4)}    ${r.d == null ? '–' : r.d.toFixed(3).padStart(6)}      ${M(r.U)} / ${M(r.lev)} / ${M(r.kal)}          ${r.revRatio == null ? '–' : r.revRatio.toFixed(3)}                  ${(r.devMax * 100).toFixed(1).padStart(5)} %               ${M(r.abwSum)}`);
+}
+if (B4) {
+  console.log('');
+  console.log('Stufe 4b: Firma  umgestellt  Nachfrage d  Preis/Bezug  Umsatz Hauptbuch / alt (Mittel; Reihe)          Vorräte / Ziel (Mio. €)  Anlauf offen  Segmente (Mio. €/Q)');
+  for (const r of per) console.log(`          ${r.sym.padEnd(6)} ${r.b4 ? 'ja        ' : r.e4bfail ? 'Rückfall  ' : 'nein      '} ${r.d == null ? '–' : r.d.toFixed(3).padStart(6)}      ${r.b4 ? r.b4.px.toFixed(3) : '–'}        ${r.revRatio == null ? '–' : r.revRatio.toFixed(3)} (${r.revSeries.join(' ')})   ${r.b4 ? `${M(r.b4.inv)} / ${M(r.b4.invT)}` : '–'}   ${r.b4 ? M(r.b4.ramp) : '–'}   ${r.b4?.segs || '–'}`);
 }
 Date.now = realNow;
 console.log(JSON.stringify({ firms: firms.length, quarters: QUARTERS, issues: issues.length, eqMax, kbAvg: kb.reduce((a, x) => a + x, 0) / Math.max(1, kb.length), msDay: dayMs / Math.max(1, days), per }));

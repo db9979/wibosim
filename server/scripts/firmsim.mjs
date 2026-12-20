@@ -177,6 +177,30 @@ async function firmJob(job, g, clock, settings, B) {
   const X = await import('../src/firmmarket.js');
   const origReset = g.firm.bondsSeasonEnd.bind(g.firm);
   g.firm.bondsSeasonEnd = () => { credit.reset += X.bondValue(g.firm, inv.id); return origReset(); };
+  // Holding: warum (nicht) gekauft wird – je Woche die Kaufansicht der Holding-Firmen auswerten
+  const BUY = await import('../src/firmbuy.js');
+  const holdDiag = {};
+  const probeHold = () => {
+    for (const fm of firms.filter((y) => y.strat === 'holding')) {
+      const pf = g.firm.get(fm.id), p = g.players.get(fm.pid);
+      const h = (holdDiag[fm.id] ??= { n: 0, unlisted: 0, none: 0, why: {}, quote: {}, ok: 0, used: 0, pending: 0 });
+      h.n++;
+      if (!pf || pf.status !== 'listed') { h.unlisted++; continue; }
+      let v = null;
+      try { v = BUY.view(g.firm, pf, p); } catch { v = null; }
+      if (!v) continue;
+      if (v.pending) { h.pending++; continue; }
+      if (v.used >= v.perSeason) { h.used++; continue; }
+      if (!v.targets.length) { h.none++; continue; }
+      let ok = false;
+      for (const t of v.targets) {
+        if (t.why.length) { const k = t.why[0].replace(/[0-9.,]+/g, '#').slice(0, 50); h.why[k] = (h.why[k] ?? 0) + 1; continue; }
+        const q = t.quotes.find((y) => y.ok && y.prem >= (t.kind === 'ai' ? 0.1 : 0.2));
+        if (q) ok = true; else { const w = (t.quotes.find((y) => !y.ok)?.why ?? 'kein Aufschlag im Band').replace(/[0-9.,]+/g, '#').slice(0, 50); h.quote[w] = (h.quote[w] ?? 0) + 1; }
+      }
+      if (ok) h.ok++;
+    }
+  };
   // ---- Takt
   let lastDay = g.day, days = 0, ticks = 0;
   const snaps = [];   // je Quartal: Medianwert der Beteiligungen je Strategie
@@ -187,7 +211,7 @@ async function firmJob(job, g, clock, settings, B) {
     g.drainChanged();
     ticks++;
     if (ticks % 200 === 0) await new Promise((res) => setImmediate(res));
-    if (g.day !== lastDay) { lastDay = g.day; days++; }
+    if (g.day !== lastDay) { lastDay = g.day; days++; if (days % 5 === 0) probeHold(); }
     if (g.market.phase === 'continuous' && !g._firmActed) {
       g._firmActed = true;
       for (const fm of firms) act(fm);
@@ -235,7 +259,12 @@ async function firmJob(job, g, clock, settings, B) {
       buys: (pf.buysDone ?? []).length, buyPrem: (pf.buysDone ?? []).reduce((a, x) => a + (x.total - (x.fair ?? x.total)), 0) / pf.scale, share: pf.shareHist?.at(-1)?.share ?? null, miles: Object.keys(pf.miles ?? {}).length,
       // Paket Strategie
       esg: pf.esg?.score ?? null, esgExposed: pf.esg?.exposed ?? 0, boycotts: pf.esg?.boycotts ?? 0, abroad: (pf.abroad?.markets ?? []).length, abroadFx: (pf.abroad?.markets ?? []).reduce((a, m) => a + (m.fxSum ?? 0), 0) / pf.scale,
-      subsN: (pf.subs ?? []).length + (pf.subsLog ?? []).filter((x) => /verkauft|abgespalten|Teilbörsengang/.test(x.what)).length, tarifW: pf.labor?.last?.w ?? null, tarifStrikes: pf.labor?.strikes ?? 0, turnover: pf.labor?.turnover ?? null,
+      subsN: (pf.subs ?? []).length + (pf.subsLog ?? []).filter((x) => /verkauft|abgespalten|Teilbörsengang/.test(x.what)).length, subsInv: (pf.subs ?? []).reduce((a, x) => a + (x.invested ?? 0), 0) / pf.scale, holdDiag: holdDiag[fm.id] ?? null,
+      // Buchhaltung: Firmenstufen (Tag des Aufstiegs ab Gründung), Umsatz der Berichte gegen Hauptbuch, Stufe 4b
+      tier: pf.growth?.tier ?? 0, tierDays: (pf.growth?.hist ?? []).map((h) => [h.tier, h.day - fm.d0]), ipoAfter: pf.ipoDay != null ? pf.ipoDay - fm.d0 : null,
+      revSum: (s ?? g.firm.stockOf(pf))?.fund?.quarters?.reduce((a, q) => a + (Number.isFinite(q.revOld ?? q.revenue) ? (q.revOld ?? q.revenue) : 0), 0) ?? null,
+      revLedSum: (s ?? g.firm.stockOf(pf))?.fund?.quarters?.reduce((a, q) => a + (Number.isFinite(q.revLed) ? q.revLed : 0), 0) ?? null,
+      d: pf.acc?.drv?.d ?? null, b4: !!pf.acc?.p4?.b, accErr: pf.acc?.err ?? 0, tarifW: pf.labor?.last?.w ?? null, tarifStrikes: pf.labor?.strikes ?? 0, turnover: pf.labor?.turnover ?? null,
     };
   });
   credit.end = X.bondValue(g.firm, inv.id);
@@ -360,6 +389,15 @@ function report(all, A) {
       const a = F.filter((x) => x.strat === k);
       const m = (fn, d = 1) => f(mean(a.map(fn).filter(Number.isFinite)), d);
       console.log(`  ${LABEL[k].padEnd(34)} ${m((x) => x.esg, 0)} / ${m((x) => x.esgExposed, 2)} / ${m((x) => x.boycotts, 2)} / ${m((x) => x.abroad)} / ${m((x) => x.abroadFx, 0)} / ${m((x) => x.subsN, 2)} / ${m((x) => x.tarifW)} / ${m((x) => x.tarifStrikes, 2)} / ${f(100 * mean(a.map((x) => x.turnover).filter(Number.isFinite)), 0)} %`);
+    }
+    if (has('holding')) {
+      // Holding: warum (nicht) gekauft wurde – häufigste Gründe der Kaufansicht über alle Holding-Firmen
+      const hd = F.filter((x) => x.strat === 'holding').map((x) => x.holdDiag).filter(Boolean);
+      const sum = (k) => hd.reduce((t, h) => t + (h[k] ?? 0), 0);
+      const why = {};
+      for (const h of hd) for (const [w, n] of [...Object.entries(h.why ?? {}), ...Object.entries(h.quote ?? {})]) why[w] = (why[w] ?? 0) + n;
+      const top = Object.entries(why).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, n]) => `${w} (${n})`).join('; ');
+      console.log(`Holding, Kaufansicht alle 5 Tage: ${sum('n')} Prüfungen, nicht notiert ${sum('unlisted')}, ohne Ziel ${sum('none')}, Kauf möglich ${sum('ok')}, Saisonkauf schon genutzt ${sum('used')}; Gründe: ${top || '–'}`);
     }
     for (const k of ['gruenbauer', 'greenwash', 'auslandzocker', 'holding', 'tarifhart']) for (const b of ['vorsichtig', 'macher']) if (has(k) && has(b)) console.log(`${LABEL[k]} gegen ${LABEL[b]}: Median ${pct(rows[k].med - rows[b].med)} Punkte, Ø ${pct(rows[k].mean - rows[b].mean)} Punkte`);
   }

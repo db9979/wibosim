@@ -12,7 +12,7 @@
 import * as R from './accrules.js';
 import { baseMargin } from './margins.js';   // Nettomarge je Firma (Kalibrierung wie der Umsatz der Quartalsberichte)
 import { scoreNotch } from './credit.js';   // stetige Note für die Sprungprüfung der Umstellung (Stufe 2)
-import { INDICES } from './scrules.js';   // Bezeichnungen der Vorprodukte (Stückliste)
+import { INDICES, RT_QD } from './scrules.js';   // Bezeichnungen der Vorprodukte (Stückliste), Bezugstage der Bestände
 import * as M from './firmmodel.js';   // Hebel (Anteile am Gewinnniveau) für die Euro-Treiber der Stufe 4
 
 export const RECENT_MAX = 40, HIST_MAX = 12, ANL_MAX = 24;
@@ -201,7 +201,7 @@ export function result(acc) { let x = 0; for (const [k, b] of Object.entries(acc
 /** Eigenkapital: EK-Konten plus laufendes Ergebnis */
 export function equity(acc) { let x = 0; for (const [k, b] of Object.entries(acc.bal)) if (R.isEK(k) || R.isPL(k)) x -= b; return x; }
 /** Stufe 4: Ergebnis der Tagesbuchungen des laufenden Quartals (Forderungen minus Verbindlichkeiten des Quartals) */
-export function clearNet(acc) { return (acc?.bal?.UV_ABR ?? 0) + (acc?.bal?.VB_ABR ?? 0); }
+export function clearNet(acc) { return (acc?.bal?.UV_ABR ?? 0) + (acc?.bal?.VB_ABR ?? 0) + (acc?.p4?.b?.mv ?? 0); }
 /** Wertbrücke: Nettofinanzposition minus Bezugswert (nur wertrelevante Buchungen, Abschnitt 4) */
 export function nfpBridge(acc) { return (acc.bal.KASSE ?? 0) - finDebt(acc) - (acc.nfpRef ?? 0); }
 /** Finanzschulden (Bank, Linie, Anleihen, Investitionskredite) */
@@ -537,7 +537,7 @@ export function onCredit(F, kind, s, amount, extra = {}) {
         capex(a, { what: extra.name ? `Zukauf ${String(extra.name).slice(0, 40)}` : 'Zukauf', konto: 'AV_IMM', cost: amount, life: 40, why: 'zukauf', day, text: 'Geschäftswert aus Zukauf' });
         break;
       }
-      case 'wc': wcSync(a, amount, extra.parts, day, ledgerOf(F, pf, s)); break;
+      case 'wc': wcSync(a, amount, extra.parts, day, ledgerOf(F, pf, s), pf); break;
       case 'earnings': closeShadow(F, pf, s, amount, extra); break;
       case 'sanierung': {
         let rest = Math.max(0, amount);
@@ -557,9 +557,14 @@ export function onCredit(F, kind, s, amount, extra = {}) {
  * Umlaufvermögen der Lieferkette (credit.onWorkingCapital): Bestände wie in der Bilanz; der Geldteil (dNWC) geht über die
  * Kasse, der Rest (Basis, die die heutige Rechnung nicht bezahlt) wird gegen Sachanlagen umgegliedert.
  */
-function wcSync(a, dNWC, parts, day, full = false) {
+function wcSync(a, dNWC, parts, day, full = false, pf = null) {
   if (!parts) return;
   const tgt = { UV_VOR: parts.inv, UV_FORD: parts.ar, VB_LUL: Number.isFinite(parts.ap) ? -parts.ap : undefined };
+  // Stufe 4b: Vorräte entstehen aus Einkauf und Verbrauch (Tagesbuchung); die Lieferkette setzt nur den Zielbestand
+  if (a.p4?.b && full) {
+    if (Number.isFinite(parts.inv)) { a.p4.b.invT = Math.max(0, parts.inv); a.p4.b.sv0 = safetyVal(pf); }
+    delete tgt.UV_VOR;
+  }
   const lines = [];
   let tot = 0;
   for (const [k, v] of Object.entries(tgt)) {
@@ -709,7 +714,8 @@ export function onLevel(pf, why, lv) {
     // Stufe 4: Kostenart der Hebel (Werbung, Standorte, Lohn …) statt „Übrige Betriebskosten“
     const x = lv - (p3.inTrack ?? 0);
     p3.inTrack = 0;
-    const key = CUR.lev ?? levKey(k);
+    // Stufe 4b: Segmente (Ausland, Töchter, Zukäufe, Staat, Großkunden) und Patente behalten ihre Ursache
+    const key = CUR.lev ?? (pf.acc.p4.b && (R.SEG[k] || k === 'patente') ? k : levKey(k));
     if (Math.abs(x) > 1e-9) pf.acc.p4.lv[key] = (pf.acc.p4.lv[key] ?? 0) + x;
   } else if (p3) {
     // Stufe 3: Änderung des Gewinnniveaus aus einer Entscheidung (ohne den Teil, den die Plan-GuV schon kennt, z. B.
@@ -766,6 +772,9 @@ function switchStage(F, pf) {
   else if (stage(F) < 3 && pf.acc?.p3) deactivate3(F, pf);
   // Stufe 4: Euro-Treiber mit täglicher Buchung (Firmen auf Stufe 3 ohne Rückfall)
   if (stage(F) >= 4 && planOf(F, pf, s) && !pf.acc.p4 && !pf.acc.e4fail) activate4(F, pf, s);
+  // Stufe 4b (Schalter firmAcc4b): Bestände aus Bewegungen, Preis und Menge, Segmente, Anlaufkurve
+  if (pf.acc?.p4?.b && !on4b(F)) deactivate4b(F, pf);
+  else if (on4b(F) && plan4Of(F, pf, s) && !pf.acc.p4.b && !pf.acc.e4bfail) activate4b(F, pf, s);
 }
 
 /** Sachanlagen des Bestands (Eröffnung als Saldo) auf Anlagenarten mit eigener Nutzungsdauer verteilen */
@@ -1373,11 +1382,14 @@ function keysOf(pf, s) {
   return (pf.keys ?? []).reduce((t, k) => t + (Number(k.sal) || 0), 0) * qE / (1 - R.TAX);
 }
 /** Änderung des Plan-Ergebnisses vor Steuern (dE > 0 besser) einer Kostenart zuordnen */
-function applyLv(drv, key, dE) {
+function applyLv(drv, key, dE, b4 = false) {
   if (!Number.isFinite(dE) || !dE) return;
   if (key === 'q' || key === 'produkte') { R.shiftCapacity(drv, dE); return; }
-  if (key === 'lohn' || key === 'energie') {
-    const fld = key === 'lohn' ? 'kpers' : 'ken', d = Number.isFinite(drv.d) ? drv.d : 1;
+  // Stufe 4b: Segmentlinie statt Menge im Stammgeschäft (ohne 4b wie Stufe 4: Menge)
+  if (R.SEG[key]) { if (b4) R.segShift(drv, key, dE); else R.shiftCapacity(drv, dE); return; }
+  // Stufe 4b: Patente senken das Material je Einheit (Kosten einer Lizenz bleiben Kostenart)
+  if (key === 'lohn' || key === 'energie' || (key === 'patente' && b4 && dE > 0)) {
+    const fld = key === 'lohn' ? 'kpers' : key === 'energie' ? 'ken' : 'kmat', d = Number.isFinite(drv.d) ? drv.d : 1;
     let tot = 0;
     for (const [id, l] of Object.entries(drv.lines ?? {})) tot += (l.Q ?? 0) * (id === 'base' ? d : 1) * (l[fld] ?? 0);
     if (tot > 1e-9) {
@@ -1403,16 +1415,18 @@ function applyLv(drv, key, dE) {
 export function sync4(F, pf, s = F.stockOf(pf)) {
   if (!plan4Of(F, pf, s)) return null;
   const a = pf.acc, p3 = a.p3, p4 = a.p4, drv = a.drv;
+  const b4 = plan4bOf(F, pf, s);
   try {
     const afa = afaPlan(a), zins = zinsPlan(pf, s, a);
     const dCost = (afa - (drv.afa ?? 0)) + (zins - (drv.zins ?? 0));
     drv.afa = afa; drv.zins = zins;
-    if (Math.abs(dCost) > 1e-9) R.shiftCapacity(drv, dCost);
+    // Stufe 4b: neue Kapazität aus Erweiterungen läuft über die Anlaufkurve (bis dahin trägt der Absorber die Lücke)
+    if (Math.abs(dCost) > 1e-9) { if (b4 && dCost > 0) rampAdd(p4.b, dCost, p4.qn ?? 0); else R.shiftCapacity(drv, dCost); }
     const target = expE(s);
     const ni0 = R.planGuv(drv).ni;
     const lv = p4.lv ?? {};
     p4.lv = {}; p3.lv = {}; p3.inTrack = 0;
-    const dProd = R.setProdLines(drv, prodsOf(pf, p4.prodK ?? 1));
+    const dProd = R.setProdLines(drv, prodsOf(pf, p4.prodK ?? 1), { keepSeg: b4 });
     const lvP = lv.produkte ?? 0;
     delete lv.produkte;
     const dEp = lvP ? R.planEbt(ni0 + lvP) - R.planEbt(ni0) : 0;
@@ -1420,10 +1434,11 @@ export function sync4(F, pf, s = F.stockOf(pf)) {
     for (const [key, x] of Object.entries(lv)) {
       if (!Number.isFinite(x) || Math.abs(x) < 1e-9) continue;
       const n1 = R.planGuv(drv).ni;
-      applyLv(drv, key, R.planEbt(n1 + x) - R.planEbt(n1));
+      applyLv(drv, key, R.planEbt(n1 + x) - R.planEbt(n1), b4);
       if (key !== 'q') p4.seen = { ...(p4.seen ?? {}), [key]: F.g.day ?? null };
     }
-    R.solveD(drv, target);
+    // Stufe 4b: Lieferungen an Partner als eigene Linie; Absorber mit Preis- und Mengenwirkung
+    if (b4) { R.setCarve(drv, 'b2b', b2bVolOf(F, pf)); R.solveDP(drv, target); } else R.solveD(drv, target);
     const p = replan(a, F.g.day ?? null);
     p3.gap = p.ni - target;
     p3.at = F.g.day ?? null;
@@ -1458,13 +1473,14 @@ function daily4(F, pf, s) {
   const a = pf.acc, p4 = a.p4, day = F.g.day ?? 0;
   if (p4.lastDay === day) return;
   const per = perOf(F, pf, s);
-  const { p, U } = postPlan(a, 1 / per, day, 'Tagesgeschäft');
+  const b = plan4bOf(F, pf, s) ? p4.b : null;
+  const { p, U, inv } = b ? postPlan4b(F, pf, a, b, 1 / per, day) : postPlan(a, 1 / per, day, 'Tagesgeschäft');
   const d = Number.isFinite(a.drv.d) ? a.drv.d : 1;
   const lines = {};
   for (const [id, l] of Object.entries(a.drv.lines ?? {})) lines[id] = Math.round(((l.Q ?? 0) * (id === 'base' ? d : 1) * (l.P ?? 0)) / per);
   const cost = {};
   for (const kk of ['MAT', 'PERS', 'ENER', 'LOG', 'FUE', 'MKT', 'STO', 'SBA', 'KAL']) if (p[kk]) cost[kk] = Math.round(p[kk] / per);
-  p4.today = { day, per, U: Math.round(U), lines, cost, afa: Math.round(p.afa / per), zins: Math.round(p.zins / per), tax: Math.round(p.tax / per), ni: Math.round(p.ni / per), ebitda: Math.round(p.ebitda / per) };
+  p4.today = { day, per, U: Math.round(U), lines, cost, afa: Math.round(p.afa / per), zins: Math.round(p.zins / per), tax: Math.round(p.tax / per), ni: Math.round(p.ni / per), ebitda: Math.round(p.ebitda / per), ...(inv ? { inv } : {}) };
   p4.lastDay = day;
   p4.days = (p4.days ?? 0) + 1;
 }
@@ -1512,6 +1528,7 @@ export function deactivate4(F, pf) {
   const a = pf?.acc;
   if (!a?.p4) return false;
   const day = F.g.day ?? null;
+  if (a.p4.b) deactivate4b(F, pf, { resync: false });
   try {
     const lines = [];
     for (const [key, x] of Object.entries(a.q.rows)) {
@@ -1527,6 +1544,133 @@ export function deactivate4(F, pf) {
   return true;
 }
 
+// ====================================================================== Stufe 4b: Lieferkette und Pakete (Abschnitt 17)
+// Schalter firmAcc4b (nur mit Stufe 4): Vorräte entstehen aus Einkauf und Verbrauch (Tagesbuchung zu Plan-Stückkosten,
+// Zielbestand aus der Lieferkette bzw. aus Tagen), der Absorber trennt Preis- und Mengenwirkung mit Auslastungsgrenze,
+// Erweiterungen wirken über eine Anlaufkurve, Stückpreise folgen dem Kostenindex, Ausland, Töchter, Zukäufe,
+// Staatsaufträge, Großkunden und Lieferungen an Partner sind eigene Linien, Patente senken das Material je Einheit.
+// Nichts davon ändert Konsens, Kasse zum Abschluss oder Wertbrücke: Umstellen und Zurückschalten sind sprungfrei.
+
+/** Stufe 4b eingeschaltet (Einstellung firmAcc4b, nur mit Stufe 4) */
+export const on4b = (F) => stage(F) >= 4 && F?.cfg?.firmAcc4b === true;
+/** Firma ist auf Stufe 4b umgestellt */
+export function plan4bOf(F, pf, s = F?.stockOf?.(pf)) { return on4b(F) && !!pf?.acc?.p4?.b && plan4Of(F, pf, s); }
+/** Wert des Sicherheitsbestands der Lieferkette (€): Bedarf je Vorprodukt × Bestandstage (wie firmsc.stockValue) */
+function safetyVal(pf) {
+  const x = pf?.sc;
+  if (!x?.plan?.need || !x.stock) return 0;
+  let v = 0;
+  for (const [i, n] of Object.entries(x.plan.need)) v += (n * Math.max(0, x.stock[i]?.days ?? 0)) / RT_QD;
+  return Number.isFinite(v) ? v : 0;
+}
+/** Zielbestand der Vorräte heute (€): Stichtag der Lieferkette plus Änderung des Sicherheitsbestands seither */
+function invTarget(pf, b) {
+  const t = pf.acc.wcMode === 'sc' ? (b.invT ?? 0) + safetyVal(pf) - (b.sv0 ?? 0) : b.invT ?? 0;
+  return Math.max(0, Number.isFinite(t) ? t : 0);
+}
+/** Liefervolumen an andere Spielerfirmen je Quartal (€): Verträge, in denen die Firma Lieferant ist (firmb2b.js) */
+function b2bVolOf(F, pf) {
+  return (F?.sc?.b2b ?? []).filter((c) => c.sup === pf.id).reduce((t, c) => t + Math.max(0, Number(c.V) || 0), 0);
+}
+/** neue Kapazität (Ergebnis vor Steuern je Quartal) in die Anlaufkurve; je Quartal ein Eintrag */
+function rampAdd(b, e, qn) {
+  b.ramp ??= [];
+  const last = b.ramp.at(-1);
+  if (last && last.qn === qn) last.e += e;
+  else b.ramp.push({ qn, e, n: R.RAMP_Q });
+  if (b.ramp.length > 2 * R.RAMP_Q) { const x = b.ramp.shift(); b.ramp[0].e += x.e; }
+}
+/** je Abschluss: ein Teil jeder Erweiterung geht in die Kapazität (Menge des Stammgeschäfts) */
+function rampStep(drv, b) {
+  let got = 0;
+  for (const r of b.ramp ?? []) {
+    const part = r.e / Math.max(1, r.n);
+    R.shiftCapacity(drv, part);
+    r.e -= part; r.n -= 1; got += part;
+  }
+  b.ramp = (b.ramp ?? []).filter((r) => r.n > 0 && Math.abs(r.e) > 1e-6);
+  return got;
+}
+/**
+ * Tagesbuchung auf Stufe 4b: wie Stufe 4, aber Material wird aus dem Lager verbraucht und eingekauft – Einkauf (Zugang
+ * an Vorräte, Verbindlichkeit des Quartals) so, dass der Bestand den Zielbestand in etwa INV_TAU Handelstagen erreicht.
+ * Bewertung zu Plan-Stückkosten (Preisabweichungen bucht die Abweichungsrechnung des Einkaufs).
+ */
+function postPlan4b(F, pf, a, b, k, day) {
+  const p = R.planGuv(a.drv);
+  const { rev, cost } = planLines(a.drv, p, k);
+  const U = -rev.reduce((t, l) => t + l[1], 0), C = cost.reduce((t, l) => t + l[1], 0);
+  const use = Math.max(0, cost.find((l) => l[0] === 'MAT')?.[1] ?? 0);
+  const S0 = Math.max(0, a.bal.UV_VOR ?? 0), T = invTarget(pf, b);
+  const buy = Math.max(0, use + (T - S0) / R.INV_TAU);
+  post(a, { why: 'markt', kind: 'op', day, text: 'Tagesgeschäft (Einkauf an Vorräte, Verbrauch aus dem Lager)', lines: [...rev, ...cost, ['UV_ABR', U], ['VB_ABR', -(C - use) - buy], ['UV_VOR', buy - use]], quiet: true });
+  b.mv = (b.mv ?? 0) + buy - use;
+  b.q ??= { in: 0, out: 0 };
+  b.q.in += buy; b.q.out += use;
+  return { p, U, inv: { in: Math.round(buy), out: Math.round(use), stock: Math.round(a.bal.UV_VOR ?? 0), T: Math.round(T) } };
+}
+
+/**
+ * Umstellen auf Stufe 4b (Stufe 4 aktiv): nichts wird gebucht; Zielbestand = heutiger Bestand, Bezugspreis = heutiger
+ * Stückpreis, danach Abgleich mit Preis- und Mengenwirkung und Lieferungen an Partner. Sprungprüfung wie Stufe 4 (innerer
+ * Wert, Konsens, Buchwert je Aktie, Note) und Plan = Konsens; sonst bleibt die Firma auf Stufe 4 (acc.e4bfail).
+ */
+export function activate4b(F, pf, s = F.stockOf(pf)) {
+  if (!on4b(F) || !plan4Of(F, pf, s) || pf.acc.p4.b) return false;
+  const a = pf.acc, g = F.g, day = g.day ?? 0;
+  const pre = jumpProbe(g, s);
+  const snap = JSON.stringify({ drv: a.drv, plan: a.plan, p3: a.p3, p4: a.p4 });
+  try {
+    if (!sync4(F, pf, s)) throw new Error('Abgleich Stufe 4 fehlgeschlagen');
+    const base = a.drv.lines?.base;
+    if (base) base.Pref = base.P;
+    a.p4.b = { day, mv: 0, invT: Math.max(0, a.bal.UV_VOR ?? 0), sv0: safetyVal(pf), ramp: [], q: { in: 0, out: 0 }, hist: [] };
+    const E = expE(s);
+    const p = sync4(F, pf, s);
+    if (!p) throw new Error('Abgleich Stufe 4b fehlgeschlagen');
+    const why = jumpWhy(pre, jumpProbe(g, s)) ?? (Math.abs(p.ni - E) > 1e-6 * Math.max(1, Math.abs(E)) ? `Plan-Ergebnis ${Math.round(p.ni)} ≠ Konsens ${Math.round(E)}` : null);
+    if (why) throw new Error(why);
+  } catch (e) {
+    const o = JSON.parse(snap);
+    a.drv = o.drv; a.plan = o.plan; a.p3 = o.p3; a.p4 = o.p4;
+    a.e4bfail = { day, why: e.message };
+    F.adminNote?.(`Buchhaltung Stufe 4b: ${pf.name} bleibt auf Stufe 4 (${e.message})`, pf.id);
+    return false;
+  }
+  const segs = Object.keys(a.drv.lines ?? {}).filter((id) => R.SEG[id]);
+  a.e4b = { day, inv: Math.round(a.p4.b.invT), segs };
+  F.adminNote?.(`Buchhaltung Stufe 4b: ${pf.name} umgestellt – Vorräte aus Einkauf und Verbrauch (Bestand ${(a.p4.b.invT / 1e6).toFixed(1)} Mio. €), Preis- und Mengenwirkung getrennt${segs.length ? `, Linien ${segs.map((x) => R.SEG[x]).join(', ')}` : ''}; Wert und Note unverändert`, pf.id);
+  return true;
+}
+/**
+ * Zurück auf Stufe 4: Vorratsbewegungen des laufenden Quartals in die Forderungen des Quartals (der Abschluss rechnet
+ * sie ab wie auf Stufe 4), Segmentlinien und offene Anlaufkurve in die Menge des Stammgeschäfts – Ergebnis, Konsens,
+ * Kasse und Eigenkapital der Aktie bleiben gleich.
+ */
+export function deactivate4b(F, pf, { resync = true } = {}) {
+  const a = pf?.acc, b = a?.p4?.b;
+  if (!b) return false;
+  const day = F.g.day ?? null;
+  try {
+    const mv = b.mv ?? 0;
+    if (Math.abs(mv) > 1e-9) post(a, { why: 'markt', kind: 'op', day, text: 'Vorratsbewegungen des Quartals zurückgenommen (zurück auf Stufe 4)', lines: [['UV_VOR', -mv], ['UV_ABR', mv]], quiet: true });
+    b.mv = 0;
+    const drv = a.drv, d = Number.isFinite(drv.d) ? drv.d : 1;
+    for (const [id, l] of Object.entries(drv.lines ?? {})) {
+      if (!R.SEG[id]) continue;
+      const cm = (l.Q ?? 0) * R.unitCm(l);
+      if (id === 'b2b' && drv.lines.base) { drv.lines.base.Q += (l.Q ?? 0) / d; delete drv.lines[id]; continue; }
+      delete drv.lines[id];
+      R.shiftCapacity(drv, cm);
+    }
+    for (const r of b.ramp ?? []) R.shiftCapacity(drv, r.e);
+  } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/stufe4b]', pf.id, e.message); }
+  a.e4b = { ...(a.e4b ?? {}), back: day };
+  delete a.p4.b;
+  if (resync && plan4Of(F, pf)) sync4(F, pf);
+  return true;
+}
+
 /**
  * Quartalsabschluss auf Stufe 4 (credit.onEarnings): wie Stufe 3, aber das laufende Geschäft ist schon täglich gebucht.
  * Tage vor der Umstellung anteilig nachbuchen, Forderungen und Verbindlichkeiten des Quartals über die Kasse abrechnen,
@@ -1535,14 +1679,16 @@ export function deactivate4(F, pf) {
  */
 function close4(F, pf, s, ni, extra) {
   const a = pf.acc, p4 = a.p4, g = F.g, day = g.day ?? null, f = s.fund, b = f.bs, q = extra?.ev?.quarter ?? f.quarters?.at(-1);
+  const b4 = plan4bOf(F, pf, s) ? p4.b : null;
   const vb = -(a.bal.VB_SONST ?? 0);
   if (vb > 0) cash(a, 'VB_SONST', -vb, { why: 'steuern', kind: 'op', day, text: 'Steuern des Vorquartals gezahlt' });
   payDividend(a, Infinity, { day });
   keepCash(a, day);
   if (p4.part > 0) { postPlan(a, p4.part, day, 'Geschäft des Quartals vor der Umstellung (anteilig)'); p4.part = 0; }
-  // Tagesbuchungen über die Kasse abrechnen
+  // Tagesbuchungen über die Kasse abrechnen (Stufe 4b: Einkäufe statt Verbrauch – die Vorräte bleiben stehen)
   const ua = a.bal.UV_ABR ?? 0, va = a.bal.VB_ABR ?? 0;
   if (ua || va) post(a, { why: 'markt', kind: 'op', cf: 'lfd', day, text: 'Umsatz und Kosten des Quartals abgerechnet', lines: [['UV_ABR', -ua], ['VB_ABR', -va], ['KASSE', ua + va]] });
+  if (b4) b4.mv = 0;
   // schon gebuchte Posten: Tagesgeschäft, laufende (Kupons), Abweichungen und Einmaleffekte
   let rec = 0, once = 0, abw = 0, dly = 0, Ub = 0;
   for (const [key, x] of Object.entries(a.q.rows)) {
@@ -1574,6 +1720,8 @@ function close4(F, pf, s, ni, extra) {
     const d = paramsOf(F, pf).days;
     const MAT = g0.MAT ?? 0, ENER = g0.ENER ?? 0, LOG = g0.LOG ?? 0, U = g0.ERL ?? 0;
     const tgt = { UV_VOR: (MAT * d.dio) / 91, UV_FORD: (U * d.dso) / 91, VB_LUL: -((MAT + ENER + LOG) * d.dpo) / 91 };
+    // Stufe 4b: Vorräte aus Bewegungen – die Tage setzen nur den Zielbestand des Einkaufs
+    if (b4) { b4.invT = Math.max(0, tgt.UV_VOR); delete tgt.UV_VOR; }
     const wl = [];
     let tot = 0;
     for (const [kk, v] of Object.entries(tgt)) { const dd = v - (a.bal[kk] ?? 0); if (Math.abs(dd) > 1e-6) { wl.push([kk, dd]); tot += dd; } }
@@ -1606,6 +1754,16 @@ function close4(F, pf, s, ni, extra) {
   for (const kk of ['STO', 'SBA', 'MKT', 'FUE']) if (drv.fix?.[kk]) drv.fix[kk] *= st;
   for (const kk of Object.keys(drv.lev ?? {})) drv.lev[kk] *= st;
   if (drv.staff?.keys) drv.staff.keys *= st;
+  if (b4) {
+    // Stufe 4b: Stückpreise und Stückkosten folgen dem Kostenindex; Anlaufkurve der Erweiterungen; Auslastung zum Plan
+    R.indexUnits(drv, st);
+    const ramp = rampStep(drv, b4);
+    const dRev = R.revertD(drv);
+    const stock = Math.round(a.bal.UV_VOR ?? 0);
+    b4.hist = [{ label: q?.label ?? null, in: Math.round(b4.q?.in ?? 0), out: Math.round(b4.q?.out ?? 0), stock, T: Math.round(invTarget(pf, b4)) }, ...(b4.hist ?? [])].slice(0, 4);
+    b4.q = { in: 0, out: 0 };
+    rep.inv = b4.hist[0]; rep.ramp = Math.round(ramp); rep.dRev = Math.round(dRev * 1e4) / 1e4;
+  }
   p4.qn = (p4.qn ?? 0) + 1;
   p4.days = 0;
   sync4(F, pf, s);
@@ -1619,7 +1777,7 @@ function drivers4(F, pf, s) {
   const rnd = (x) => Math.round(x * 100) / 100;
   const lines = Object.entries(drv.lines ?? {}).map(([id, l]) => {
     const Q = (l.Q ?? 0) * (id === 'base' ? d : 1);
-    return { id, name: id === 'base' ? 'Stammgeschäft' : l.name || 'Produkt', Q: Math.round(Q), P: rnd(l.P ?? 0), kmat: rnd(l.kmat ?? 0), ken: rnd(l.ken ?? 0), klog: rnd(l.klog ?? 0), kpers: rnd(l.kpers ?? 0), U: Math.round(Q * (l.P ?? 0)), cm: Math.round(Q * R.unitCm(l)) };
+    return { id, name: id === 'base' ? 'Stammgeschäft' : R.SEG[id] ?? (l.name || 'Produkt'), seg: !!R.SEG[id], Q: Math.round(Q), P: rnd(l.P ?? 0), kmat: rnd(l.kmat ?? 0), ken: rnd(l.ken ?? 0), klog: rnd(l.klog ?? 0), kpers: rnd(l.kpers ?? 0), U: Math.round(Q * (l.P ?? 0)), cm: Math.round(Q * R.unitCm(l)) };
   }).sort((x, y) => (x.id === 'base' ? -1 : y.id === 'base' ? 1 : y.U - x.U));
   const bill = {};
   for (const pr of pf.products ?? []) for (const b of pr.bill ?? []) bill[b.in] = (bill[b.in] ?? 0) + (b.share ?? 0) * (pr.DB ?? 0);
@@ -1633,7 +1791,21 @@ function drivers4(F, pf, s) {
     lines, bill: bt > 0 ? Object.entries(bill).map(([k, v]) => ({ k, label: INDICES[k]?.label ?? k, sh: Math.round((v / bt) * 1000) / 1000 })).sort((x, y) => y.sh - x.sh).slice(0, 6) : [],
     pers: { var: Math.round(p.PV ?? 0), keys: Math.round(drv.staff?.keys ?? 0), N: Math.round(((p.PV ?? 0) * 4) / Math.max(1, (drv.staff?.wage ?? 60_000) * (drv.staff?.regionK ?? 1))), wage: Math.round((drv.staff?.wage ?? 0) * (drv.staff?.regionK ?? 1)) },
     lev, fix, energy: { cost: Math.round(en.cost), usd: Math.round(en.usd) }, prodK: Math.round((a.p4.prodK ?? 1) * 1000) / 1000,
-    seen: a.p4.seen ?? {}, labels: LEV_LABEL,
+    seen: a.p4.seen ?? {}, labels: LEV_LABEL, b4: b4View(F, pf, s, p),
+  };
+}
+/** Stufe 4b für die Anzeige: Vorräte (Bestand, Ziel, Zugang und Abgang), Preis und Auslastung, Anlaufkurve, Partner */
+function b4View(F, pf, s, p) {
+  if (!plan4bOf(F, pf, s)) return null;
+  const a = pf.acc, b = a.p4.b, drv = a.drv, l = drv.lines?.base, d = Number.isFinite(drv.d) ? drv.d : 1;
+  const per = perOf(F, pf, s);
+  const use = Math.max(0, p.MAT) / Math.max(1, per);
+  const stock = Math.max(0, a.bal.UV_VOR ?? 0);
+  return {
+    inv: { stock: Math.round(stock), T: Math.round(invTarget(pf, b)), in: Math.round(b.q?.in ?? 0), out: Math.round(b.q?.out ?? 0), mv: Math.round(b.mv ?? 0), days: use > 0 ? Math.round((stock / use) * 10) / 10 : null, mode: a.wcMode, hist: b.hist ?? [] },
+    px: l?.Pref > 0 ? Math.round((l.P / l.Pref) * 1000) / 1000 : 1, util: Math.round((d / R.D_CAP) * 1000) / 1000, dMax: R.D_CAP, share: R.PQ_SHARE,
+    ramp: { e: Math.round((b.ramp ?? []).reduce((t, r) => t + r.e, 0)), n: Math.max(0, ...(b.ramp ?? []).map((r) => r.n)) },
+    b2b: Math.round(b2bVolOf(F, pf)),
   };
 }
 
@@ -1698,7 +1870,7 @@ function guvView(F, pf, s) {
   // Stufe 4: Umsatz je Linie (Plan, laufendes Quartal bis heute, letzter Abschluss) und laufende Abweichungen
   const s4 = on4 ? (() => {
     const g4 = guvOf(a.q.rows), names = a.drv.lines ?? {};
-    const lineName = (id) => (id === 'base' ? 'Stammgeschäft' : names[id]?.name ? `Produkt ${names[id].name}` : id === 'b2b' ? 'Lieferungen an Partner' : id);
+    const lineName = (id) => (id === 'base' ? 'Stammgeschäft' : R.SEG[id] ? R.SEG[id] : names[id]?.name ? `Produkt ${names[id].name}` : id);
     const pl = R.planGuv(a.drv).byLine;
     const erlNow = {};
     for (const [key, x] of Object.entries(a.q.rows)) { const [k, , kind] = key.split('|'); if (k.startsWith('ERL.') && kind !== 'abschluss') erlNow[k.slice(4)] = (erlNow[k.slice(4)] ?? 0) - x; }
@@ -1737,6 +1909,13 @@ export function checkFirm(pf, s) {
   }
   // Stufe 4: offene Tagesbuchungen nur mit Euro-Treibern
   if (!pf.acc.p4 && Math.abs(clearNet(pf.acc)) > 1e-6) out.push(`Tagesbuchungen ohne Stufe 4 (${r2(clearNet(pf.acc))} €)`);
+  // Stufe 4b: Vorräte nie negativ, Bewegungen des Quartals endlich, Segmentlinien mit Menge ≥ 0
+  const b4 = pf.acc.p4?.b;
+  if (b4) {
+    if ((pf.acc.bal.UV_VOR ?? 0) < -1) out.push(`Vorräte negativ (${r2(pf.acc.bal.UV_VOR)} €)`);
+    if (!Number.isFinite(b4.mv)) out.push('Vorratsbewegung nicht endlich');
+    for (const [id, l] of Object.entries(pf.acc.drv?.lines ?? {})) if (R.SEG[id] && !((l.Q ?? 0) >= -1e-9)) out.push(`Linie ${id} mit negativer Menge`);
+  }
   const p3 = pf.acc.p3;
   if (p3) {
     // Stufe 3: nach dem letzten Abgleich trifft die Plan-GuV den erwarteten Quartalsgewinn; Nachfrage im Rahmen

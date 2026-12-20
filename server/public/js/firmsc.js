@@ -205,6 +205,12 @@ function supCardHtml(f, b, y) {
       ${offers ? `<details class="sc-offers"><summary class="small">Andere Angebote (${int((y.offers ?? []).length)})</summary><ul>${offers}</ul></details>` : ''}
     </li>`;
 }
+/** Vorräte in der Bilanz (Buchhaltung Stufe 4b): Einkauf als Zugang, Produktion als Verbrauch */
+function invLedHtml(f) {
+  const v = f.acc?.drivers?.b4?.inv;
+  if (!v) return '';
+  return `<div class="sc-unit"><div><small>Vorräte in der Bilanz</small><b>${mio(v.stock ?? 0)}</b><span class="muted">Ziel ${mio(v.T ?? 0)}${v.days != null ? `, Reichweite ${int(Math.round(v.days))} Tage` : ''}</span></div><div><small>Eingekauft im Quartal</small><b>${mio(v.in ?? 0)}</b></div><div><small>Verbraucht im Quartal</small><b>${mio(v.out ?? 0)}</b></div></div>`;
+}
 /** Reiter „Einkauf“ (Stufe 1) */
 export function einkaufTabHtml(f) {
   const sc = f.depth?.sc;
@@ -214,6 +220,7 @@ export function einkaufTabHtml(f) {
   return `<div class="card sc-buy" id="firmScBuy"><h2 class="card-h">Einkauf <span class="muted small">${int(b.sups.length)} Lieferanten · ${int(frames)} im Rahmenvertrag</span></h2><div class="body">
       ${buyHeadHtml(f, b, sc)}
       ${buyDecHtml(f, sc)}
+      ${invLedHtml(f)}
       <h3 class="h4">Vorprodukte</h3>
       <ul class="sc-ins">${b.inputs.map((x) => inputCardHtml(f, b, x)).join('')}</ul>
       <h3 class="h4">Lieferanten</h3>

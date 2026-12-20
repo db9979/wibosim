@@ -818,3 +818,176 @@ Töchter tatsächlich gekauft werden.
    (Hebel Preis) und Weitergabe an Kunden.
 7. Spielerbanken weiter außerhalb (eigenes Buch); Computerfirmen unberührt.
 8. Gierig führt auf beiden Stufen (vor E4a vorhanden); mit dem Umsatz aus dem Hauptbuch erneut messen.
+
+## 17. Umsetzung E4b – Vorräte aus Bewegungen, Preis und Menge, Segmente
+
+Schalter `firmAcc4b` (Vorgabe an, in Tests aus) wirkt nur zusammen mit `firmAcc ≥ 4`. Kennzeichen je Firma ist
+`acc.p4.b`; ohne Schalter oder auf Stufe < 4 verhält sich alles wie E4a. Computerfirmen bleiben unberührt (Test:
+bitgleich gegen Stufe 0).
+
+### Vorräte aus Einkauf und Verbrauch (`postPlan4b`)
+
+Auf Stufe 4 standen die Vorräte als Zielwert aus dem Umlaufmodell in der Bilanz (Abgleich in `wcSync`). Auf Stufe 4b
+bucht jeder Handelstag:
+
+- **Verbrauch:** Material des Tages (Linien × Stückliste) gegen `UV_VOR` statt gegen die Verbindlichkeit des Tages.
+- **Einkauf:** `max(0, Verbrauch + (Ziel − Bestand) / INV_TAU)` mit `INV_TAU = 10` Handelstagen – Zugang an `UV_VOR`
+  gegen die Verbindlichkeit des Quartals (`VB_ABR`), die der Abschluss über die Kasse abrechnet.
+- **Ziel:** Vorräte aus dem Umlaufmodell (`wcSync` setzt `p4.b.invT`, statt `UV_VOR` direkt nachzuziehen) plus
+  Veränderung des Sicherheitsbestands im Einkauf (Tage × Bedarf, Lieferkette Stufe ≥ 1); bei Umlauf „Tage“ der
+  Tagesbestand des Umlaufmodells.
+- Die Bestandsveränderung des laufenden Quartals (`p4.b.mv`) zählt wie das offene Tagesergebnis zu `clearNet`: Das
+  Eigenkapital der Aktie, der innere Wert und die Note sehen den Lageraufbau nicht doppelt. Der Abschluss setzt `mv`
+  auf 0, nachdem die Verbindlichkeit über die Kasse abgerechnet ist.
+- Logistik und Vertrieb laufen weiter über die Kostenarten `LOG` und Werbung/Vertrieb der Tagesbuchung; Lieferungen an
+  Partner (B2B, `firmb2b.bookNow`) buchen auf Stufe 4b als laufende Posten in ihre Kostenart (`ERL.b2b`, `LOG`, `MAT`)
+  statt als Einmalbetrag.
+
+`invchecks`: ab Stufe 4 mit `firmAcc4b` verlangt jede Firma mit `p4` auch `p4.b` oder `e4bfail`; `checkFirm` prüft
+Bestand ≥ −1 €, endliche Bestandsveränderung und keine negative Menge einer Segmentlinie.
+
+### Nachfrage als Preis und Menge (offener Punkt 2, `accrules.solveDP`, `revertD`)
+
+Der Absorber teilt die Lücke zwischen Plan-GuV und Konsens: `PQ_SHARE = 0,5` über die Menge d, der Rest über den
+Stückpreis der Grundlinie. Die Menge steigt nicht über die Auslastungsgrenze `D_CAP = 1,2`, der Preis bleibt im Band
+`P_BAND = [0,6; 1,5] ×` Bezugspreis `Pref` (mindestens 2 % über den variablen Stückkosten); was beide nicht tragen,
+nimmt wie bisher `solveD` (Menge, darunter Leerkosten). Je Abschluss wandert `D_REVERT = 25 %` von d − 1 bei gleichem
+Ergebnis in den Preis: d driftet nicht mehr (accsim Seed 7 nach acht Quartalen d 1,00–1,03 statt 1,04–1,38; Seed 11
+0,98–1,04 statt 1,03–1,27).
+
+### Anlaufkurve (offener Punkt 4)
+
+Positive Kostenänderungen aus Erweiterungen (Abschreibungen und Zinsen neuer Anlagen, die `sync4` bisher sofort als
+Kapazität in die Menge legte) laufen auf Stufe 4b über `RAMP_Q = 4` Quartale je zu gleichen Teilen in die Kapazität
+(`p4.b.ramp`, höchstens acht Tranchen). Bis dahin trägt der Absorber die Lücke über Preis und Menge – das Plan-Ergebnis
+bleibt der Konsens, nur die Aufteilung in Menge, Preis und Kosten ist realistischer.
+
+### Stückpreise mit dem Kostenindex (offener Punkt 6)
+
+Zum Abschluss steigen auf Stufe 4b Stückpreise, Bezugspreis und Stückkosten aller Linien mit dem Kostenindex
+(`indexUnits`), wie die Fixkosten schon auf Stufe 4: Die Inflation wird an die Kunden weitergegeben, statt die Marge
+aufzuzehren und über d ausgeglichen zu werden.
+
+### Segmente als eigene Linien (`SEG`, `segShift`, `setCarve`)
+
+Ausland, Töchter, Zukäufe, Staatsaufträge und Großkunden ändern auf Stufe 4b nicht mehr die Menge des Stammgeschäfts,
+sondern eine eigene Linie mit den Stückwerten des Stammgeschäfts (Menge folgt dem Deckungsbeitrag; fällt sie unter 0,
+geht der Rest ins Stammgeschäft). Lieferungen an Partnerfirmen (`F.sc.b2b`, Volumen je Quartal) werden als Linie
+„Lieferungen an Partner“ aus der Menge des Stammgeschäfts herausgelöst (kein Zusatzgeschäft, höchstens die Hälfte).
+Patente senken auf Stufe 4b das Material je Einheit (wie Lohnrunden den Lohn je Einheit). Offener Punkt 5 (Absatz der
+Produkte aus Marktanteil und Preis) ist nicht umgesetzt, siehe offene Punkte für E5.
+
+### Umstellung ohne Sprung (`activate4b`, `deactivate4b`)
+
+`activate4b`: `sync4`, Bezugspreis setzen, `p4.b` anlegen (Bestand = heutiges `UV_VOR`, Ziel = Bestand), erneut
+`sync4`; Sprungprüfung wie Stufe 4 (innerer Wert, Konsens, Buchwert je Aktie, Note) und Plan-Ergebnis = Konsens. Schlägt
+das fehl, wird der Stand vorher (Treiber, Plan, `p3`, `p4`) zurückgeschrieben, die Firma bleibt auf Stufe 4
+(`acc.e4bfail`) mit Meldung „Buchhaltung Stufe 4b: … bleibt auf Stufe 4 (…)“; Erfolg meldet „… umgestellt – Vorräte
+aus Einkauf und Verbrauch …“. `deactivate4b` (Schalter aus oder Rückweg auf Stufe ≤ 3) bucht die offene
+Bestandsveränderung zurück, faltet Segmentlinien und offene Anlaufkurve in die Menge des Stammgeschäfts und löscht
+`p4.b`. Umschalten mitten im Spiel (accsim `--b4wechsel 3`): alle acht Firmen umgestellt, größte Wertänderung 0 €.
+
+### Anzeige
+
+- Karte **Euro-Treiber** (Reiter Geld): Segmentlinien mit Namen („Großkunden“, „Ausland“ …); neuer Abschnitt
+  **Vorräte** (Bestand heute, Zielbestand, eingekauft und verbraucht im Quartal, Reichweite in Tagen, aufklappbar die
+  letzten Quartale) und **Preis und Menge im Stammgeschäft** (Stückpreis gegenüber Bezugspreis, Auslastung mit Grenze
+  120 %, offene Anlaufkurve, Lieferungen an Partner). Ohne Stufe 4b bleibt die Zeile „Nachfrage … Kostenindex“.
+- Reiter **Einkauf**: Zeile „Vorräte in der Bilanz“ (Bestand, Ziel, Reichweite, eingekauft und verbraucht im Quartal).
+- Bilder vorher (main, Stufe 4) und nachher: `wibosim-bilder/e4b/` (Desktop 1280 px und 390 px, Faktor 2; einzelne
+  Karten; kein Querscrollen).
+
+### Tests
+
+`firmacc4b.test.js`: Preis/Menge rein (Grenze, Band, Ergebnis genau, Rückführung ergebnisneutral); Segmente, Auslösen
+der Partnerlinie, Index, `keepSeg` rein; Umschalten 4 → 4b mitten im Quartal ohne Sprung, Einkauf und Verbrauch an
+`UV_VOR`, vier Quartale mit Invarianten, Ansicht, Rückweg 4b → 4 → 3 ohne Sprung; Computerfirmen bitgleich (Stufe 0
+gegen 4b, Lieferkette Stufe 2); Ausland, Patente, Partnerlinie, `bookRun` nach `ERL.b2b`, Anlaufkurve über einen
+Hebel; Rückfall mit Meldung.
+
+### Messung E4b
+
+**accsim** (`node scripts/accsim.mjs --quartale 8 --seed 7 --sc 4 --acc 4`, mit und ohne `--b4 1`; 8 Firmen, 8 Quartale
+à 8 Tage): Stufe 4 und 4b haben dieselben Noten, Insolvenzen (SAND, WEID) und Gründerwerte (KIES 1,06, LIND 1,33, MOOR
+1,18, TANN 1,21, ULME 1,14, ERLE 1,12), 0 Fehler in Haken, 0 Befunde der Invarianten, Tagestakt 219 / 210 ms. Alle
+Firmen umgestellt (kein Rückfall); Vorräte am Ende nahe am Ziel (z. B. KIES 15,5 / 16,1, MOOR 22,1 / 20,8 Mio. €);
+Segmente nur „Großkunden“ (0,2–1,2 Mio. €/Q); offene Anlaufkurve 0,4–2,0 Mio. €/Q.
+
+| Firma | d Stufe 4 | d Stufe 4b | Preis / Bezug 4b | Umsatz Hauptbuch / alt, Mittel Stufe 4 | Stufe 4b (Q1 … Q8) |
+|-------|----------:|-----------:|-----------------:|---------------------------------------:|--------------------|
+| KIES  | 1,36 | 1,03 | 1,12 | 1,31 | 1,01 (0,93 … 1,01) |
+| LIND  | 1,38 | 1,03 | 1,49 | 1,29 | 1,13 (1,05 … 1,33) |
+| MOOR  | 1,09 | 1,00 | 1,03 | 1,04 | 0,98 (0,86 … 0,99) |
+| TANN  | 1,14 | 1,02 | 1,09 | 1,28 | 1,17 (0,96 … 1,25) |
+| ULME  | 1,20 | 1,03 | 1,24 | 1,38 | 1,28 (0,98 … 1,31) |
+| ERLE  | 1,04 | 1,00 | 1,03 | 1,33 | 1,22 (0,97 … 1,28) |
+
+Seed 11 (gleicher Aufbau): d Stufe 4 1,03–1,27, Stufe 4b 0,98–1,04; Umsatz Hauptbuch / alt im Mittel Stufe 4 1,11–1,72,
+Stufe 4b 0,97–1,57 (LIND am Ende 1,8–2,1). Umschalten nach Quartal 3 (`--b4wechsel 3`): acht Firmen umgestellt,
+größte Wertänderung 0 €, danach dieselben Noten und Gründerwerte.
+
+**firmsim** (`node scripts/firmsim.mjs --years 1 --per 2 --seeds 16 --seed0 1 --strats
+vorsichtig,gierig,anleihepleite,pump,holding,ehrlich --set '{"firmAcc":4,"firmScStage":4}'` bzw. zusätzlich
+`"firmAcc4b":true`; je Strategie 32 Firmen). Achtung: firmsim ist je Seed nicht reproduzierbar (derselbe Seed mit einer
+wirkungslosen Einstellung ergab WIBO-10 −4,0 gegen −20,3 %); die beiden Läufe hatten verschiedene Märkte (WIBO-10 im
+Mittel +7,4 % gegen −0,9 %). Aussagekräftig ist deshalb nur der gepaarte Abstand innerhalb eines Laufs (gleicher Markt):
+
+| Strategie | Median Stufe 4 | Median Stufe 4b | gepaart minus Ehrlich, Stufe 4 | Stufe 4b (Seeds positiv) |
+|-----------|---------------:|----------------:|-------------------------------:|-------------------------:|
+| Vorsichtig | −0,7 % | −10,1 % | −0,3 | −12,3 (6/16) |
+| Gierig | +28,4 % | +12,3 % | +32,3 | +11,5 (10/16) |
+| Anleihe+Pleite | +4,9 % | +6,0 % | +1,7 | +0,6 (8/16) |
+| Pump | +0,8 % | +5,4 % | −1,9 | +2,3 (9/16) |
+| Holding | +15,0 % | +3,0 % | +24,1 | +11,9 (9/16) |
+| Ehrlich verkaufen | −4,5 % | +0,4 % | – | – |
+
+Je eine Pleite (Gierig), 0 Fehler der Buchhaltung, Börsengang im Median an Tag 66 auf beiden Stufen; Nachfrage d am
+Ende Median 1,27 (P90 1,56) auf Stufe 4, 1,12 (P90 1,20) auf Stufe 4b.
+
+**Gierig und Anleihe+Pleite (offener Punkt 8):** Anleihe+Pleite liegt auf Stufe 4b gleichauf mit Ehrlich (+0,6 Punkte,
+8 von 16 Seeds); in einem Jahr fällt keine Anleihe aus, der simulierte Gläubiger verliert −2,2 %. Gierig (Masse,
+offensiv, Wachstum, Schulden hoch, Note im Mittel BB) führt weiter, aber nur noch in steigenden Märkten: Seeds mit
+WIBO-10 > +5 % gepaart +27 Punkte, übrige Seeds −0,4 Punkte (Stufe 4: +51 / +27). Der Vorsprung ist also Hebel auf den
+Markt (Korrelation mit der Indexrendite 0,34) samt höherem Risiko (Pleite, Verlust in 38 % der Fälle), kein
+marktunabhängiger Vorteil mehr; den hatte Stufe 4 über die unbegrenzte Menge (Erweiterungen wirkten sofort voll, d
+stieg bis 1,5). Mit Kapazitätsgrenze, Anlaufkurve und Preisanteil ist er weg. Holding kauft keine Tochter (siehe unten)
+und ist damit „behalten, mittlere Schulden, keine Dividende“; ihr Abstand (+11,9 Punkte, 9 von 16) ist nicht
+systematisch.
+
+**Holding und Töchter (offener Punkt 3):** Die Holding kauft auch in Zwei-Jahres-Läufen (`--years 2 --per 3`, Seeds
+5–6) keine Tochter. Die neue Auswertung der Kaufansicht in firmsim (alle 5 Handelstage, Zeile „Holding, Kaufansicht“)
+zeigt den Grund: jedes Ziel scheitert am Kaufpreis gegenüber dem eigenen Wert (`firmBuyMaxPct` 100 %). Die kleinsten
+Computerfirmen kosten 600–1.000 Mio. €, Spielerfirmen sind nach ein bis zwei Jahren 80–230 Mio. € wert; bleiben fremde
+Spieler-Startups gleicher Größe, die mit Aufschlag ebenfalls zu teuer sind. Mit 400 % scheitert es weiter am Preis;
+erst ohne Grenzen (`firmBuyMaxPct` 2000, `firmBuyMaxLev` 50) kaufen vier von sechs Holding-Firmen Töchter, drei davon gehen
+an den Schulden pleite (Median −29 % gegen +11 % Ehrlich). Die Grenzen sind also die Bremse und keine Lücke;
+`SUB.payMean` (1, im Mittel kostenneutral) bleibt, weil sich die Budgetrendite der Töchter ohne Käufe unter den
+Regeln nicht messen lässt. Töchter sind auf Stufe 4b eine eigene Linie („Töchter“), Zukäufe ebenso („Zukäufe“).
+
+**Umsatz der Berichte (offener Punkt 1):** `firmAccRevLedger` bleibt aus. Im ersten Jahr liegen die Erlöse des
+Hauptbuchs auf Stufe 4b sogar unter dem bisherigen Umsatz (firmsim: Median 0,82, Quartile 0,70 / 0,96; Stufe 4: 0,99),
+die Firmenstufen nach Umsatz ändern sich kaum (≥ 12 Mio. € Jahresumsatz 169 alt gegen 170 Hauptbuch, ≥ 30 Mio. €
+138 / 135 von 171 Firmen), der Börsengang hängt nicht am Hauptbuch. Im zweiten Jahr steigt das Verhältnis aber auf
+1,0–1,3 (Seed 7) bzw. 1,0–2,1 (Seed 11): Die Erlöse folgen auf Stufe 4b dem Kostenindex und dem Preisanteil, der alte
+Umsatz (Gewinn / Marge) nicht. Ein fester Faktor auf die Schwellen passt nicht zu beiden Jahren; die Umstellung gehört
+zu E5, wenn Wachstum aus Investitionen kommt und die Kennzahlen (Kurs-Umsatz, Leistungsprämien) mitziehen.
+
+**soak** (`--days 20 --seed 7`): alle Invarianten erfüllt, Markt identisch mit main (WIBO-10 −28,9 % in beiden, unter
+der Meldungsflut erwartet). **smoke**: alles in Ordnung.
+
+### Offene Punkte für E5
+
+1. **Umsatz der Berichte:** `firmAccRevLedger` mit Wachstum aus Investitionen und Kennzahlen gemeinsam umstellen
+   (siehe oben); Schwellen dann am Verhältnis im zweiten und dritten Jahr kalibrieren.
+2. **Holding:** Ziele, die eine Spielerfirma tatsächlich kaufen kann (kleine Computerfirmen, Beteiligungen statt
+   Vollübernahme oder Kaufpreis gegen Wert plus Kreditrahmen), dann `SUB.payMean` mit mehrjährigen Läufen messen.
+3. **Produkte (offener Punkt 5 aus E4a):** Absatz aus Marktanteil und Preis statt aus der Stückrechnung; Linien tragen
+   weiter oft nur einen kleinen Teil des Umsatzes.
+4. **Einkauf und Hauptbuch:** Der Bedarf je Vorprodukt im Einkauf (Lieferkette) und der Materialverbrauch des
+   Hauptbuchs sind zwei Größen (z. B. 0,8 gegen 12 Mio. € je Quartal); Reichweite der Vorräte im Hauptbuch daher weit
+   über dem Sicherheitsbestand in Tagen. Zusammenführen, wenn der Einkauf echte Mengen bucht.
+5. **Forderungen und Liquidität:** Erlöse und Einkauf laufen weiter über die Quartalsabrechnung (`UV_ABR`/`VB_ABR`);
+   echte Zahlungsziele und Zahlungsunfähigkeit mit E5.
+6. **Gierig:** Hebel auf den Markt bleibt (siehe oben); mit E5 (Zinsen, Liquidität, Insolvenz aus der Kasse) erneut
+   messen, ob das Risiko den Vorsprung in steigenden Märkten aufwiegt.
+7. firmsim je Seed reproduzierbar machen (Zufall der Prozesse und Uhr), damit Stufen gepaart verglichen werden können.

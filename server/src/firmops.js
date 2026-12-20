@@ -115,6 +115,8 @@ export function book(F, pf, s, real) {
  * Buchhaltungsstufe 4 als Abweichung vom Plan in der eigenen Kostenart statt als Einmalposten (firmacc.asRun).
  */
 export function bookRun(F, pf, s, real, o = {}) { ACC.asRun(() => book(F, pf, s, real), o); }
+/** Buchhaltung Stufe 4b aktiv für diese Firma (Lieferungen an Partner als Erlös bzw. Material in der eigenen Kostenart) */
+export const acc4b = (F, pf, s) => ACC.plan4bOf(F, pf, s);
 /**
  * Deckel der Abweichungsrechnung (Einkauf, Logistik, Vertrieb): ±firmScBuyCapE · E. Auf Buchhaltungsstufe 4 entfällt er
  * – die Abweichungen sind echte Kosten in Euro (Abschnitt 16 der Buchhaltung).
