@@ -80,7 +80,7 @@ test('secretbox: verschlüsselt mit Zweck und Besitzer, falscher Schlüssel/Besi
   assert.equal(SB.open('remarkable', 'p2', box, env), null, 'anderer Besitzer');
   assert.equal(SB.open('anderes', 'p1', box, env), null, 'anderer Zweck');
   assert.equal(SB.open('remarkable', 'p1', box, { WIBOSIM_SECRET_KEY: `${KEY}x` }), null, 'anderer Schlüssel');
-  assert.equal(SB.open('remarkable', 'p1', { ...box, ct: box.ct.slice(0, -2) + 'AA' }, env), null, 'verändert');
+  assert.equal(SB.open('remarkable', 'p1', { ...box, ct: box.ct.slice(0, -2) + (box.ct.slice(-2) === 'AA' ? 'BB' : 'AA') }, env), null, 'verändert');
   assert.throws(() => SB.seal('remarkable', 'p1', TOKEN, {}), /nicht eingerichtet/);
   assert.notDeepEqual(SB.seal('remarkable', 'p1', TOKEN, env).iv, box.iv, 'jedes Mal neuer IV');
 });
