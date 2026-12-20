@@ -8,6 +8,7 @@ import { ChartReplay } from './replayui.js';
 import { cleanOsc, oscLabel, OSC_KEYS, OSC_HELP, OSC_NOTE } from './chartosc.js';
 import { bookImbalance, skewWord, skewSeries, SKEW_HELP } from './bookskew.js';
 import { barTime } from './chartdraw.js';
+import { ask } from './ui.js';
 
 let H = null;   // Zustand (nach initChartHub)
 const osc = cleanOsc(store.get('chartOsc'));
@@ -104,7 +105,11 @@ export function hubAct(act, a) {
     case 'chartDraw': drawMenu(false); tools.setTool(tools.tool === a.dataset.tool ? null : a.dataset.tool); syncHub(); return true;
     case 'chartDrawClear':
       drawMenu(false);
-      if (tools.count()) { tools.clearAll(); env.toast('Alle Zeichnungen dieses Werts gelöscht.', 'ok'); }
+      if (tools.count()) {
+        const n = tools.count();
+        ask({ title: 'Alle Zeichnungen löschen?', text: `${n} ${n === 1 ? 'Zeichnung' : 'Zeichnungen'} dieses Werts samt Linienalarmen werden gelöscht. Das lässt sich nicht rückgängig machen.`, ok: 'Löschen', danger: true })
+          .then((yes) => { if (yes) { tools.clearAll(); env.toast('Alle Zeichnungen dieses Werts gelöscht.', 'ok'); } });
+      }
       return true;
     case 'chartPlan': plan.toggle(); syncHub(); return true;
     case 'chartReplay':

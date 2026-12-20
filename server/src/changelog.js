@@ -3,6 +3,20 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.248.0',
+    date: '2026-12-20',
+    title: 'Charts: Zeichnen, Linienalarme, Indikatoren, Planer, Rückblick, Schieflage',
+    items: [
+      { type: 'neu', text: 'Zeichenwerkzeuge im Chart: Trendlinie, waagerechte Linie, Zone und Fibonacci; einrasten an Hoch/Tief/Eröffnung/Schluss, gespeichert je Wert.' },
+      { type: 'neu', text: 'Alarm an Linien: waagerechte Linien und Trendlinien lösen einmal aus und lassen sich neu scharf stellen; Splits rechnen die Linien um.' },
+      { type: 'neu', text: 'Unterfenster RSI, MACD, Stochastik und ATR, einzeln zuschaltbar mit Erklärung.' },
+      { type: 'neu', text: 'Chance-Risiko-Planer: Einstieg, Stop und Ziel im Chart ziehen, Stückzahl aus dem Risiko, nötige Trefferquote, „Als Kauf vorbereiten“.' },
+      { type: 'neu', text: 'Rückblick-Modus: Kerze für Kerze abspielen und Übungstrades ohne Wirkung auf Depot und Rangliste.' },
+      { type: 'neu', text: 'Orderbuch-Schieflage über dem Orderbuch, auf Wunsch als Unterfenster im 1T-Chart.' },
+      { type: 'besser', text: '„Alle Zeichnungen löschen“ fragt vorher nach.' },
+    ],
+  },
+  {
     version: '0.247.0',
     date: '2026-12-20',
     title: 'Meine Firma – realistische Bilanzgrößen (Paket 6)',
