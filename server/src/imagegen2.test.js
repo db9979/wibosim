@@ -65,7 +65,7 @@ function world(cfgOver = {}, model) {
   const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-gen2-')));
   const sent = [];
   const g = { store, news: [], stocks: new Map(), metaDirty: false, press: { issues: [] } };
-  const cfg = { bildOn: true, bildNachtVon: 0, bildNachtBis: 0, bildUrl: model?.url ?? '', bildModel: 'bildmodell-test', bildKey: KEY, bildSize: '1024x576', bildPerHour: 60, bildTimeoutSec: 20, bildNews: true, bildZeitung: true, bildOrte: false, bildFirmen: false, ...cfgOver };
+  const cfg = { bildOn: true, bildFirmSzenen: false, bildNachtVon: 0, bildNachtBis: 0, bildUrl: model?.url ?? '', bildModel: 'bildmodell-test', bildKey: KEY, bildSize: '1024x576', bildPerHour: 60, bildTimeoutSec: 20, bildNews: true, bildZeitung: true, bildOrte: false, bildFirmen: false, ...cfgOver };
   const gen = new ImageGen({ game: g, cfg: () => cfg, broadcast: (m) => sent.push(m) });
   g.imagegen = gen;
   return { g, gen, cfg, sent, store };
@@ -215,7 +215,7 @@ test('Zeitung: Press.publish bestellt die Bilder der Titelseite, sobald die Text
   const { Game } = await import('./game.js');
   const m = await mockModel();
   const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-gen2-g-'))), now: () => Date.now() });
-  const cfg = { bildOn: true, bildUrl: m.url, bildModel: 'bildmodell-test', bildKey: '', bildSize: '1024x576', bildPerHour: 60, bildTimeoutSec: 20, bildNews: false, bildZeitung: true };
+  const cfg = { bildOn: true, bildFirmSzenen: false, bildUrl: m.url, bildModel: 'bildmodell-test', bildKey: '', bildSize: '1024x576', bildPerHour: 60, bildTimeoutSec: 20, bildNews: false, bildZeitung: true };
   const sent = [];
   g.imagegen = new ImageGen({ game: g, cfg: () => cfg, broadcast: (x) => sent.push(x) });
   const issue = g.press.publish({ kind: 'vorab' });

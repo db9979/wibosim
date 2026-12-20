@@ -68,7 +68,7 @@ function world(cfgOver = {}, model, clock = { t: Date.UTC(2026, 11, 17, 10) }) {
   const pop = { mood: { arbeit: 0 }, lastLaw: { voices: [{ group: 'rente', who: 'Rentnerin aus Talheim', text: 'Endlich tut sich etwas.' }] } };
   const players = new Map([['p9', { id: 'p9', name: 'Spielerin Mona' }]]);
   const g = { store, news: [], stocks, firm: { list: [pf], stockOf: (x) => stocks.get(x.symbol) }, gov, pop, players, metaDirty: false, press: { issues: [] } };
-  const cfg = { bildOn: true, bildUrl: model?.url ?? '', bildModel: 'bildmodell-test', bildKey: KEY, bildSize: '1024x576', bildPerHour: 500, bildTimeoutSec: 20,
+  const cfg = { bildOn: true, bildFirmSzenen: false, bildUrl: model?.url ?? '', bildModel: 'bildmodell-test', bildKey: KEY, bildSize: '1024x576', bildPerHour: 500, bildTimeoutSec: 20,
     bildNews: true, bildZeitung: true, bildFirmen: false, bildOrte: false, ...cfgOver };
   const gen = new ImageGen({ game: g, cfg: () => cfg, broadcast: (m) => sent.push(m), now: () => clock.t });
   g.imagegen = gen;

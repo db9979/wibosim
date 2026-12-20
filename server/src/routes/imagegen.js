@@ -8,6 +8,7 @@
 //   POST /api/admin/imagegen/:id          {op: reject|regen, reason}
 //   GET  /api/sceneimg                    Fotos der Szenen der Bevölkerung {on, map: {Kennung: Datei}} (imagescene.js; Rundruf sceneImg)
 //   GET  /api/motifimg                    Motivfotos {on, map: {<Kategorie>:<Motiv>: Datei}} (imagemotif.js; Rundruf motifImg)
+//   GET  /api/firmimg[?sym=]              Firmenszenen {on, map: {Kennung: Datei}, scenes?: {Motiv: Kennung}} (imagefirm.js; Rundruf firmSceneImg)
 // Der API-Schlüssel des Bildmodells steht in keiner Antwort (Einstellungen maskiert, settings.js).
 import { ImageGen, NIGHT_TICK } from '../imagegen.js';
 import { settings } from '../settings.js';
@@ -37,6 +38,7 @@ export function installImageGen(app, ctx) {
   });
   app.get('/api/sceneimg', wrap(() => gen.scn.view()));
   app.get('/api/motifimg', wrap(() => gen.mot.view()));
+  app.get('/api/firmimg', wrap((req) => gen.fsc.view(typeof req.query.sym === 'string' && /^[A-Za-z0-9.]{1,12}$/.test(req.query.sym) ? req.query.sym : null)));
   app.get('/api/admin/imagegen', admin, wrap((req) => gen.adminView(Number(req.query.limit) || 60, typeof req.query.kind === 'string' ? req.query.kind : null)));
   app.post('/api/admin/imagegen/test', admin, wrap(() => gen.test()));
   app.post('/api/admin/imagegen/backfill', admin, wrap(() => gen.backfill({ force: true })));   // Nachholen sofort (auch wenn es in den Einstellungen aus ist)

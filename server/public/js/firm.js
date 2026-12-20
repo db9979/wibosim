@@ -33,7 +33,8 @@ import { initFirmNet } from './firmnet.js';   // Mentoring, Wirtschaftsrat
 import { riskBanners } from './firmrisk.js';   // Vorstandsanlass und Bankgespräch oben in der Übersicht
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 import { dailyHtml, dailyLineHtml } from './firmdaily.js';   // Tageszahlen (Finanzen → Ergebnis, Zeile im Cockpit)
-import { liqHtml, guvHtml, driversHtml, bilanzHtml, kapitalflussHtml } from './firmbilanz.js';   // Hauptbuch: Liquidität, GuV, Euro-Treiber, Bilanz, Kapitalfluss (Bereich Finanzen)
+import { liqHtml, guvHtml, driversHtml, bilanzHtml, kapitalflussHtml } from './firmbilanz.js';
+import { sceneHtml, areaSceneHtml, initFirmScene } from './firmscene.js';   // Paket 3: Firmenszenen (Fotos vom Bildmodell, ohne Spielwirkung)   // Hauptbuch: Liquidität, GuV, Euro-Treiber, Bilanz, Kapitalfluss (Bereich Finanzen)
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -289,6 +290,7 @@ function cockpitHtml(f, v) {
     ${riskBanners(f)}
     ${hqFigHtml({ sym: f.symbol, name: f.name, sector: f.sector, hq: f.hq, mark: f.mark ?? null, tier: f.growth?.shown ?? 0, status: f.status, employees: f.employees ?? 0, w10: !!f.growth?.index?.member, player: true,
       sites: (f.ctl?.sites ?? []).slice().sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0)).map((x) => x.region), crisis: !!f.ctl?.crisis, build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long?.list ?? []).some((x) => x.status === 'laeuft'), cls: 'hq-own' })}
+    ${sceneHtml(f, 'halle', 'thumb')}
     ${kpisHtml(f)}
     ${sixNoteHtml()}
     ${dailyLineHtml(f)}
@@ -644,6 +646,10 @@ function berichteHtml(f, v, k) {
 // ================================================================ Darstellung
 function areaHtml(f, v) {
   const a = curTab(), k = curSub();
+  const top = a === 'uebersicht' ? '' : areaSceneHtml(f, `${a}/${k}`);   // Paket 3: Kopfbild des Bereichs (nur mit Foto)
+  return top + areaBody(f, v, a, k);
+}
+function areaBody(f, v, a, k) {
   if (a === 'vorstand') return vorstandHtml(f, v, k);
   if (a === 'finanzen') return finanzenHtml(f, v, k);
   if (a === 'berichte') return berichteHtml(f, v, k);
@@ -978,6 +984,7 @@ export function initFirm() {
   initFirmNet({ run });   // Mentoring, Wirtschaftsrat
   initFirmInfo({ run, render, reloadCompany });
   initFirmP1({ run, reloadCompany });   // Paket 1
+  initFirmScene({ render: () => { if (S.view === 'gruender') render(); } });   // Paket 3: Firmenszenen
   sub('firm', () => { if (S.view === 'gruender') render(); });
   sub('profile', () => { if (S.view === 'gruender') loadSoon(); });
   // Anstöße: neue Firmenmeldung im Posteingang (nur eine neue, nicht jede Änderung) und die Server-Nachricht „firmRev“

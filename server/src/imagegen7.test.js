@@ -45,7 +45,7 @@ function world(cfgOver = {}, model, t = NIGHT) {
   const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-gen7-')));
   const g = { store, news: [], stocks: new Map(), firm: { list: [], stockOf: () => null }, metaDirty: false, press: { issues: [] } };
   g.news.push(...TITLES.map((title, i) => ({ id: `n${i}`, ts: t, title, text: 'Im Land wird gearbeitet.', category: 'wirtschaft' })));
-  const cfg = { bildOn: true, bildUrl: model.url, bildModel: 'bildmodell-test', bildKey: '', bildSize: '1024x576', bildPerHour: 2, bildTimeoutSec: 20,
+  const cfg = { bildOn: true, bildFirmSzenen: false, bildUrl: model.url, bildModel: 'bildmodell-test', bildKey: '', bildSize: '1024x576', bildPerHour: 2, bildTimeoutSec: 20,
     bildNews: true, bildZeitung: true, bildFirmen: false, bildOrte: false, bildNachholen: true, bildNachtVon: 1, bildNachtBis: 4, ...cfgOver };
   const clock = { t };
   const gen = new ImageGen({ game: g, cfg: () => cfg, now: () => clock.t, tz: () => 'Europe/Berlin' });

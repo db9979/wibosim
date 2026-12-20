@@ -3,7 +3,8 @@
 // Zahlen, letzter Fehler), „Testbild erzeugen“ und die Galerie der letzten Bilder mit „Verwerfen“ und „Neu erzeugen“.
 // Verworfene Bilder verschwinden sofort aus dem Spiel; Meldung, Zeitungsartikel bzw. Firmensitz zeigen wieder das gezeichnete
 // Bild bzw. kein Ortsbild. Galerie mit Filter nach Art (Alle, Meldungen, Zeitung, Firmensitze, Orte, Personen, Szenen), Zählerzeilen
-// „Firmensitze: n von m mit Foto“, „Orte: n von m mit Foto“, „Personen: n von m mit Foto“ und „Szenen: n von m mit Foto“.
+// „Firmensitze: n von m mit Foto“, „Orte: n von m mit Foto“, „Personen: n von m mit Foto“ und „Szenen: n von m mit Foto“,
+// „Firmenszenen: n von m“ (Fotos aus dem Inneren der Spielerfirmen je Branche, Stufe und Motiv, imagefirm.js).
 import { api } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, $$, int, num, when } from './util.js';
@@ -17,8 +18,8 @@ let set = null;        // GET /api/admin/settings (nur die Gruppe Bildmodell wir
 let testRes = null, testing = false;
 let pollT = 0;
 let active = () => false;
-let galKind = '';      // Filter der Galerie: '' (alle), news, zeitung, firmen, orte, personen, szenen, motive
-const GAL_KINDS = [['', 'Alle'], ['news', 'Meldungen'], ['zeitung', 'Zeitung'], ['firmen', 'Firmensitze'], ['orte', 'Orte'], ['personen', 'Personen'], ['szenen', 'Szenen'], ['motive', 'Motive']];
+let galKind = '';      // Filter der Galerie: '' (alle), news, zeitung, firmen, firmszenen, orte, personen, szenen, motive
+const GAL_KINDS = [['', 'Alle'], ['news', 'Meldungen'], ['zeitung', 'Zeitung'], ['firmen', 'Firmensitze'], ['firmszenen', 'Firmenszenen'], ['orte', 'Orte'], ['personen', 'Personen'], ['szenen', 'Szenen'], ['motive', 'Motive']];
 const STATUS = { ok: ['sichtbar', 'up'], verworfen: ['verworfen', 'down'], fehler: ['Fehler', 'down'] };
 const TOD = { dawn: 'Morgen', day: 'Tag', dusk: 'Abend', night: 'Nacht', overcast: 'bedeckt', storm: 'Gewitter', snow: 'Schnee', fog: 'Nebel', rain: 'Regen' };
 
@@ -57,7 +58,7 @@ function statusBody() {
   if (!data) return '<p class="muted">Lade …</p>';
   const s = data.status, st = s.stats;
   const state = !s.configured ? 'nicht eingerichtet' : !s.on ? 'aus' : s.breaker.open ? 'Sicherung ausgelöst' : 'an';
-  const kinds = [['news', 'Meldungen'], ['zeitung', 'Zeitung'], ['firmen', 'Firmensitze'], ['orte', 'Orte'], ['personen', 'Personen'], ['szenen', 'Szenen'], ['motive', 'Motive']];
+  const kinds = [['news', 'Meldungen'], ['zeitung', 'Zeitung'], ['firmen', 'Firmensitze'], ['firmszenen', 'Firmenszenen'], ['orte', 'Orte'], ['personen', 'Personen'], ['szenen', 'Szenen'], ['motive', 'Motive']];
   return `<div class="kpis">
       <div><small>Zustand</small><b class="${s.breaker.open || !s.configured ? 'down' : s.on ? 'up' : ''}">${esc(state)}</b><small>${s.model ? esc(s.model) : 'kein Modell'}</small></div>
       <div><small>Warteschlange</small><b>${int(s.queue)}</b><small>${s.running ? 'ein Bild entsteht gerade' : 'nichts in Arbeit'}</small></div>
@@ -73,6 +74,7 @@ function statusBody() {
     ${backfillLine(s)}
     ${nightLine(s.night)}
     ${overviewHtml(data.overview, s)}
+    ${firmSceneLine(s)}
     <p class="small muted">Bilder für: ${kinds.map(([k, l]) => `${esc(l)} ${s.kinds[k] ? '<b>an</b>' : 'aus'}`).join(' · ')}. Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.</p>`;
 }
 
@@ -109,6 +111,13 @@ function overviewHtml(rows, s) {
     </table></div>
     ${reasons.length ? `<p class="small muted">Häufigste Gründe: ${reasons.map((x) => esc(x)).join(' · ')}</p>` : ''}
     <p class="small muted">„Mit Foto“ zählt, was das Spiel gerade zeigt bzw. zeigen will; „Fotos gesamt“ alle gespeicherten. Klick auf eine Art zeigt sie in der Galerie.</p>`;
+}
+
+/** Zählerzeile der Firmenszenen (je Branche, Stufe und Motiv der Spielerfirmen; Anteil am Stundenbudget) */
+function firmSceneLine(s) {
+  if (!s.kinds?.firmszenen) return '<p class="small muted">Firmenszenen: aus.</p>';
+  const fs = s.firmszenen ?? { total: 0, withPhoto: 0 };
+  return `<p class="small muted">Firmenszenen: <b>${int(fs.withPhoto)} von ${int(fs.total)}</b> mit Foto (Symbolbilder je Branche, Stufe und Motiv der Spielerfirmen; höchstens ${int(s.firmShare ?? 25)} % des Stundenbudgets, im Nachtlauf ohne Grenze).</p>`;
 }
 
 /** Nachtlauf: Fenster ohne Stundengrenze (bildNachtVon bis bildNachtBis), ob er gerade läuft, Ergebnis des letzten */
@@ -210,11 +219,11 @@ function tile(x) {
   const check = x.checkedBy === 'auto' ? (x.status === 'ok' ? 'vom Prüfmodell freigegeben' : 'vom Prüfmodell verworfen') : x.checkedBy === 'admin' ? 'von der Spielleitung verworfen' : 'ungeprüft';
   const btns = [
     x.status === 'ok' ? `<button type="button" class="btn sell small" data-a="bildReject" data-id="${int(x.id)}">Verwerfen</button>` : '',
-    (x.kind === 'news' || x.kind === 'zeitung' || x.kind === 'firmen' || x.kind === 'orte' || x.kind === 'personen' || x.kind === 'szenen' || x.kind === 'motive') && x.inList ? `<button type="button" class="btn ghost small" data-a="bildRegen" data-id="${int(x.id)}">Neu erzeugen</button>` : '',
+    (x.kind === 'news' || x.kind === 'zeitung' || x.kind === 'firmen' || x.kind === 'firmszenen' || x.kind === 'orte' || x.kind === 'personen' || x.kind === 'szenen' || x.kind === 'motive') && x.inList ? `<button type="button" class="btn ghost small" data-a="bildRegen" data-id="${int(x.id)}">Neu erzeugen</button>` : '',
   ].join('');
   return `<div class="adm-tile bild-tile">${pic}
     <p class="small"><b>${esc(x.kindLabel)}</b> · <span class="${stc}">${esc(stl)}</span>${x.current ? ' · <span class="badge-s">im Spiel</span>' : ''}</p>
-    ${x.title ? `<p class="small bild-t">${esc(x.title)}</p>` : x.kind === 'news' ? '<p class="small muted">Meldung nicht mehr in der Liste</p>' : x.kind === 'zeitung' ? '<p class="small muted">Artikel nicht mehr in der Zeitung</p>' : x.kind === 'firmen' ? '<p class="small muted">Firma nicht mehr da</p>' : x.kind === 'orte' ? '<p class="small muted">keine Firma mehr in dieser Stadt</p>' : x.kind === 'personen' ? '<p class="small muted">Person nicht mehr im Spiel</p>' : x.kind === 'szenen' ? '<p class="small muted">Szene unbekannt</p>' : x.kind === 'motive' ? '<p class="small muted">Motiv unbekannt</p>' : ''}
+    ${x.title ? `<p class="small bild-t">${esc(x.title)}</p>` : x.kind === 'news' ? '<p class="small muted">Meldung nicht mehr in der Liste</p>' : x.kind === 'zeitung' ? '<p class="small muted">Artikel nicht mehr in der Zeitung</p>' : x.kind === 'firmen' ? '<p class="small muted">Firma nicht mehr da</p>' : x.kind === 'orte' ? '<p class="small muted">keine Firma mehr in dieser Stadt</p>' : x.kind === 'personen' ? '<p class="small muted">Person nicht mehr im Spiel</p>' : x.kind === 'szenen' ? '<p class="small muted">Szene unbekannt</p>' : x.kind === 'motive' ? '<p class="small muted">Motiv unbekannt</p>' : x.kind === 'firmszenen' ? '<p class="small muted">Firmenszene unbekannt</p>' : ''}
     <p class="small muted">${esc(when(x.created))}${x.ms != null ? ` · ${num(x.ms / 1000, 1)} s` : ''}${x.tod ? ` · ${esc(TOD[x.tod] ?? x.tod)}` : ''}${x.variant ? ` · Versuch ${int(x.variant + 1)}` : ''} · ${esc(check)}</p>
     ${x.reason ? `<p class="small">Grund: ${esc(x.reason)}</p>` : ''}
     <details class="bild-prompt"><summary class="small">Beschreibung</summary><p class="small muted">${esc(x.prompt)}</p></details>

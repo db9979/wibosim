@@ -367,6 +367,52 @@ je Szenenmotiv** (Schalter `bildMotive`, Art `motive`). Code: `server/src/imagem
    „Neu erzeugen“ bestellt eine andere Kameraposition und ersetzt das alte Foto. Diagnose: nur Zahlen.
 7. **Pflege:** Kein Löschen nach 30 Tagen – die Fotos sind wiederverwendbar und bleiben.
 
+## Firmenszenen (Paket 3 „Firmenbilder“, ohne Spielwirkung)
+
+Fotos aus dem Inneren der Spielerfirmen (Schalter `bildFirmSzenen`, Art `firmszenen`). Code: `server/src/imagefirm.js` (Wörterbuch
+`FS_SECTOR`, Beschreibung `fsPrompt`, Dienst `FirmSceneImages`), Anzeige `server/public/js/firmscene.js` (Kopfbild, Vorschaubild,
+Großansicht), eingebunden in `firm.js`. Test: `server/src/imagegen11.test.js`.
+
+1. **Kennung je Branche, Stufe und Motiv, nicht je Firma:** `firmszene|<Branche>|<Stufe 0–4>|<Motiv>|<Fassung 0–1>`. Branche und
+   Stufe wie beim Firmensitz (`geo.js` `geoFirms`/`firmStage`). Firmen derselben Branche und Stufe teilen sich die Fotos; die
+   Fassung kommt aus der Prüfsumme des Kürzels (`fsVariant`), damit zwei solche Firmen nicht immer dasselbe Bild zeigen. Bestellt
+   wird nur, was eine Spielerfirma gerade braucht: bei 20 Firmen in etwa sechs Branchen rund 110 Fotos, danach fast nur neue Stufen.
+2. **Motive** (Reihenfolge des Bestellens; „halle“ aller Firmen zuerst):
+
+   | Motiv | Wo im Spiel | Beispiel (Industrie, Stufe 3) |
+   |---|---|---|
+   | `halle` Produktion bzw. Büro | Cockpit (kleines Vorschaubild unter dem Firmensitz) | mittelgroße Werkhalle mit Montagelinien, Beschäftigte in grauer Arbeitskleidung, Gabelstapler, Sheddach |
+   | `vorstand` Vorstand bzw. Aufsichtsrat | Vorstand & Aufsicht → Sitzung (mit Porträts der Schlüsselpersonen) | Vorstandssitzung, fünf Personen an langem Tisch, Glaswand mit Blick auf den Werkhof |
+   | `belegschaft` Betriebsversammlung | Personal → Belegschaft | Belegschaftsversammlung, etwa 80 Beschäftigte in der Kantine, schlichtes Rednerpult |
+   | `produkt` Produktfoto | Geschäft → Produkte & Projekte | Studiofoto einer Getriebebaugruppe aus Stahl auf grauem Grund, ohne Menschen |
+   | `logistik` Lager | Geschäft → Einkauf & Lager | Hochregallager mit Paletten, Kommissionierer, Lkw an den Rampen |
+   | `markteinfuehrung` Markteinführung | Geschäft → Kunden & Vertrieb | Maschine auf einem Messestand unter Scheinwerfern, etwa 100 Besucher |
+   | `spatenstich` Erweiterung | Wachstum & Berichte → Wachstum | Spatenstich für eine Werkhalle, sechs Personen mit Helm und Spaten, Kran, Presse |
+   | `hv` Hauptversammlung (nur notiert) | Vorstand & Aufsicht → Hauptversammlung | Kongresssaal mit etwa 300 Aktionären, Podium, Leinwand mit abstraktem Diagramm |
+
+   Die Größe wächst mit der Stufe: Gründerteam in der Werkstatt (Stufe 1), kleiner Betrieb (2), Halle bzw. Etage, etwa 80
+   (3), 300 (4) und über 1.000 Beschäftigte (5); Hauptversammlung mit 20, 60, 300, 800 und 2.000 Aktionären.
+3. **Beschreibung nur aus festen Wörterbüchern** (Branche × Stufe × Motiv × Fassung): nie Firmenname, Kürzel, Beschreibung,
+   Produkt- oder Projektname oder sonst ein Text der Spieler; geprüft mit `realHit` (sonst eine neutrale Büroszene). Pressefoto bei
+   Tageslicht ohne Wetter (Leitwarten, Reinräume, Studios und Archive ohne Fenster, Spatenstich draußen bei trockenem Wetter), mit
+   Tiefe (Vorder-, Mittel-, Hintergrund) und vielen Details; erfundene Menschen mit natürlichen Gesichtern, Händen und festen,
+   nicht durchscheinenden Körpern, niemand blickt in die Kamera; Bildschirme, Papiere, Wände und Kleidung ohne Schrift und Logo,
+   Pulte und Schilder leer. Dazu der feste Anhang `SUFFIX` mit den Regeln zu Physik und Ort.
+4. **Budget und Vorrang:** Vorrang „Firmenszenen“ (nach den Firmensitzen, vor Orten und Motiven), aus dem ganzen Stundenbudget,
+   aber höchstens `bildFirmSzenenAnteil` Prozent davon je Stunde (Standard 25 %; gezählt werden Versuche der letzten Stunde,
+   Warteschlange und laufender Auftrag). Im Nachtlauf ohne diese Grenze. Nichts doppelt; nach Fehler oder Ablehnung wartet
+   eine Kennung 6 Stunden; von der Spielleitung verworfene Fotos werden nicht neu bestellt.
+5. **Zuordnung:** Kennung → Datei im Speicher (`ImageGen.fsc`, aus `genimages`), `GET /api/firmimg` → `{on, map}`, mit `?sym=<Kürzel>`
+   zusätzlich `scenes: {Motiv: Kennung}` der Firma. Neues Foto oder verworfen: Rundruf `{type: 'firmSceneImg', ref, file}`.
+6. **Im Spiel:** Kopfbild (schmaler Streifen, am Handy höchstens 140 px hoch) oben im passenden Unterreiter, im Cockpit nur ein
+   kleines Vorschaubild; Tippen öffnet die Großansicht. Beschriftung „Symbolbild, KI-Bild“ (gilt für Branche und Größe, nicht für
+   die einzelne Firma). Ohne Foto, mit ausgeschalteter Einstellung „Fotos vom Bildmodell“ oder wenn ein Foto nicht lädt, steht
+   nichts da – die Seite sieht aus wie ohne Bildmodell. Spieler behalten ihren Avatar; Porträtfotos nur für erfundene Figuren.
+7. **Galerie:** Art „Firmenszene“, Titel „<Motiv>: <Branche>, Stufe n (<Bauform>), Fassung k“ (ohne Firmennamen); Filter
+   „Firmenszenen“, Übersicht je Bildart und Zählerzeile „Firmenszenen: n von m mit Foto“. „Verwerfen“ nimmt das Foto aus der
+   Zuordnung, „Neu erzeugen“ bestellt eine andere Kameraposition und ersetzt das alte Foto.
+8. **Pflege:** Kein Löschen nach 30 Tagen – die Fotos sind wiederverwendbar (≈ 110 Fotos × 80 KB).
+
 ## Beschreibung (Prompt)
 
 - Englisch, Stil Pressefoto, fotorealistisch und lebendig.
@@ -445,6 +491,8 @@ Im Admin-Bereich **Bildmodell** (und unter Einstellungen → Nachrichten & KI �
 | `bildNachtBis` | 4 | Ende des Nachtlaufs (Stunde, ausschließlich) |
 | `bildFirmen` | an | Fotos der Firmensitze (Stufe 3; ein Tagfoto je Firma und Zustand). Aus: keine Aufträge, das Spiel zeigt die Zeichnung. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
 | `bildOrte` | an | Ortsbilder (Stufe 4; drei Tagesansichten je Region, ein Ortsbild je Stadt mit Firmensitz). Aus: keine Aufträge, keine Ortsbilder im Spiel. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
+| `bildFirmSzenen` | an | Fotos aus dem Inneren der Spielerfirmen (Firmenszenen je Branche, Stufe und Motiv). Aus: keine Aufträge, leere Karte, das Spiel zeigt keine Fotos. |
+| `bildFirmSzenenAnteil` | 25 | Firmenszenen: höchstens so viel Prozent des Stundenbudgets je Stunde (im Nachtlauf ohne Grenze) |
 | `bildPersonen` | an | Porträtfotos erfundener Figuren (Stufe 5; je Person ernst, freundlich, besorgt). Aus: keine Aufträge, leere Karte, das Spiel zeigt die Zeichnungen. |
 | `bildCheckModel` | leer | Prüfmodell mit Bildverständnis; leer = keine automatische Prüfung |
 | `bildCheckUrl` | leer | Endpunkt des Prüfmodells; leer = derselbe wie beim Bildmodell, gleicher Schlüssel |
@@ -532,18 +580,18 @@ Beschränkung nach (`ImageGen.nightActive`, `tick`):
 
 ## Speicher
 
-Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'orte'|'personen'|'szenen'|'motive'|'test'), ref (Kennung der Meldung
+Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'firmszenen'|'orte'|'personen'|'szenen'|'motive'|'test'), ref (Kennung der Meldung
 bzw. '<Ausgabe>|<Teil>' bzw. 'firma|<Kürzel>|<Stufe>|<Zustand>|<day|night>' bzw. 'ort|region|<Region>|<Ansicht>' oder 'ort|stadt|<Stadt>' bzw. 'szene|…'), sha256, bytes (JPEG),
 prompt, status ('ok'|'verworfen'|'fehler'), checkedBy ('auto'|'admin'|null), reason, created, ms, variant, tod`. Verworfene
 Bilder verlieren sofort ihre Bytes. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht, Testbilder nach einem Tag (stündliche
-Pflege); Firmensitze bleiben, bis die Firma von der Börse geht oder schließt; Regionsfotos und Szenen bleiben immer, Ortsbilder einer Stadt,
+Pflege); Firmensitze bleiben, bis die Firma von der Börse geht oder schließt; Regionsfotos, Szenen und Firmenszenen bleiben immer, Ortsbilder einer Stadt,
 bis dort keine Firma mehr ihren Sitz hat. Meldungen und Zeitungsartikel, deren Bild nicht mehr da ist, zeigen wieder die Zeichnung. `gimg`/`gtod` stehen an der Meldung bzw. am Artikel im
 Spielstand und überstehen einen Neustart.
 
 ## Endpunkte
 
 Siehe [API.md](API.md#bildmodell-fotos-zu-meldungen-srcimagegenjs-srcroutesimagegenjs): `GET /img/gen/<sha256>.jpg`,
-`GET /api/sceneimg`, `GET /api/motifimg`, `GET /api/admin/imagegen` (`?kind=firmen`, `?kind=orte`, `?kind=szenen` usw. filtert die Galerie), `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/backfill`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
+`GET /api/sceneimg`, `GET /api/motifimg`, `GET /api/firmimg[?sym=]`, `GET /api/admin/imagegen` (`?kind=firmen`, `?kind=orte`, `?kind=szenen` usw. filtert die Galerie), `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/backfill`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
 
 ## Annahmen zum Endpunkt
 

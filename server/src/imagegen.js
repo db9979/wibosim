@@ -36,6 +36,8 @@
 // ref aus den Merkmalen der Szene ('szene|protest|…' bzw. 'szene|alltag|…'); gleiche Kombination → dasselbe Foto, kein Löschen.
 // Art „Motive“ (Schalter bildMotive, imagemotif.js): je Szenenmotiv ein Foto ('motiv|<Kategorie>:<Motiv>') für
 // Pressemitteilungen, Posteingang und Gesetzesvorlagen; Beschreibung nur aus dem Motiv, nie aus deren Texten; kein Löschen.
+// Art „Firmenszenen“ (Schalter bildFirmSzenen, imagefirm.js): Fotos aus dem Inneren der Spielerfirmen je Branche, Stufe und
+// Motiv ('firmszene|<Branche>|<Stufe>|<Motiv>|<Fassung>'), höchstens bildFirmSzenenAnteil Prozent des Stundenbudgets; kein Löschen.
 // Nachtlauf (bildNachtVon bis bildNachtBis, Ortszeit des Spiels, Standard 01–04 Uhr): Nachholen jede Minute für alle Arten, ohne
 // Stundenbudget und Reserve, bis zu NIGHT_BATCH Aufträge in der Warteschlange; Fehlerpause und Sicherung gelten weiter.
 // Fotos aller Arten sind seit 0.219 immer bei Tageslicht (imageprompt.js PHOTO_DAY); junge Nachtfotos holt das Nachholen neu.
@@ -54,6 +56,7 @@ import { cleanText } from './util.js';
 import { PersonImages } from './imageperson.js';   // Art „Personen“ (Stufe 5): Porträtfotos erfundener Figuren
 import { SceneImages } from './imagescene.js';   // Art „Szenen“ (Stufe 6): Proteste und Alltag der Bevölkerung
 import { MotifImages } from './imagemotif.js';   // Art „Motive“: je Szenenmotiv ein Foto (Pressemitteilungen, Posteingang, Gesetze)
+import { FirmSceneImages, FS_SHARE } from './imagefirm.js';   // Art „Firmenszenen“: Fotos aus dem Inneren der Spielerfirmen
 
 const require = createRequire(import.meta.url);
 let Resvg = null, jpeg = null;
@@ -74,7 +77,7 @@ const BREAKER_BASE_MS = 60_000, BREAKER_MAX_MS = 30 * 60_000;
 export const REFIT_MS = 24 * 3_600_000;
 /** im Nachtlauf zusätzlich: ältere Meldungen und Ausgaben bis so weit zurück (danach löscht die Pflege die Bilder ohnehin) */
 export const REFIT_OLD_MS = 30 * 24 * 3_600_000;
-export const PRIO = { test: 0, regen: 1, news: 2, zeitung: 3, firmen: 4, orte: 5, personen: 5, szenen: 5, motive: 5, nachholen: 6 };
+export const PRIO = { test: 0, regen: 1, news: 2, zeitung: 3, firmen: 4, firmszenen: 4.5, orte: 5, personen: 5, szenen: 5, motive: 5, nachholen: 6 };
 /** Nachholen: alle so viele ms nach Meldungen und Ausgaben ohne Foto sehen; Anteil des Stundenbudgets, der für neue bleibt; Pause nach Fehlern */
 export const BACKFILL_EVERY = 5 * 60_000;
 /** Nachtlauf (bildNachtVon bis bildNachtBis, Ortszeit des Spiels): Takt des Nachholens, höchstens so viele Aufträge in der Warteschlange */
@@ -83,8 +86,11 @@ export const NIGHT_BATCH = 20;
 const BACKFILL_RESERVE = 0.25;
 export const BACKFILL_RETRY_MS = 6 * HOUR;
 /** Bildarten als Gruppe (Übersicht) */
-export const KIND_GROUP = { news: 'Meldungen', zeitung: 'Zeitung', firmen: 'Firmensitze', orte: 'Orte', personen: 'Personen', szenen: 'Szenen', motive: 'Motive' };
-export const KIND_LABEL = { news: 'Meldung', zeitung: 'Zeitung', firmen: 'Firmensitz', orte: 'Ort', personen: 'Person', szenen: 'Szene', motive: 'Motiv', test: 'Testbild' };
+export const KIND_GROUP = { news: 'Meldungen', zeitung: 'Zeitung', firmen: 'Firmensitze', firmszenen: 'Firmenszenen', orte: 'Orte', personen: 'Personen', szenen: 'Szenen', motive: 'Motive' };
+export const KIND_LABEL = { news: 'Meldung', zeitung: 'Zeitung', firmen: 'Firmensitz', firmszenen: 'Firmenszene', orte: 'Ort', personen: 'Person', szenen: 'Szene', motive: 'Motiv', test: 'Testbild' };
+/** Arten mit eigenem Modul (describe, attach, detach, galleryItem): Art → Eigenschaft am ImageGen */
+const SUB = { szenen: 'scn', motive: 'mot', firmszenen: 'fsc' };
+const SUB_GONE = { szenen: 'Szene unbekannt', motive: 'Motiv unbekannt', firmszenen: 'Firmenszene unbekannt' };
 /** Ansichten einer Region in Worten (Galerie) */
 export const VIEW_LABEL = { landschaft: 'Landschaft', ort: 'Ort', wirtschaft: 'Wirtschaft' };
 const FILE_RE = /^([0-9a-f]{64})\.jpg$/;
@@ -185,6 +191,7 @@ export class ImageGen {
     this.person = new PersonImages(this);   // Personen (imageperson.js)
     this.scn = new SceneImages(this);   // Szenen der Bevölkerung (imagescene.js)
     this.mot = new MotifImages(this);   // Motivfotos (imagemotif.js)
+    this.fsc = new FirmSceneImages(this);   // Firmenszenen (imagefirm.js)
   }
   get db() { return this.g.store.db; }
 
@@ -194,7 +201,8 @@ export class ImageGen {
     return {
       on: !!c.bildOn, url: clean(c.bildUrl), model: String(c.bildModel ?? '').trim(), editModel: String(c.bildEditModel ?? '').trim(), key: String(c.bildKey ?? ''), size: String(c.bildSize || '1024x576'),
       perHour: Math.max(1, Number(c.bildPerHour) || 30), timeoutMs: Math.max(1, Number(c.bildTimeoutSec) || 120) * 1000,
-      kinds: { news: c.bildNews !== false, zeitung: c.bildZeitung !== false, firmen: c.bildFirmen !== false, orte: c.bildOrte !== false, personen: c.bildPersonen !== false, szenen: c.bildSzenen !== false, motive: c.bildMotive !== false },
+      kinds: { news: c.bildNews !== false, zeitung: c.bildZeitung !== false, firmen: c.bildFirmen !== false, orte: c.bildOrte !== false, personen: c.bildPersonen !== false, szenen: c.bildSzenen !== false, motive: c.bildMotive !== false, firmszenen: c.bildFirmSzenen !== false },
+      firmShare: Math.max(1, Math.min(100, Number(c.bildFirmSzenenAnteil) || FS_SHARE)),
       backfill: c.bildNachholen !== false,
       checkModel: String(c.bildCheckModel ?? '').trim(), checkUrl: clean(c.bildCheckUrl),
       nightFrom: hourOf(c.bildNachtVon, 1), nightTo: hourOf(c.bildNachtBis, 4),
@@ -382,7 +390,15 @@ export class ImageGen {
       if (r.total) out.motive = r;
       free -= r.queued;
     };
-    if (!c.backfill && !force) { firms(); places(); persons(); scenes(); motifs(); return out; }
+    // Firmenszenen: Spielerfirmen immer (Anteil am Stundenbudget, imagefirm.js)
+    const firmScenes = () => {
+      if (!c.kinds.firmszenen) return;
+      const r = this.fsc.sync({ pl: this.room().pl });
+      out.queued += r.queued; out.open += r.open;
+      if (r.total) out.firmszenen = r;
+      free -= r.queued;
+    };
+    if (!c.backfill && !force) { firms(); firmScenes(); places(); persons(); scenes(); motifs(); return out; }
     const rowsOf = this.db.prepare('SELECT id, sha256, prompt, status, checkedBy, reason, created, tod, bytes IS NOT NULL AS has FROM genimages WHERE kind = ? AND ref = ? ORDER BY id DESC');
     if (c.kinds.news) {
       for (const n of this.g.news ?? []) {
@@ -432,6 +448,7 @@ export class ImageGen {
       }
     }
     firms();
+    firmScenes();
     places();
     persons();
     scenes();
@@ -788,13 +805,17 @@ export class ImageGen {
       const r = this.mot.describe(j.ref, j.variant ?? 0);
       return r && { prompt: r.prompt, tod: r.tod, item: null, motive: true };
     }
+    if (j.kind === 'firmszenen') {
+      const r = this.fsc.describe(j.ref, j.variant ?? 0);
+      return r && { prompt: r.prompt, tod: r.tod, item: null, sub: 'fsc' };
+    }
     return null;
   }
 
   async #run(j) {
     if (j.kind === 'personen') return this.person.run(j, { fault: (m) => this.#fault(m), scrub: (m) => this.#scrub(m) });
     const d = this.#describe(j);
-    if (!d) { this.stats.dropped++; return { ok: false, error: j.kind === 'zeitung' ? 'Artikel nicht mehr in der Zeitung' : j.kind === 'firmen' ? 'Firma nicht mehr da' : j.kind === 'orte' ? 'Ort unbekannt' : j.kind === 'szenen' ? 'Szene unbekannt' : j.kind === 'motive' ? 'Motiv unbekannt' : 'Meldung nicht mehr in der Liste' }; }
+    if (!d) { this.stats.dropped++; return { ok: false, error: j.kind === 'zeitung' ? 'Artikel nicht mehr in der Zeitung' : j.kind === 'firmen' ? 'Firma nicht mehr da' : j.kind === 'orte' ? 'Ort unbekannt' : j.kind === 'szenen' ? 'Szene unbekannt' : SUB_GONE[j.kind] ?? 'Meldung nicht mehr in der Liste' }; }
     if (realHit(d.prompt)) return { ok: false, error: 'Beschreibung abgelehnt' };   // kann nicht vorkommen (imageprompt.js), sicher ist sicher
     const t0 = this.now();
     let variant = j.variant ?? 0, prompt = d.prompt, tod = d.tod, last = null;
@@ -806,6 +827,7 @@ export class ImageGen {
         else if (d.place) ({ prompt, tod } = this.#placeDescribe(j.ref, variant));
         else if (d.scene) ({ prompt, tod } = this.scn.describe(j.ref, variant));
         else if (d.motive) ({ prompt, tod } = this.mot.describe(j.ref, variant));
+        else if (d.sub) ({ prompt, tod } = this[d.sub].describe(j.ref, variant));
         else if (d.plan) ({ prompt, tod } = promptFor(d.plan, { variant }));
         else if (d.item) ({ prompt, tod } = promptFor(newsPlanFor(d.item, this.g.stocks), { variant }));
         else prompt = `${NEUTRAL} Alternative composition number ${variant + 1}. ${SUFFIX}`;
@@ -848,6 +870,7 @@ export class ImageGen {
       else if (j.kind === 'orte') this.#placeAttach(j.ref, file, id);
       else if (j.kind === 'szenen') this.scn.attach(j.ref, file, id);
       else if (j.kind === 'motive') this.mot.attach(j.ref, file, id);
+      else if (j.kind === 'firmszenen') this.fsc.attach(j.ref, file, id);
       else if (d.item) this.#attach(d.item, file, tod, id);
       return { ok: true, file, ms, id, total: this.now() - t0, variant, ...(again ? { again: true } : {}) };
     }
@@ -998,6 +1021,8 @@ export class ImageGen {
       personen: c.kinds.personen ? this.person.count() : null,
       szenen: this.scn.count(),
       motive: this.mot.count(),
+      firmszenen: c.kinds.firmszenen ? this.fsc.count() : null,
+      firmShare: c.firmShare,
       stats: { ok: this.stats.ok, failed: this.stats.failed, rejected: this.stats.rejected, budget: this.stats.budget, breaker: this.stats.breaker, dropped: this.stats.dropped,
         avgMs: this.stats.msN ? Math.round(this.stats.msSum / this.stats.msN) : null, lastError: this.stats.lastError, lastErrorAt: this.stats.lastErrorAt, lastOkAt: this.stats.lastOkAt },
     };
@@ -1022,6 +1047,7 @@ export class ImageGen {
     cover.personen = safe(() => this.person.count());
     cover.szenen = safe(() => this.scn.count());
     cover.motive = safe(() => this.mot.count());
+    cover.firmszenen = safe(() => this.fsc.count());
     const agg = new Map();
     for (const r of this.db.prepare(`SELECT kind,
         SUM(status = 'ok' AND bytes IS NOT NULL) AS photos,
@@ -1038,7 +1064,7 @@ export class ImageGen {
       return { text: text.length > 120 ? `${text.slice(0, 119)}…` : text, n: Number(r.n) };
     };
     const out = [];
-    for (const kind of ['news', 'zeitung', 'firmen', 'orte', 'personen', 'szenen', 'motive']) {
+    for (const kind of ['news', 'zeitung', 'firmen', 'firmszenen', 'orte', 'personen', 'szenen', 'motive']) {
       const a = agg.get(kind) ?? {}, cv = cover[kind];
       const on = !!c.kinds[kind];
       const total = cv && Number.isFinite(cv.total) ? cv.total : null, withPhoto = cv && Number.isFinite(cv.withPhoto) ? cv.withPhoto : null;
@@ -1108,7 +1134,7 @@ export class ImageGen {
     return {
       status: this.status(), counts, overview: this.overview(),
       gallery: rows.map((r) => {
-        const n = r.kind === 'news' ? news.get(String(r.ref)) : r.kind === 'zeitung' ? paperOf(String(r.ref)) : r.kind === 'firmen' ? firmOf(String(r.ref)) : r.kind === 'orte' ? placeOf(String(r.ref)) : r.kind === 'personen' ? personOf(String(r.ref)) : r.kind === 'szenen' ? this.scn.galleryItem(String(r.ref)) : r.kind === 'motive' ? this.mot.galleryItem(String(r.ref)) : null;
+        const n = r.kind === 'news' ? news.get(String(r.ref)) : r.kind === 'zeitung' ? paperOf(String(r.ref)) : r.kind === 'firmen' ? firmOf(String(r.ref)) : r.kind === 'orte' ? placeOf(String(r.ref)) : r.kind === 'personen' ? personOf(String(r.ref)) : r.kind === 'szenen' ? this.scn.galleryItem(String(r.ref)) : SUB[r.kind] ? this[SUB[r.kind]].galleryItem(String(r.ref)) : null;
         return { id: Number(r.id), kind: r.kind, kindLabel: KIND_LABEL[r.kind] ?? r.kind, ref: r.ref, title: n?.title ?? null, inList: !!n && !n.retired, current: !!n && n.gimg === `${r.sha256}.jpg`,
           file: r.status === 'ok' && r.has ? `${r.sha256}.jpg` : null, prompt: r.prompt, status: r.status, checkedBy: r.checkedBy, reason: r.reason, created: Number(r.created),
           ms: r.ms === null ? null : Number(r.ms), variant: Number(r.variant), tod: r.tod };
@@ -1129,9 +1155,8 @@ export class ImageGen {
       return { ok: true };
     }
     if (op === 'regen') {
-      if (r.kind !== 'news' && r.kind !== 'zeitung' && r.kind !== 'firmen' && r.kind !== 'orte' && r.kind !== 'personen' && r.kind !== 'szenen' && r.kind !== 'motive') throw new Error('Neu erzeugen geht nur für Meldungen, die Zeitung, Firmensitze, Orte, Personen, Szenen und Motive');
-      if (r.kind === 'szenen' && !this.scn.describe(r.ref)) throw new Error('Szene unbekannt');
-      if (r.kind === 'motive' && !this.mot.describe(r.ref)) throw new Error('Motiv unbekannt');
+      if (r.kind !== 'news' && r.kind !== 'zeitung' && r.kind !== 'firmen' && r.kind !== 'orte' && r.kind !== 'personen' && !SUB[r.kind]) throw new Error('Neu erzeugen geht nur für Meldungen, die Zeitung, Firmensitze, Firmenszenen, Orte, Personen, Szenen und Motive');
+      if (SUB[r.kind] && !this[SUB[r.kind]].describe(r.ref)) throw new Error(SUB_GONE[r.kind]);
       if (r.kind === 'personen') { const why = this.person.regenCheck(r.ref); if (why) throw new Error(why); }
       if (r.kind === 'orte' && !this.#placeDescribe(r.ref, 0)) throw new Error('Ort gibt es nicht mehr');
       if (r.kind === 'firmen' && !this.#hqFirm(hqParse(r.ref)?.sym)) throw new Error('Firma gibt es nicht mehr');
@@ -1175,8 +1200,7 @@ export class ImageGen {
       else if (p?.type === 'town' && plc.towns[p.town] === file) { delete plc.towns[p.town]; this.#placeSend({ town: p.town, file: null }); }
       return;
     }
-    if (kind === 'szenen') { this.scn.detach(ref, file); return; }
-    if (kind === 'motive') { this.mot.detach(ref, file); return; }
+    if (SUB[kind]) { this[SUB[kind]].detach(ref, file); return; }
     if (kind !== 'news') return;
     // die Meldung selbst und Kopien derselben Meldung, die das Foto übernommen haben (#twin)
     for (const item of this.g.news ?? []) {
@@ -1206,7 +1230,7 @@ export class ImageGen {
    */
   cleanup() {
     const now = this.now();
-    let n = Number(this.db.prepare("DELETE FROM genimages WHERE kind NOT IN ('test', 'firmen', 'orte', 'personen', 'szenen', 'motive') AND created < ?").run(now - KEEP_NEWS_MS).changes);
+    let n = Number(this.db.prepare("DELETE FROM genimages WHERE kind NOT IN ('test', 'firmen', 'firmszenen', 'orte', 'personen', 'szenen', 'motive') AND created < ?").run(now - KEEP_NEWS_MS).changes);
     try { n += this.person.cleanup(); } catch (e) { console.warn('[bildmodell]', e.message); }
     n += Number(this.db.prepare("DELETE FROM genimages WHERE kind = 'test' AND created < ?").run(now - KEEP_TEST_MS).changes);
     try {
@@ -1256,6 +1280,7 @@ export class ImageGen {
     return { eingeschaltet: s.on, eingerichtet: s.configured, pruefmodell: s.check, arten: s.kinds, warteschlange: s.queue, stundenBudget: s.perHour, genutztStunde: s.usedHour,
       sicherungOffen: s.breaker.open, seitStart: { ok: s.stats.ok, fehler: s.stats.failed, verworfen: s.stats.rejected, budget: s.stats.budget, sicherung: s.stats.breaker, verfallen: s.stats.dropped, mittelMs: s.stats.avgMs },
       motive: { gesamt: s.motive?.total ?? 0, mitFoto: s.motive?.withPhoto ?? 0 },
+      firmenszenen: { gesamt: s.firmszenen?.total ?? 0, mitFoto: s.firmszenen?.withPhoto ?? 0 },
       bilder: counts, speicherBytes: bytes };
   }
 }
