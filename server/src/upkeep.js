@@ -221,7 +221,7 @@ export class Upkeep {
       // ohne dbstat: nur Zeilen zählen
       tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map(({ name }) => ({ name, bytes: null, rows: db.prepare(`SELECT COUNT(*) AS n FROM "${name.replace(/"/g, '""')}"`).get().n }));
     }
-    tables.sort((a, b) => (b.bytes ?? b.rows) - (a.bytes ?? a.rows));
+    tables.sort((a, b) => (b.bytes ?? b.rows) - (a.bytes ?? a.rows) || b.rows - a.rows);   // gleich groß (je eine Seite): mehr Zeilen zuerst
     const meta = db.prepare('SELECT key, length(value) AS bytes FROM meta ORDER BY bytes DESC LIMIT 6').all();
     return {
       enabled: !!this.cfg.enabled, size: this.size(), pageSize: pragma('page_size'), pages: pragma('page_count'), freePages: pragma('freelist_count'),

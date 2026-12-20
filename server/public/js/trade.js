@@ -48,6 +48,7 @@ import { klartextRows, klartextHtml, cryptoRoom, flowEmptyText, tapeEmptyText } 
 import { initMarketMap } from './viz/marketmap.js';   // Marktkarte (Umschalter „Liste | Karte“)
 import { eveFill } from './evefill.js';   // Abend-/Wochenendhandel: sofort ausgeführt oder nicht   // Indikation, außerbörslich
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
+import { initChartHub, hubAct, hubSymbol, hubBars, hubOpts, hubText, hubTick, hubRemote, hubReload, replayOn, oscCount, noteBook, renderSkew } from './charthub.js';   // Zeichnen, Unterfenster, Planer, Rückblick, Schieflage
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -317,6 +318,7 @@ export async function subscribe() {
     S.candles = r.candles ?? [];
     if (fine.sym === r.symbol) { fine.sym = null; fine.bars = []; }   // neu verbunden: feine Kerzen bei Bedarf frisch laden
     S.book = { ...(S.book ?? {}), depth: r.depth, tape: r.tape ?? [] };
+    noteBook(r.symbol, r.depth);
     drawChart();
     renderBook();
   } catch (e) { if (!/Verbindung/.test(e.message)) toast(e.message, 'err'); }
@@ -336,6 +338,7 @@ export async function loadCompany() {
 function onBook(m) {
   if (m.symbol !== S.symbol) return;
   S.book = { depth: m.depth, tape: m.tape, candle: m.candle, indicative: m.indicative, status: m.status };
+  noteBook(m.symbol, m.depth);   // Orderbuch-Schieflage: Verlauf je Wert (nur im Browser)
   if (m.candle) {
     const c = S.candles;
     const last = c[c.length - 1];
@@ -543,10 +546,19 @@ function drawChart() {
   for (const b of $$('[data-act="chartRange"]')) b.setAttribute('aria-pressed', String(b.dataset.range === range));
   for (const b of $$('[data-act="chartStyle"]')) b.setAttribute('aria-pressed', String(b.dataset.style === style));
   for (const b of $$('[data-act="chartInd"]')) b.setAttribute('aria-pressed', String(!!chartInd[b.dataset.ind]));
-  const nInd = Object.values(chartInd).filter(Boolean).length;
+  const nInd = Object.values(chartInd).filter(Boolean).length + oscCount();
   setText($('#ccIndN'), nInd ? String(nInd) : '');
   const viewKey = `${S.symbol}|${range}`;
+  hubSymbol(S.symbol, viewKey);   // Zeichnungen des Werts; Rückblick endet bei anderem Wert oder Zeitraum
   const bars = rangeBars();
+  // Kurschart setzen – mit Unterfenstern und Zeichnungen; im Rückblick nur die Kerzen bis zur aktuellen, ohne Live-Kurs
+  const put = (b, opt) => {
+    if (!replayOn()) { chart.set(b, { ...opt, ...hubOpts(b ?? [], { range, symbol: S.symbol, ms: range === '1T' ? shownRes() : 0 }) }); return; }
+    const rb = hubBars(b);
+    chart.set(rb, { ...opt, ...hubOpts(rb, { range, symbol: S.symbol, ms: 0 }), viewKey: `${opt.viewKey}|rb`, last: undefined, daily: true, liveBar: false, indicative: null, prevClose: undefined,
+      res: undefined, off: null, mid: undefined, marks: [], levels: [], events: (opt.events ?? []).filter((e) => e.i < rb.length), fit: false, base: rb[0]?.o, baseLabel: 'seit Beginn des Rückblicks',
+      xLabel: opt.xLabel ?? (range === '1T' ? (x) => time(x.t) : undefined) });
+  };
   const stats = $('#chartStats'), note = $('#chartNote');
   syncMarksBtn();
   const ov = overlayFor(bars, range === '1T' || cd?.level === 'minute');
@@ -560,7 +572,7 @@ function drawChart() {
     const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
     const multiDay = bars.length > 1 && new Date(bars[0].t).toDateString() !== new Date(bars[bars.length - 1].t).toDateString();
     const wd = (ts) => (multiDay ? `${WD[new Date(ts).getDay()]} ` : '');
-    chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, baseLabel: 'zum Vortag', fit: style !== 'candle', off: t?.allDay ? null : offZone(), mid: t?.eve?.mid,
+    put(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, baseLabel: 'zum Vortag', fit: style !== 'candle', off: t?.allDay ? null : offZone(), mid: t?.eve?.mid,
       minBars: RES_MIN, res: resOpt(since), xLabel: sec ? (b) => `${wd(b.t)}${timeS(b.t)}` : multiDay ? (b) => `${wd(b.t)}${time(b.t)}` : undefined, liveBar: !!bars.length && now() < bars[bars.length - 1].t + ms,
       tipTitle: (b) => `${multiDay ? `${WD[new Date(b.t).getDay()]} ${date(b.t)} ` : ''}${(sec ? timeS : time)(b.t)}${bundled ? `–${(sec ? timeS : time)(b.t + ms)}` : ''} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
     const what = bundled ? `${ms >= 60_000 ? `${Math.round(ms / 60_000)}-Min` : minuteWord(ms)}-Kerzen` : ms < baseMs() ? `${minuteWord(ms)}-Kerzen` : `${S.market?.turbo ? minuteWord(baseMs()) : 'Minuten'}kerzen`;
@@ -575,7 +587,7 @@ function drawChart() {
   const minute = cd.level === 'minute';
   const multi = (b) => b.dayTo && b.dayTo !== b.day;
   const span = (b) => (multi(b) ? `${barLbl(b.day, b.ts)}–${barLbl(b.dayTo, b.tsTo)}` : barLbl(b.day, b.ts));
-  chart.set(bars, {
+  put(bars, {
     ...ovOpt, style, viewKey, ind: chartInd, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base, baseLabel: `in ${range}`, liveBar: !!bars[bars.length - 1]?.live,
     xLabel: minute ? (b) => `${barLbl(b.day, b.t)} ${time(b.t)}` : (b) => barLbl(b.day, b.ts),
     tipTitle: minute
@@ -604,7 +616,9 @@ function chartLabel(t, ch, hi, lo, what = '') {
     : !Number.isFinite(ch) ? `Kursverlauf ${name}: keine Kursdaten im gewählten Zeitraum`
       : `Kursverlauf ${name} ${what}: ${ch > 0 ? 'plus' : ch < 0 ? 'minus' : ''} ${num(Math.abs(ch), 1)} Prozent, Hoch ${num(hi)}, Tief ${num(lo)}, zuletzt ${num(t.last)} Euro`.replace(/\s+/g, ' ');
   const full = ovText && t ? `${txt}. ${ovText}` : txt;
-  if (c.getAttribute('aria-label') !== full) c.setAttribute('aria-label', full);
+  const hub = t ? hubText() : '';   // Zeichnungen, Planer
+  const label = hub ? `${full}${full === txt ? '.' : ''} ${hub}` : full;
+  if (c.getAttribute('aria-label') !== label) c.setAttribute('aria-label', label);
 }
 
 // Kursspalte der Marktliste ist schmal (feste Tabellenbreiten): lange Kurse kleiner setzen, sehr lange umbrechen statt überlappen
@@ -1369,6 +1383,7 @@ function renderBook() {
     ${body}</tbody></table>`);
   keepHeight($('#book'), `${t?.symbol}|${innerWidth}`);
   setText($('#spread'), closed ? 'Börse geschlossen' : bb && ba ? `Geld ${kurs(bb)} · Brief ${kurs(ba)}` : '');
+  renderSkew(d, t?.symbol, { closed });   // Orderbuch-Schieflage über dem Buch (bookskew.js)
   // eigene Abschlüsse: das öffentliche Band verrät nicht, ob Spieler beteiligt waren – erkannt an den eigenen Ausführungen
   if (loggedIn() && t?.symbol && myTr.sym !== t.symbol && myTr.tapeTry !== t.symbol) { myTr.tapeTry = t.symbol; loadMyTrades(t.symbol); }
   const own = myTr.sym === t?.symbol ? new Set(myTr.list.map((x) => `${x.ts}|${x.price}|${x.qty}`)) : null;
@@ -1739,6 +1754,32 @@ function updateTicket() {
   renderMyOrders();
   psRefresh(type, t, p, pos);
   unlTicket();   // Stufen: gesperrte Orderarten und Wertpapierarten markieren (unlockui.js)
+}
+
+/** Werte für den Chance-Risiko-Planer im Chart (chartplan.js): Kurs, Depot, Grenzen wie im Positionsgrößen-Rechner */
+function planCtx() {
+  const t = ticker(), p = activePortfolio();
+  const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
+  return { last: t?.last, equity: p?.equity, available: p?.available, shortCapacity: p?.shortCapacity, pos: position(), loggedIn: loggedIn(),
+    noShort: !!(t?.noShort || rules?.noShort || S.account === 'fund' || kindOf(t) === 'crypto'), fees: S.info?.fees, maxQty: eveOn(t) ? t.eve.maxQty : null };
+}
+
+/** Planer zum Orderticket: Limit-Order zum Einstieg, Stop und Ziel als Bracket (im Einsteiger-Modus nur die Limit-Order) */
+function applyPlan(pl) {
+  setSide(pl.side);
+  v('oType').value = 'limit';
+  v('oPrice').value = dec(pl.entry); v('oPrice')._auto = false;
+  v('oQty').value = String(pl.qty);
+  if (!S.simple) {
+    v('adv').open = true;
+    v('oBracket').checked = true;
+    v('oBKind').value = 'stop';
+    v('oBStop').value = dec(pl.stop);
+    v('oBTp').value = Number.isFinite(pl.target) ? dec(pl.target) : '';
+  }
+  updateTicket();
+  v('ticket').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  toast(S.simple ? `${int(pl.qty)} Stück zu ${kurs(pl.entry)} € vorbereitet. Im Einsteiger-Modus bitte Stop und Ziel nach dem Kauf setzen.` : `${int(pl.qty)} Stück zu ${kurs(pl.entry)} € mit Stop ${kurs(pl.stop)} € und Ziel ${kurs(pl.target)} € vorbereitet – prüfen und selbst absenden.`, 'ok', { title: 'Order vorbereitet' });
 }
 
 /** Positionsgrößen-Rechner (possizeui.js) mit den Werten des Tickets füttern – nur wenn aufgeklappt */
@@ -2181,6 +2222,12 @@ export function initTrade(nav) {
   typeOptions();
   initMarketMap();
   chart = new CandleChart($('#chart'));
+  initChartHub(chart, {
+    request, toast, loggedIn, redraw: () => drawChart(), planCtx, applyPlan,
+    bars: () => rangeBars(), key: () => `${S.symbol}|${range}`,
+    label: (b) => (range === '1T' ? time(b.t) : cd?.level === 'minute' ? `${barLbl(b.day, b.t)} ${time(b.t)}` : barLbl(b.day, b.ts)),
+  });
+  on('drawings', hubRemote);   // Linienalarm ausgelöst: neuer Stand der Zeichnungen
   // Vollbild: die ganze Chart-Karte (Zeitraum, Darstellung, Chart) über die Seite legen
   const fsCard = $('#chart').closest('.card');
   chartFs = fullscreen(fsCard, {
@@ -2289,6 +2336,7 @@ export function initTrade(nav) {
     const a = e.target.closest('[data-act]');
     if (!a) return;
     const act = a.dataset.act;
+    if (act.startsWith('chart') && hubAct(act, a)) return;   // Zeichnen, Unterfenster, Planer, Rückblick (charthub.js)
     if (act === 'trdCap') { $('#sTabBody')?.classList.toggle(`cap-${a.dataset.cap}`); return; }
     if (act === 'stNewsAll') { newsAll = newsAll === S.symbol ? '' : S.symbol; renderStabs(); return; }
     if (act === 'mgrpAll') {
@@ -2374,11 +2422,12 @@ export function initTrade(nav) {
     chartTick();
     if (listShown()) renderMarketList();
     // Market-Maker-Quote (t.eve) kommt mit dem Markt, nicht mit dem Orderbuch: Buch und Ticket aus demselben Stand zeichnen
-    if (stockShown()) { renderStock(); updateTicket(); drawChart(); if (ticker()?.eve) renderBook(); }
+    if (stockShown()) { renderStock(); updateTicket(); drawChart(); hubTick(); if (ticker()?.eve) renderBook(); }
     if (!v('oPrice').value || v('oPrice')._auto) syncTicketDefaults(false);
   });
   sub('account', () => { accPin = { acc: null, id: null }; });   // bewusst gewähltes Konto: neu festhalten (vor dem Neuzeichnen)
-  sub('portfolio account profile government', () => { if (stockShown()) updateTicket(); if (listShown()) renderMarketList(); });
+  sub('portfolio account profile government', () => { if (stockShown()) { updateTicket(); hubTick(); } if (listShown()) renderMarketList(); });
+  sub('profile', () => hubReload());   // An- oder Abmeldung: Zeichnungen aus der richtigen Quelle laden
   sub('pending', renderMyOrders);
   sub('simple', () => { typeOptions(); updateTicket(); });
   syncTicketDefaults(true);

@@ -66,6 +66,9 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS candles (symbol TEXT NOT NULL, t INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (symbol, t));
   CREATE TABLE IF NOT EXISTS season_reviews (player TEXT NOT NULL, season INTEGER NOT NULL, ts INTEGER NOT NULL, data TEXT NOT NULL,
     PRIMARY KEY (player, season));
+  -- Zeichnungen im Kurschart je Spieler und Wert (chartdrawings.js): Trendlinien, Linien, Zonen, Fibonacci, Linienalarme
+  CREATE TABLE IF NOT EXISTS chart_drawings (player TEXT NOT NULL, symbol TEXT NOT NULL, ts INTEGER NOT NULL, data TEXT NOT NULL,
+    PRIMARY KEY (player, symbol));
   -- Eigene Bilder (images.js): Avatare und Firmenlogos, geprüft und neu kodiert im Browser, mit Freigabe durch die Spielleitung
   CREATE TABLE IF NOT EXISTS images (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, owner TEXT NOT NULL, target TEXT,
     sha256 TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, bytes BLOB, status TEXT NOT NULL, reason TEXT,
@@ -165,6 +168,7 @@ export class Store {
       keyDelPlayer: d.prepare('DELETE FROM api_keys WHERE player = ?'),
       reviewSet: d.prepare('INSERT OR REPLACE INTO season_reviews (player, season, ts, data) VALUES (?,?,?,?)'),
       reviewDelPlayer: d.prepare('DELETE FROM season_reviews WHERE player = ?'),
+      drawDelPlayer: d.prepare('DELETE FROM chart_drawings WHERE player = ?'),
       candleSet: d.prepare('INSERT OR REPLACE INTO candles (symbol, t, data) VALUES (?, ?, ?)'),
       candleDelSym: d.prepare('DELETE FROM candles WHERE symbol = ?'),
       candlePrune: d.prepare('DELETE FROM candles WHERE symbol = ? AND t < ?'),
@@ -244,7 +248,7 @@ export class Store {
         metaNow.push([k, str]);
       }
       for (const p of w.players ?? []) q.playerSet.run(p.id, p.name, JSON.stringify(p));
-      for (const id of w.deletedPlayers ?? []) { q.playerDel.run(id); q.ordersDelAcc.run(id); q.sessDelPlayer.run(id); q.keyDelPlayer.run(id); q.reviewDelPlayer.run(id); }
+      for (const id of w.deletedPlayers ?? []) { q.playerDel.run(id); q.ordersDelAcc.run(id); q.sessDelPlayer.run(id); q.keyDelPlayer.run(id); q.reviewDelPlayer.run(id); q.drawDelPlayer.run(id); }
       for (const a of w.accounts ?? []) q.accSet.run(a.id, a.owner, JSON.stringify(a));
       for (const id of w.deletedAccounts ?? []) { q.accDel.run(id); q.ordersDelAcc.run(id); }
       for (const [acc, list] of w.orders ?? []) {
@@ -411,6 +415,19 @@ export class Store {
   apiKeyPurge(before) { this.db.prepare('DELETE FROM api_keys WHERE revoked IS NOT NULL AND revoked < ?').run(before); }
 
   // Zwischenspeicher der Energiedaten (energydata.js): Jahresdateien früherer Jahre und letzter guter Stand
+  // ---------------------------------------------------------------- Zeichnungen im Kurschart (chartdrawings.js)
+  drawingsGet(pid, sym) { return this.db.prepare('SELECT data FROM chart_drawings WHERE player = ? AND symbol = ?').get(String(pid), String(sym))?.data ?? null; }
+  /** data = JSON-Text oder null (löschen) */
+  drawingsSet(pid, sym, data) {
+    if (data === null) this.db.prepare('DELETE FROM chart_drawings WHERE player = ? AND symbol = ?').run(String(pid), String(sym));
+    else this.db.prepare('INSERT OR REPLACE INTO chart_drawings (player, symbol, ts, data) VALUES (?, ?, ?, ?)').run(String(pid), String(sym), Date.now(), String(data));
+  }
+  drawingsSymbols(pid) { return this.db.prepare('SELECT COUNT(*) AS n FROM chart_drawings WHERE player = ?').get(String(pid)).n; }
+  /** Zeilen mit scharfem Linienalarm (Start: Alarme in den Speicher) */
+  drawingsArmed() { return this.db.prepare(`SELECT player, symbol, data FROM chart_drawings WHERE data LIKE '%"st":"armed"%'`).all(); }
+  drawingsOfSymbol(sym) { return this.db.prepare('SELECT player, data FROM chart_drawings WHERE symbol = ?').all(String(sym)); }
+  drawingsDelPlayer(pid) { this.db.prepare('DELETE FROM chart_drawings WHERE player = ?').run(String(pid)); }
+
   energyGet(key) { return this.db.prepare('SELECT body FROM energy_cache WHERE key = ?').get(String(key))?.body ?? null; }
   energySet(key, body) { this.db.prepare('INSERT OR REPLACE INTO energy_cache (key, ts, body) VALUES (?, ?, ?)').run(String(key), Date.now(), String(body)); }
 

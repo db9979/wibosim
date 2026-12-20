@@ -129,6 +129,7 @@ function openMarket(g) {
   try { g.ex.onOpen(); } catch (e) { console.warn('[eröffnung]', e.message); }
   try { g.derivs.onOpen(); } catch (e) { console.warn('[hebel]', e.message); }
   try { g.after.onOpen(); } catch (e) { console.warn('[alarme]', e.message); }
+  try { g.draw?.onOpen(); } catch (e) { console.warn('[linienalarm]', e.message); }
   try { g.predict.onOpen(); } catch (e) { console.warn('[tipps]', e.message); }
   try { g.bat.wk.onOpen(); } catch (e) { console.warn('[montags-tipp]', e.message); }   // Eröffnungskurse für den Montags-Tipp
   // Eröffnungslücke des WIBO-10 zerlegen (nach ex.onOpen: außerbörsliche Kurse sind erledigt); über openGapWarnPct Meldung an die Spielleitung und Marktereignis (opengap.js)

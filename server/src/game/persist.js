@@ -37,6 +37,7 @@ import { TradeJournal } from '../tradejournal.js';
 import { Portrait } from '../portrait.js';
 import { Predict } from '../predict.js';
 import { AfterHours, repairWeekRecaps } from '../afterhours.js';
+import { ChartDrawings } from '../chartdrawings.js';
 import { Analyses } from '../analyses.js';
 import { Causes } from '../causes.js';
 import { MarketWhy } from '../marketwhy.js';
@@ -198,6 +199,7 @@ export function load(g) {
   g.tradeJournal = new TradeJournal(g);             // Auswertung der eigenen Trades (tradejournal.js)
   g.predict = new Predict(g, meta.predict);
   g.after = new AfterHours(g, meta.after);
+  g.draw = new ChartDrawings(g);                    // Zeichnungen und Linienalarme im Kurschart (chartdrawings.js, eigene Tabelle)
   g.analyses = new Analyses(g, meta.analyses);
   g.causes = new Causes(g, meta.causes);
   g.wibo = new WiboNews(g, meta.wibo);   // Wiborien-Fassung echter Meldungen; Originale nur im Server (wibonews.js)

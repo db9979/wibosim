@@ -5006,7 +5006,8 @@ body.prt-open { overflow: hidden; }
 html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: none; }
 .card.cc-fs { position: fixed; inset: 0; z-index: 81; margin: 0; border-radius: 0; display: flex; flex-direction: column; background: var(--panel);
   padding: max(6px, var(--safe-t, 0px)) max(6px, var(--safe-r, 0px)) max(6px, var(--safe-b, 0px)) max(6px, var(--safe-l, 0px)); }
-.card.cc-fs > :not(.chart-bar):not(.chart-wrap) { display: none; }
+.card.cc-fs > :not(.chart-bar):not(.chart-wrap):not(.cc-panel) { display: none; }
+.card.cc-fs > .cc-panel { flex: none; max-height: 40vh; overflow-y: auto; }
 .card.cc-fs .chart-bar { flex: none; padding-top: 6px; }
 .card.cc-fs .chart-bar .seg { margin-bottom: 0; }
 .card.cc-fs .chart-wrap { flex: 1 1 auto; height: auto; min-height: 0; margin: 0; }
@@ -5018,6 +5019,85 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
   .card.cc-fs .chart-bar .chart-stats, .card.cc-fs .chart-bar .chart-note { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .cc-ctl { transition: none; } }
+
+/* ---------- Kurschart-Werkzeuge: Unterfenster, Zeichnen, Chance-Risiko-Planer, Rückblick (charthub.js), Orderbuch-Schieflage */
+.stock-col .chart-wrap { height: calc(360px + var(--cc-panes, 0) * 74px); }
+.stock-col .chart-wrap:has(> .cc-evl:not(:empty)) { height: calc(392px + var(--cc-panes, 0) * 74px); }
+.cc-pop-h { margin: 6px 10px 2px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.cc-osc-set { margin: 4px 4px 0; border-top: 1px solid var(--line); padding-top: 4px; }
+.cc-osc-set > summary { cursor: pointer; padding: 6px; font-size: 13px; color: var(--accent); }
+#ccOscBody { display: grid; gap: 8px; max-height: min(50vh, 360px); overflow-y: auto; padding: 2px 6px 6px; max-width: 320px; }
+.cc-osc-row p { margin: 2px 0; }
+.cc-osc-in { display: flex; gap: 8px; flex-wrap: wrap; }
+.cc-osc-in label { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.cc-osc-in input { width: 58px; min-height: 32px; }
+.cc-draw-pop button::after { display: none; }
+.cc-draw-pop button[aria-pressed="true"] { background: var(--row-hover); color: var(--accent); }
+.cc-draw-pop .ico { width: 18px; height: 18px; }
+.cc-draw-pop .cc-draw-clear { color: var(--down); border-top: 1px solid var(--line); border-radius: 0; margin-top: 4px; }
+.cc-draw-pop .cc-draw-help { color: var(--accent); font-size: 13px; }
+#ccPlanBtn[aria-pressed="true"], #ccReplayBtn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.cc-hint { position: absolute; left: 8px; right: 70px; top: 6px; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px;
+  background: var(--panel-glass); border: 1px solid var(--accent); border-radius: var(--r-sm); font-size: 13px; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+.cc-hint[hidden], .cc-sel[hidden] { display: none; }
+.cc-hint span { flex: 1 1 auto; min-width: 0; }
+.cc-hint { pointer-events: none; }   /* Antippen geht durch den Hinweis hindurch auf den Chart */
+.cc-hint button { pointer-events: auto; }
+.cc-sel { position: absolute; left: 8px; top: 6px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - 76px); padding: 5px 6px 5px 10px;
+  background: var(--panel-glass); border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 13px; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+.cc-sel select { min-height: 32px; max-width: 210px; font-size: 13px; }
+.cc-sel .cc-del { color: var(--down); }
+.cc-al-st { white-space: nowrap; font-size: 12px; color: var(--accent); }
+.cc-al-st.fired { color: var(--gold); }
+.cc-x { width: 32px; height: 32px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; }
+.cc-x:hover { color: var(--text); background: var(--row-hover); }
+.cc-panel { margin: 0 6px 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-soft, transparent); }
+.cc-panel[hidden] { display: none; }
+.cc-plan-h, .cc-rp-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cc-plan-h .cc-x, .cc-rp-h .cc-x { margin-left: auto; }
+.cc-plan-in { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 6px 0; }
+.cc-plan-in .field { margin: 0; display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+.cc-plan-in input { min-height: 36px; width: 100%; }
+.cc-pl-target span { color: var(--up); }
+.cc-pl-stop span { color: var(--down); }
+.cc-plan-r { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin: 4px 0; }
+.cc-plan-r i { color: var(--muted); font-style: normal; }
+.cc-crv { font-weight: 700; }
+.cc-plan-act { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 2px; }
+.cc-plan-note { margin: 4px 0 0; }
+.cc-rp-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.cc-rp-ctl input[type="range"] { flex: 1 1 140px; min-width: 120px; }
+.cc-rp-ctl select { min-height: 32px; }
+.cc-rp-pos { flex: 1 1 100%; }
+.cc-rp-list { margin: 4px 0 0; padding-left: 18px; }
+.cc-rp-res p { margin: 4px 0; }
+.skew { padding: 6px 12px 8px; border-bottom: 1px solid var(--line); }
+.skew[hidden] { display: none; }
+.skew-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.skew-t { font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+.skew-t .gl-i { border: 1px solid var(--line); border-radius: 50%; width: 20px; height: 20px; padding: 0; background: none; line-height: 18px; }
+.skew-sel select { min-height: 30px; font-size: 12px; }
+.skew-chk { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); }
+.skew-bar { position: relative; height: 8px; margin: 8px 0 4px; border-radius: 4px; background: linear-gradient(90deg, var(--down) 0%, var(--line) 42%, var(--line) 58%, var(--up) 100%); opacity: .85; }
+.skew-mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+.skew-mk { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--panel); border: 2px solid var(--text); transition: left .3s ease-out; }
+.skew-bar[data-side="buy"] .skew-mk { border-color: var(--up); }
+.skew-bar[data-side="sell"] .skew-mk { border-color: var(--down); }
+.skew-l { display: flex; justify-content: space-between; gap: 8px; }
+.skew-w { text-align: center; }
+.skew-help { margin: 6px 0 0; }
+@media (prefers-reduced-motion: reduce) { .skew-mk { transition: none; } }
+@media (max-width: 760px) {
+  .stock-col .chart-wrap { height: calc(240px + var(--cc-panes, 0) * 80px); }
+  .stock-col .chart-wrap:has(> .cc-evl:not(:empty)) { height: calc(276px + var(--cc-panes, 0) * 80px); }
+  .cc-rp-h > .muted { order: 5; flex-basis: 100%; }
+  .cc-plan-in { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cc-sel { max-width: calc(100% - 16px); }
+  .cc-sel select { max-width: 100%; }
+  .cc-hint { right: 8px; }
+  .cc-draw-pop { min-width: 230px; }
+}
+.stock-col .card.cc-fs .chart-wrap, .stock-col .card.cc-fs .chart-wrap:has(> .cc-evl:not(:empty)) { height: auto; }   /* Vollbild: Höhe aus dem Flex-Layout */
 
 /* ---------- Meine Firma (Spielerfirmen): Gründungsassistent, Firmenkopf, Vorstand, Gründer-Kennzeichen */
 #v-gruender .card-h { flex-wrap: wrap; row-gap: 6px; }

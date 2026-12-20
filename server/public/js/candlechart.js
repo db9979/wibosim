@@ -7,6 +7,8 @@ import { num, time, date, compact } from './util.js';
 import { ZoomCtl } from './chartzoom.js';
 import { tickDec } from './ticksize.js';   // Nachkommastellen nach Kursraster
 import { EVENT_KINDS, clusterMarks } from './chartevents.js';   // Ereignismarker auf der Zeitachse
+import { oscPanes } from './chartosc.js';      // Unterfenster: RSI, MACD, Stochastik, ATR (nur bei neuen Daten gerechnet)
+import { drawPanes } from './chartpanes.js';
 import {
   visibleRange, indexAt, xOf, aggregate, bucketSize, priceRange, scaleRange, niceStep, stepDecimals,
   timeTicks, tickEvery, smaInto, bollingerInto, recalcFrom, headKeys, droppedFront, isFull, barKey, glideAt, glideTo,
@@ -92,6 +94,8 @@ function roundRect(ctx, x, y, w, h, r) {
  *       levels [{p, kind: 'stop'|'tp'|'limit', side, label, tip}] aktive eigene Orders als Linien,
  *       events [{i, kind, items [{title, text?}]}] Ereignisse (chartevents.js) als antippbare Marken in einer Leiste über der Zeitachse,
  *       baseLabel (Text zur Veränderung im Tooltip, Standard „im Zeitraum“),
+ *       osc (Einstellungen der Unterfenster, chartosc.js cleanOsc), panes [Unterfenster von außen, z. B. Orderbuch-Schieflage],
+ *       overlay(ctx, G, layer) (zeichnet Zusätzliches: layer 'plot' in der Kursfläche, 'axis' an der Preisachse; G = Lage, auch als chart.geom),
  *       liveBar (letzte Kerze läuft noch: Anzeige-Zwischenkurse bewegen auch sie), minBars (Mindestanzahl sichtbarer Balken), res {ms, levels [ms grob → fein], from {ms: erste Zeit}, base (Kerzenlänge des Spiels; gröbere Stufen sind gebündelt), max (höchstens
  *       so viele Kerzen im Bild, sonst gröber bündeln), full (Stufe für „Alles“), onRes(ms, win)}:
  *       Kerzenlänge der Balken und mögliche Auflösungen; beim Zoomen bittet der Chart per onRes um eine andere,
@@ -201,6 +205,7 @@ export class CandleChart {
     }
     for (const k of Object.keys(this.ind)) this.ind[k].from = Math.min(this.ind[k].from, rf);
     this.bars = bars; this.opt = opt; this.n0 = n; this.head = headKeys(bars); this.resMs = ms;
+    this.seq = (this.seq ?? 0) + 1;   // neue Daten: Unterfenster bei Bedarf neu rechnen (panes())
     if (this.snap && n) { this.fade = { img: this.snap.img, w: this.snap.w, h: this.snap.h, t0: performance.now() }; this.snap = null; }
     this.disp = null;          // echter Kurs: ein Anzeige-Zwischenstand gilt nur bis zum nächsten echten Takt
     this.retarget(same);
@@ -371,6 +376,13 @@ export class CandleChart {
     if (on.bb && I.bb.from < n) { bollingerInto(bars, 20, 2, I.bb.a, I.bb.from); I.bb.from = n; }
   }
 
+  /** Unterfenster für die aktuellen Daten (nur neu gerechnet, wenn sich Kerzen, Einstellungen oder fremde Fenster ändern) */
+  panes() {
+    const o = this.opt, key = `${this.seq}|${JSON.stringify(o.osc ?? null)}`;
+    if (this.pc?.key !== key) this.pc = { key, list: o.osc ? oscPanes(this.bars, o.osc) : [] };
+    return [...this.pc.list, ...(o.panes ?? [])];
+  }
+
   draw() {
     const c = this.c;
     if (!c.isConnected) { this.ro.disconnect(); this.io?.disconnect(); this.zoom.destroy(); charts.delete(this); return; }
@@ -423,7 +435,11 @@ export class CandleChart {
     const timeH = 22;
     const evs = (o.events ?? []).filter((e) => e.i >= 0 && e.i < n);
     const evH = evs.length ? 34 : 0;   // Ereignisleiste zwischen Kursfläche und Zeitachse
-    const plotW = Math.max(20, w - axisW), plotH = h - timeH - evH;
+    // Unterfenster (Oszillatoren) zwischen Kursfläche und Ereignisleiste
+    const panes = this.panes();
+    const ph = panes.length ? Math.max(40, Math.min(84, Math.floor(((h - timeH - evH) * 0.42) / panes.length))) : 0;
+    const oscH = ph * panes.length;
+    const plotW = Math.max(20, w - axisW), plotH = h - timeH - evH - oscH;
     // Übergang nach Zeitraumwechsel: neue Kurve zeichnet sich von links ein, das alte Bild blendet aus
     const fd = this.fade && this.fade.w === c.width && this.fade.h === c.height ? this.fade : null;
     const fp = fd ? Math.min(1, (performance.now() - fd.t0) / FADE_MS) : 1;
@@ -477,7 +493,7 @@ export class CandleChart {
     const lw = ctx.measureText(xl(lastBar)).width;
     const every = tickEvery(slot, lw + 22);
     const xTicks = timeTicks(from, to, every);
-    for (const i of xTicks) { const xx = snap(X(i)); if (xx < 0 || xx > plotW) continue; ctx.beginPath(); ctx.moveTo(xx, 0); ctx.lineTo(xx, plotH); ctx.stroke(); }
+    for (const i of xTicks) { const xx = snap(X(i)); if (xx < 0 || xx > plotW) continue; ctx.beginPath(); ctx.moveTo(xx, 0); ctx.lineTo(xx, plotH + oscH); ctx.stroke(); }
 
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, plotW, plotH); ctx.clip();
@@ -670,20 +686,28 @@ export class CandleChart {
       }
     }
 
+    // ---- Zusätzliches von außen (Zeichnungen, Chance-Risiko-Zonen, Rückblick): in der Kursfläche
+    const G = { X, xAt: (f) => ((f - v.a) / span) * plotW, fAt: (x) => v.a + (x / plotW) * span, y, pAt, plotW, plotH, padT, priceBot, from, to, n, k, v, bars: real,
+      col, alpha, hair, snap, dpr, w, h, axisW, font: FONT, mono: MONO, lastP, lo, hi, roundRect: (...a) => roundRect(ctx, ...a) };
+    this.geom = G;
+    if (o.overlay) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, plotW, plotH); ctx.clip(); try { o.overlay(ctx, G, 'plot'); } catch (e) { console.error('[chart overlay]', e); } ctx.restore(); ctx.font = FONT; ctx.setLineDash([]); ctx.lineWidth = 1; ctx.globalAlpha = 1; }
+    // ---- Unterfenster (Oszillatoren)
+    if (oscH) drawPanes(ctx, panes, { top: plotH, ph, plotW, axisW, from, to, k, n, X, bw, col, alpha, font: FONT, mono: MONO, hair, snap,
+      hover: this.hoverPt && this.hoverPt.x >= 0 && this.hoverPt.x < plotW ? Math.max(from, Math.min(to - 1, indexAt(v, this.hoverPt.x, plotW, n))) : null });
     // ---- Achsen: Trennlinie, Preisbeschriftung, Zeitbeschriftung
     ctx.strokeStyle = col.line; ctx.lineWidth = hair;
-    ctx.beginPath(); ctx.moveTo(snap(plotW), 0); ctx.lineTo(snap(plotW), plotH); ctx.moveTo(0, snap(plotH)); ctx.lineTo(w, snap(plotH)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(snap(plotW), 0); ctx.lineTo(snap(plotW), plotH + oscH); ctx.moveTo(0, snap(plotH)); ctx.lineTo(w, snap(plotH)); ctx.stroke();
     // Teilstriche: kurz an Preis- und Zeitachse, damit Raster und Beschriftung sichtbar zusammengehören
     ctx.beginPath();
     for (const [, yy] of yTicks) { ctx.moveTo(snap(plotW), snap(yy)); ctx.lineTo(snap(plotW) + 4, snap(yy)); }
-    const tickY = plotH + evH;
+    const tickY = plotH + oscH + evH;
     for (const i of xTicks) { const xx = snap(X(i)); if (xx < 0 || xx > plotW) continue; ctx.moveTo(xx, snap(tickY)); ctx.lineTo(xx, snap(tickY) + 4); }
     ctx.stroke();
     // ---- Ereignisleiste: dezentes Band, Marken als Knöpfe darüber (placeEvents); gewählte Marke als Linie durch den Chart
     if (evH) {
       ctx.fillStyle = alpha(col.text, 0.06);
-      ctx.fillRect(0, plotH + 1, plotW, evH - 1);
-      ctx.strokeStyle = col.line; ctx.beginPath(); ctx.moveTo(0, snap(plotH + evH)); ctx.lineTo(plotW, snap(plotH + evH)); ctx.stroke();
+      ctx.fillRect(0, plotH + oscH + 1, plotW, evH - 1);
+      ctx.strokeStyle = col.line; ctx.beginPath(); ctx.moveTo(0, snap(plotH + oscH + evH)); ctx.lineTo(plotW, snap(plotH + oscH + evH)); ctx.stroke();
       // senkrechte Hilfslinien je Ereignis (schwach), die gewählte deutlich
       const sel = new Set(this.evSel ?? []);
       for (const e of evs) {
@@ -692,10 +716,10 @@ export class CandleChart {
         const on = sel.has(e.i);
         if (!on && e.kind !== 'earnings' && e.kind !== 'split' && e.kind !== 'dividend') continue;
         ctx.strokeStyle = alpha(on ? col.fg : col.text, on ? 0.6 : 0.22); ctx.setLineDash(on ? [] : [2, 4]);
-        ctx.beginPath(); ctx.moveTo(snap(xx), padT); ctx.lineTo(snap(xx), plotH + 4); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(snap(xx), padT); ctx.lineTo(snap(xx), plotH + oscH + 4); ctx.stroke(); ctx.setLineDash([]);
       }
     }
-    if (evH) this.placeEvents(evs, X, plotW, plotH + 1, this.opt.tipTitle ?? xl);
+    if (evH) this.placeEvents(evs, X, plotW, plotH + oscH + 1, this.opt.tipTitle ?? xl);
     else if (this.evLayer && this.evKey) { this.evLayer.innerHTML = ''; this.evKey = ''; this.evGroups = []; if (this.evPop) this.evPop.hidden = true; }
     // Marken rechts in Rangfolge: letzter Kurs (farbig), indikativer Preis, Vortagesschluss – überlappen sie (schmaler
     // Chart, Kurse nah beieinander), wird die nachrangige knapp versetzt oder weggelassen (placeTags)
@@ -712,7 +736,7 @@ export class CandleChart {
     for (const i of xTicks) {
       const xx = X(i), s = xl(all[i]), tw = ctx.measureText(s).width;
       if (xx - tw / 2 < 2 || xx + tw / 2 > plotW - 2) continue;
-      ctx.fillText(s, xx, plotH + evH + timeH / 2 + 1);
+      ctx.fillText(s, xx, plotH + oscH + evH + timeH / 2 + 1);
     }
     // ---- Marken rechts: letzter Kurs (farbig), indikativer Preis, Vortagesschluss
     const tag = (p, bg, fg, label, outline = false, at = null) => {
@@ -735,6 +759,7 @@ export class CandleChart {
       else if (t.k === 'ind') tag(t.p, col.gold, col.onSignal, `≈${num(t.p, tickDec(t.p))}`, false, t.y);
       else tag(t.p, trend, col.onSignal, Number.isFinite(realLast) ? num(realLast, tickDec(realLast)) : undefined, false, t.y);
     }
+    if (o.overlay) { try { o.overlay(ctx, G, 'axis'); } catch (e) { console.error('[chart overlay]', e); } ctx.font = FONT; ctx.setLineDash([]); ctx.lineWidth = 1; ctx.globalAlpha = 1; }
 
     // ---- Fadenkreuz mit Preis- und Zeitmarke
     const hp = this.hoverPt;
@@ -744,20 +769,21 @@ export class CandleChart {
       hi_ = Math.max(from, Math.min(to - 1, i));
       const b = real[hi_];
       const cx = snap(X(hi_));
+      const inPane = !line && hp.y > plotH;   // Zeiger im Unterfenster: kein Preis-Fadenkreuz
       const yy = Math.max(0, Math.min(plotH, line ? y(all[hi_].c) : hp.y));
       ctx.strokeStyle = col.text; ctx.lineWidth = hair; ctx.setLineDash([4, 4]);
-      ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, plotH); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, snap(yy)); ctx.lineTo(plotW, snap(yy)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, plotH + oscH); ctx.stroke();
+      if (!inPane) { ctx.beginPath(); ctx.moveTo(0, snap(yy)); ctx.lineTo(plotW, snap(yy)); ctx.stroke(); }
       ctx.setLineDash([]);
       if (line) { ctx.fillStyle = trend; ctx.strokeStyle = col.bg; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, y(all[hi_].c), 4, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1; }
-      tag(line ? b.c : pAt(yy), col.crossBg, col.crossFg, num(line ? b.c : pAt(yy), Math.max(2, dec)));
+      if (!inPane) tag(line ? b.c : pAt(yy), col.crossBg, col.crossFg, num(line ? b.c : pAt(yy), Math.max(2, dec)));
       const tt = o.tipTitle ? o.tipTitle(b) : xl(b);
       ctx.font = `600 ${FONT}`;
       const tw = ctx.measureText(tt).width + 14;
       const bx = Math.max(0, Math.min(plotW - tw, cx - tw / 2));
-      roundRect(ctx, bx, plotH + evH + 2, tw, timeH - 4, 3); ctx.fillStyle = col.crossBg; ctx.fill();
+      roundRect(ctx, bx, plotH + oscH + evH + 2, tw, timeH - 4, 3); ctx.fillStyle = col.crossBg; ctx.fill();
       ctx.fillStyle = col.crossFg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(tt, bx + tw / 2, plotH + evH + timeH / 2 + 1);
+      ctx.fillText(tt, bx + tw / 2, plotH + oscH + evH + timeH / 2 + 1);
       ctx.font = FONT;
       // Tooltip am Fadenkreuz: Zeit, Kurs, Veränderung zum Vorbalken und seit Beginn des Zeitraums, dazu eigene Trades
       // und Orders unter dem Zeiger
