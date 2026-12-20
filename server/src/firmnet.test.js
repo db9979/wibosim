@@ -139,7 +139,7 @@ test('Mentor: Anfrage und Annahme, höchstens zwei Mentees, Schutz vor Zweitkont
   const S3 = await startup(g, { sector: 'consumer' });
   // nur wer schon eine frühere Saison oder einen Börsengang hinter sich hat
   assert.throws(() => NET.mentorAct(g.firm, S1.p, { op: 'ask', to: S2.pf.symbol }), /früheren Saison/);
-  assert.throws(() => NET.mentorAct(g.firm, M.p, { op: 'ask', to: S1.pf.symbol }), /Nur ein Startup/);
+  assert.throws(() => NET.mentorAct(g.firm, M.p, { op: 'ask', to: S1.pf.symbol }), /Nur eine nicht notierte Firma/);
   for (const S of [S1, S2]) {
     NET.mentorAct(g.firm, S.p, { op: 'ask', to: M.pf.symbol });
     assert.throws(() => NET.mentorAct(g.firm, S.p, { op: 'ask', to: M.pf.symbol }), /schon eine Anfrage/);

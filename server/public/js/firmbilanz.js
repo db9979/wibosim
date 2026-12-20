@@ -139,8 +139,20 @@ export function bilanzHtml(f) {
     </div>
     ${a.ledger ? '' : '<p class="small muted">Die Bilanz läuft noch im Schatten: Maßgeblich für Note und Kurs ist bis zur Umstellung das alte Modell.</p>'}
     ${br}
-    ${a.anl?.length ? `<details class="fb-anl"><summary class="small">Anlagenspiegel (größte Posten)</summary><table class="firm-t"><thead><tr><th>Anlage</th><th class="num">Buchwert</th><th class="num">Restdauer</th></tr></thead><tbody>${a.anl.map((x) => `<tr><td>${esc(x.what)}</td><td class="num">${mio(x.book)}</td><td class="num">${esc(String(x.left))} von ${esc(String(x.life))} Quartalen</td></tr>`).join('')}</tbody></table></details>` : ''}
+    ${magHtml(a.mag)}
+    ${a.anl?.length ? `<details class="fb-anl"><summary class="small">Anlagenspiegel (größte Posten)</summary><table class="firm-t"><thead><tr><th>Anlage</th><th class="num">Buchwert</th><th class="num">Restdauer</th></tr></thead><tbody>${a.anl.map((x) => `<tr><td>${esc(x.what)}</td><td class="num">${mio(x.book)}</td><td class="num">${x.keep ? 'keine planmäßige Abschreibung' : `${esc(String(x.left))} von ${esc(String(x.life))} Quartalen`}</td></tr>`).join('')}</tbody></table></details>` : ''}
     ${help('Aktiva zeigen, was die Firma besitzt (Anlagen, Vorräte, Forderungen, Kasse), Passiva, woher das Geld kommt (Eigenkapital, Kredite, Anleihen, Lieferanten). Beide Seiten sind immer gleich groß. Investitionen in Standorte, Lager, Fuhrpark und Langzeitprojekte stehen als Anlagen in der Bilanz und werden über ihre Nutzungsdauer abgeschrieben; der Hebel „Verschuldung“ nimmt echte Kredite auf, die der Autopilot investiert oder als Kasse hält.')}`, { cls: 'fb-card' });
+}
+
+// Paket 6: Größenordnungen der Bilanz gegen das übliche Band der Branche
+const BAND_TXT = { unter: 'unter dem Üblichen', im: 'wie die Branche', ueber: 'über dem Üblichen' };
+const pct1 = (x) => `${de(x * 100, 1)} %`;
+function magHtml(m) {
+  if (!m?.rows?.length) return '';
+  const rows = m.rows.filter((r) => r.v != null).map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${pct1(r.v)}</td><td class="num muted">${r.lo == null ? '–' : `${de(r.lo * 100)} bis ${de(r.hi * 100)} %`}</td><td>${r.band ? `<span class="${r.band === 'im' ? 'up' : 'warn'}">${esc(BAND_TXT[r.band])}</span>` : ''}</td></tr>`).join('');
+  return `<details class="fb-anl"><summary class="small">Größenordnungen gegen die Branche</summary><table class="firm-t"><thead><tr><th>Kennzahl</th><th class="num">ihr</th><th class="num">üblich</th><th></th></tr></thead><tbody>${rows}
+    ${m.cashDays != null ? `<tr><td>Kasse in Tagen der Kosten</td><td class="num">${de(m.cashDays)}</td><td class="num muted">mindestens ${de(m.cashMin)}</td><td></td></tr>` : ''}</tbody></table>
+    <p class="small muted">${m.from ? `Aus den letzten ${de(m.from)} Quartalsberichten, aufs Jahr gerechnet.` : 'Aus dem Plan, bis der erste Quartalsbericht vorliegt.'} Je Umsatz eines Jahres. Die Eigenkapitalquote liegt oft darüber: Das Eigenkapital folgt dem Wert der Firma, Kredite nimmt sie nur nach dem Hebel „Verschuldung“ auf.</p></details>`;
 }
 
 function flowRows(x) {
@@ -168,6 +180,12 @@ const LIQ_TXT = { ok: 'gesichert', knapp: 'knapp', luecke: 'Kreditlinie überzog
 const LIQ_CLS = { ok: 'up', knapp: 'warn', luecke: 'down' };
 const days = (n) => `${de(n)} Handelstag${n === 1 ? '' : 'e'}`;
 const daysD = (n) => `${de(n)} Handelstag${n === 1 ? '' : 'en'}`;   // Dativ: „von 12 Handelstagen“
+/** Paket 6: Warnung „Dividende aus Kreditlinie“ (erklärte Dividende über der Kasse oberhalb der Mindestkasse, oder zuletzt so gezahlt) */
+function divWarn(p) {
+  if (p?.div?.rcf > 0) return `<p class="note small warn"><b>Dividende aus Kreditlinie:</b> Die erklärte Dividende von ${mio(p.div.due)} übersteigt die Kasse über der Mindestkasse; etwa ${mio(p.div.rcf)} davon zahlt die Kreditlinie. Eine niedrigere Ausschüttung schont die Liquidität.</p>`;
+  if (p?.divRcf?.rcf > 0) return `<p class="note small warn"><b>Dividende aus Kreditlinie:</b> Von der zuletzt gezahlten Dividende (${mio(p.divRcf.div)}) trug die Kreditlinie etwa ${mio(p.divRcf.rcf)}.</p>`;
+  return '';
+}
 /** Karte „Liquidität“ (Stufe 5): Reserve, Kreditlinie, Zahlungsziele, Investition nach Kapazität, Fall mit Frist */
 export function liqHtml(f) {
   const l = f.acc?.liq;
@@ -178,10 +196,13 @@ export function liqHtml(f) {
   const hist = (l.hist ?? []).map((h) => `<p class="small"><b>${esc(h.label ?? '')}</b>: Bedarf ${mio(h.need)} · Erweiterung geplant ${mio(h.exp ?? 0)} · investiert ${mio(h.inv)} · Zahlungsziel Kundschaft ${de(h.dso)} Tage, Lieferanten ${de(h.dpo)} Tage</p>`).join('');
   return card('firmLiquiditaet', `Liquidität <span class="badge-s ${c ? 'halt' : ''}">${esc(LIQ_TXT[l.state] ?? l.state)}</span>`, `
     ${c ? `<p role="alert"><b>Zahlungsunfähigkeit droht:</b> Die Kreditlinie ist um ${mio(l.gap)} überzogen. Die Bank duldet das bis Handelstag ${de(c.due)} (noch ${days(Math.max(0, c.left))}) gegen ${de(l.pen * 100)} % Überziehungszins${c.ext ? '; die Frist wurde schon einmal verlängert' : `; ist die Lücke zur Frist mindestens halbiert, verlängert sie einmal um ${days(l.ext)}`}. Ohne Abhilfe prüft sie zur Frist die Umschuldung, sonst verkauft sie Anlagen; reicht beides nicht, ist die Firma zahlungsunfähig.</p>${opts}${f.isFounder ? '' : '<p class="note small">Entscheiden kann nur der Gründer.</p>'}` : ''}
+    ${divWarn(l.p6)}
     <dl class="fi-cash">
       <div><dt>Kasse</dt><dd class="num">${mio(l.cash)}</dd></div>
       <div><dt>Kreditlinie gezogen</dt><dd class="num">${mio(l.rcf)} <small class="muted">von ${mio(l.max)}</small></dd></div>
       <div class="tot"><dt>Reserve <small class="muted">Kasse und freie Linie</small></dt><dd class="num ${LIQ_CLS[l.state] ?? ''}">${mio(l.reserve)}</dd></div>
+      ${l.p6 ? `<div><dt>Mindestkasse <small class="muted">${l.p6.minDays != null ? `Kosten von ${de(l.p6.minDays)} Kalendertagen, ` : ''}übliche Größe der Branche</small></dt><dd class="num ${l.cash + 1 < l.p6.minCash ? 'warn' : ''}">${mio(l.p6.minCash)}</dd></div>` : ''}
+      ${l.p6?.res > 0 ? `<div><dt>Reserve aus dem Börsengang <small class="muted">bleibt Kasse</small></dt><dd class="num">${mio(l.p6.res)}</dd></div>` : ''}
       ${l.days != null ? `<div><dt>Reicht für die Kosten von</dt><dd class="num">etwa ${daysD(Math.max(0, l.days))}</dd></div>` : ''}
       <div><dt>Forderungen an Kundschaft</dt><dd class="num">${mio(l.ford)} <small class="muted">${de(l.dso)} Tage Umsatz</small></dd></div>
       <div><dt>Verbindlichkeiten bei Lieferanten</dt><dd class="num">${mio(l.lul)} <small class="muted">${de(l.dpo)} Tage Einkauf</small></dd></div>

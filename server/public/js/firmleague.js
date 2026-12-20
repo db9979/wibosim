@@ -12,7 +12,7 @@ import { sPct } from './firmfmt.js';
 import { councilHtml } from './firmnet.js';   // Wirtschaftsrat von Wiborien
 const eurDe = (x) => `${Number(x ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 0 })} €`;
 
-const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
+const STATUS = { startup: 'nicht notiert', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const markTile = (sym, name, o, size = 24) => `<svg class="tlogo firm-logo" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${markSvg(sym, name, o)}</svg>`;
 
 /** Abstand zum nächsten Platz (Punkte), damit sichtbar wird, was fehlt */

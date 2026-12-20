@@ -249,7 +249,7 @@ export function mentorAct(F, p, o = {}) {
   if (!cfg.mentor) throw new Error('Mentoring ist derzeit abgeschaltet');
   if (op === 'ask') {
     const pf = F.founderFirm(p);
-    if (pf.status !== 'startup') throw new Error('Nur ein Startup (vor dem Börsengang) kann einen Mentor suchen');
+    if (pf.status !== 'startup') throw new Error('Nur eine nicht notierte Firma (vor dem Börsengang) kann einen Mentor suchen');
     const mf = F.bySymbol(String(o.to ?? ''));
     if (!mf || mf === pf) throw new Error('Mentorfirma nicht gefunden');
     const why = mentorWhy(F, mf);
@@ -257,12 +257,12 @@ export function mentorAct(F, p, o = {}) {
     if (mf.holders[p.id] || pf.holders[mf.owner]) throw new Error('Beteiligte der eigenen Firma können nicht Mentor sein');
     const bad = abuseWhy(F, p.id, mf.owner);
     if (bad) { if (/Börsenaufsicht/.test(bad)) report(F, pf, `Mentoring-Anfrage ${pf.name} → ${mf.name}`); throw new Error(bad); }
-    if (pairOfMentee(F, pf.id)) throw new Error('Euer Startup hat bereits einen Mentor');
+    if (pairOfMentee(F, pf.id)) throw new Error('Eure Firma hat bereits einen Mentor');
     if (net.mentor.reqs.some((x) => x.firm === pf.id)) throw new Error('Es liegt schon eine Anfrage von euch vor');
-    if (pairsOf(F, mf.owner).length >= cfg.mentorMax) throw new Error(`${mf.ownerName} betreut schon ${cfg.mentorMax} Startups`);
+    if (pairsOf(F, mf.owner).length >= cfg.mentorMax) throw new Error(`${mf.ownerName} betreut schon ${cfg.mentorMax} Firmen`);
     const r = { id: uid(3), fromPid: p.id, fromName: p.name, firm: pf.id, firmName: pf.name, toPid: mf.owner, toFirm: mf.id, toName: mf.ownerName, day: g.day };
     net.mentor.reqs.push(r);
-    g.notify?.(mf.owner, { kind: 'firm', title: `Mentoring-Anfrage von ${p.name}`, text: `${pf.name} bittet dich, das Startup als Mentor zu begleiten. Annehmen oder ablehnen unter „Meine Firma“ → Geschäft → Partner.`, action: { view: 'gruender' } });
+    g.notify?.(mf.owner, { kind: 'firm', title: `Mentoring-Anfrage von ${p.name}`, text: `${pf.name} bittet dich, die Firma bis zum Börsengang als Mentor zu begleiten. Annehmen oder ablehnen unter „Meine Firma“ → Geschäft → Partner.`, action: { view: 'gruender' } });
   } else if (op === 'accept' || op === 'decline') {
     const r = net.mentor.reqs.find((x) => x.id === String(o.id ?? '') && x.toPid === p.id);
     if (!r) throw new Error('Anfrage nicht gefunden');
@@ -270,15 +270,15 @@ export function mentorAct(F, p, o = {}) {
     if (op === 'accept') {
       const mf = F.get(r.toFirm), pf = F.get(r.firm);
       if (!mf || mf.owner !== p.id || mentorWhy(F, mf).length) throw new Error('Du kannst derzeit nicht Mentor sein');
-      if (!pf || pf.status !== 'startup') throw new Error('Das Startup ist nicht mehr vor dem Börsengang');
+      if (!pf || pf.status !== 'startup') throw new Error('Die Firma ist nicht mehr vor dem Börsengang');
       const bad = abuseWhy(F, p.id, pf.owner);
       if (bad) { if (/Börsenaufsicht/.test(bad)) report(F, mf, `Mentoring ${mf.name} → ${pf.name}`); throw new Error(bad); }
-      if (pairOfMentee(F, pf.id)) throw new Error('Das Startup hat inzwischen einen Mentor');
+      if (pairOfMentee(F, pf.id)) throw new Error('Die Firma hat inzwischen einen Mentor');
       if (pairsOf(F, p.id).length >= cfg.mentorMax) throw new Error(`Höchstens ${cfg.mentorMax} Mentees gleichzeitig`);
       const pair = { id: uid(3), mentorPid: p.id, mentorName: p.name, mentorFirm: mf.id, menteePid: pf.owner, menteeName: pf.ownerName, menteeFirm: pf.id, day: g.day, season: g.season.n, reports0: pf.reports ?? 0 };
       net.mentor.pairs.push(pair);
       net.mentor.reqs = net.mentor.reqs.filter((x) => x.firm !== pf.id);
-      F.logDecision(pf, { kind: 'partner', text: `${p.name} (${mf.name}) begleitet das Startup als Mentor` });
+      F.logDecision(pf, { kind: 'partner', text: `${p.name} (${mf.name}) begleitet die Firma als Mentor` });
       g.notify?.(pf.owner, { kind: 'firm', title: 'Mentor zugesagt', text: `${p.name} begleitet ${pf.name} als Mentor. Tipps aus den Kennzahlen der ${mf.name} stehen unter „Meine Firma“ → Geschäft → Partner.`, action: { view: 'gruender' } });
     } else g.notify?.(r.fromPid, { kind: 'firm', title: 'Mentoring abgelehnt', text: `${p.name} kann ${r.firmName} derzeit nicht begleiten.` });
   } else if (op === 'withdraw') {

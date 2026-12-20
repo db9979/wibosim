@@ -415,7 +415,7 @@ const GAME_SCHEMA = {
   firmMinCapital:    [25_000, { group: 'Spielerfirmen', label: 'Mindestkapital der Gründung (aus dem Depot)', unit: '€', min: 1000, max: 1_000_000 }],
   firmMaxCapitalPct: [50, { group: 'Spielerfirmen', label: 'Höchstens dieser Anteil des Depotwerts darf in die Firma', unit: '%', min: 5, max: 100 }],
   firmScale:         [2000, { group: 'Spielerfirmen', label: 'Maßstab: 1 € Einlage entspricht so vielen € Firmenkapital (Förderkredite und stille Beteiligungen der Gründerbank)', unit: '×', min: 100, max: 100_000 }],
-  firmMaxPerSeason:  [3, { group: 'Spielerfirmen', label: 'Höchstens so viele Neugründungen je Saison', unit: 'Firmen', min: 0, max: 50 }],
+  firmMaxPerSeason:  [3, { group: 'Spielerfirmen', label: 'Höchstens so viele Gründungen je Saison', unit: 'Firmen', min: 0, max: 50 }],
   firmMaxActive:     [12, { group: 'Spielerfirmen', label: 'Höchstens so viele aktive Spielerfirmen gleichzeitig', unit: 'Firmen', min: 0, max: 100 }],
   // Echtzeit: ein Quartal = 63 Handelstage – ein Bericht reicht (Börsengang noch in der ersten Saison möglich)
   firmIpoMinQuarters:[process.env.NODE_ENV === 'test' ? 2 : 1, { group: 'Spielerfirmen', label: 'Börsengang frühestens nach so vielen Quartalen mit Zahlen', unit: 'Quartale', min: 1, max: 12 }],
@@ -458,6 +458,7 @@ const GAME_SCHEMA = {
   firmAccWageK:      [1, { group: 'Spielerfirmen: Buchhaltung', label: 'Jahreslöhne der Branchen (Tabelle in accrules.js) mit diesem Faktor', unit: '×', min: 0.5, max: 2 }],
   firmAccKalMin:     [0.08, { group: 'Spielerfirmen: Buchhaltung', label: 'Übrige Betriebskosten bei der Eröffnung mindestens dieser Anteil der Kosten vor Abschreibungen', unit: 'Anteil', min: 0.02, max: 0.3 }],
   firmAcc4b:         [process.env.NODE_ENV === 'test' ? false : true, { group: 'Spielerfirmen: Buchhaltung', label: 'Stufe 4b (mit Stufe 4; auf Stufe 5 immer an): Vorräte aus Einkauf und Verbrauch, Preis- und Mengenwirkung der Nachfrage mit Auslastungsgrenze, Anlaufkurve der Erweiterungen, Stückpreise mit dem Kostenindex, Ausland, Töchter, Großkunden und Lieferungen an Partner als eigene Umsatzlinien' }],
+  firmAcc6:          [process.env.NODE_ENV === 'test' ? false : true, { group: 'Spielerfirmen: Buchhaltung', label: 'Größenordnungen der Bilanz (mit Stufe 5): Gründung als Übernahme eines Mittelständlers mit Sachanlagen, Personal, Energie und Mindestkasse in den Bändern der Branche, Rest des Kaufpreises als Firmenwert; Erlös des Börsengangs bleibt Kasse; bestehende Firmen stellen ohne Sprung um (docs/FIRMA-BUCHHALTUNG.md, Abschnitt 21)' }],
   firmAccRevLedger:  [false, { group: 'Spielerfirmen: Buchhaltung', label: 'Stufe 4: Umsatz der Quartalsberichte aus dem Hauptbuch (Erlöse der Euro-Treiber) statt aus Gewinn und Marge – aus: auch auf Stufe 5 liegen die Erlöse im zweiten und dritten Jahr je Firma bei 0,6 bis 1,2 des bisherigen Umsatzes; kein gemeinsamer Faktor für Firmenstufen, Börsengang und Kennzahlen (docs/FIRMA-BUCHHALTUNG.md, Umsetzung E5)' }],
   // Lieferkette der Spielerfirmen (firmsc.js, scrules.js, scindex.js – docs/LIEFERKETTE.md Abschnitt 10)
   // Ausgeliefert ist Stufe 4 (Rollen und Handel). Tests und Messskripte (NODE_ENV=test) laufen ohne – sie schalten sie gezielt ein.

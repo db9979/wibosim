@@ -74,7 +74,7 @@ function targetWhy(F, pf, x) {
     if (mcap > L.maxMcap) why.push(`Börsenwert über ${mio(L.maxMcap)} – zu groß für einen Zukauf`);
     if (busy(F, x.symbol)) why.push('Steckt bereits in einer Übernahme, Fusion oder Abspaltung');
     if (x.stock.ipo && F.g.day - (x.stock.ipo.day ?? 0) < F.cfg.quarterDays) why.push('Frisch an der Börse – erst nach einem Quartal');
-  } else if (x.q.buyIn) why.push('Für dieses Startup liegt schon ein Angebot vor');
+  } else if (x.q.buyIn) why.push('Für diese Firma liegt schon ein Angebot vor');
   return why;
 }
 /** Finanzierung: Bonität, Kaufpreis gegen den eigenen Wert, Verschuldung danach */
@@ -160,7 +160,7 @@ export function buy(F, p, o = {}) {
     for (const pl of g.players.values()) if ((pl.positions?.[t.symbol]?.qty ?? 0) > 0) g.notify(pl.id, { kind: 'corporate', title: `Übernahmeangebot für ${t.symbol}`, text: `${pf.name} bietet ${fmt(price)} € je Aktie. Du kannst deine Aktien in der Unternehmensansicht andienen; bei Erfolg nimmt die Börse die Aktie zum Angebotspreis vom Markt.`, action: { symbol: t.symbol } });
   }
   F.logDecision(pf, { kind: 'buy', text: `Kaufangebot für ${x.name}: ${mio(total)} (${pctS(prem)} Aufschlag)` });
-  F.adminNote(`${pf.name} bietet ${mio(total)} für ${x.name} (${x.kind === 'ai' ? 'Computerfirma' : 'Startup'}, ${pctS(prem)} Aufschlag${x.near ? ', Freunde/Clan' : ''})`, pf.id);
+  F.adminNote(`${pf.name} bietet ${mio(total)} für ${x.name} (${x.kind === 'ai' ? 'Computerfirma' : 'nicht notiert'}, ${pctS(prem)} Aufschlag${x.near ? ', Freunde/Clan' : ''})`, pf.id);
   F.touch();
   return F.view(p);
 }
@@ -191,7 +191,7 @@ export function answer(F, q, yes) {
   q.buyAgreed = { id: inc.id, from: pf.id };
   F.tell(pf, `${q.name} nimmt an`, `Die Börsenaufsicht prüft den Kauf bis Handelstag ${pf.buy.due}; danach wird er vollzogen.`);
   F.logDecision(q, { kind: 'buy', text: `Kaufangebot von ${pf.name} angenommen (${mio(inc.total)})` });
-  g.addNews({ id: `firmbuy-${inc.id}`, title: `${pf.name} will das Startup ${q.name} übernehmen (${mio(inc.total)}) – die Börsenaufsicht prüft`, source: PAPER, real: false, sentiment: 0.1, sectors: [q.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
+  g.addNews({ id: `firmbuy-${inc.id}`, title: `${pf.name} will die nicht notierte ${q.name} übernehmen (${mio(inc.total)}) – die Börsenaufsicht prüft`, source: PAPER, real: false, sentiment: 0.1, sectors: [q.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
   F.adminNote(`Firmenkauf zur Prüfung: ${pf.name} → ${q.name} (${mio(inc.total)})${pf.buy.near ? ' – Freunde/Clan' : ''}`, pf.id);
   F.touch();
   return true;
@@ -260,7 +260,7 @@ export function done(F, o) {
 function execStartup(F, pf) {
   const b = pf.buy;
   const q = F.get(b.targetId);
-  if (!q || q.status !== 'startup' || q.buyAgreed?.id !== b.id) { stop(F, pf, 'Das Startup steht nicht mehr zum Verkauf'); return; }
+  if (!q || q.status !== 'startup' || q.buyAgreed?.id !== b.id) { stop(F, pf, 'Die Firma steht nicht mehr zum Verkauf'); return; }
   const s = F.stockOf(pf), qs = F.stockOf(q);
   if (!s?.fund || !qs?.fund || pf.status !== 'listed') { stop(F, pf, 'Der Käufer ist nicht mehr an der Börse'); return; }
   const total = b.price * qs.shares;
@@ -351,7 +351,7 @@ export function dayAll(F) {
     try {
       if (b.kind === 'startup') {
         const q = F.get(b.targetId);
-        if (!q || q.status !== 'startup') stop(F, pf, 'Das Startup steht nicht mehr zum Verkauf');
+        if (!q || q.status !== 'startup') stop(F, pf, 'Die Firma steht nicht mehr zum Verkauf');
         else if (b.status === 'angebot' && g.day > b.due) { if (q.buyIn?.id === b.id) q.buyIn = null; stop(F, pf, 'Der Gründer hat nicht rechtzeitig geantwortet'); }
         else if (b.status === 'pruefung' && g.day >= b.due) execStartup(F, pf);
       } else if (!(g.corp?.offers ?? []).some((o) => o.id === b.offerId)) { pf.buy = null; F.touch(); }

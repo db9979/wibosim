@@ -116,14 +116,16 @@ export function accrue(acc, konto, gegen, amount, { why = 'sonst', kind = 'op', 
  * Investition: Anlage mit Anschaffungskosten und Nutzungsdauer (Quartale) in den Anlagenspiegel; bezahlt aus der
  * Kasse oder über einen Investitionskredit (fin 'FK_INV': erst Kredit, dann Zahlung). konto: AV_SACH | AV_IMM.
  */
-export function capex(acc, { what = 'Anlage', cost, life = 40, why = 'investition', konto = 'AV_SACH', fin = 'KASSE', ref = null, pool = null, day = null, at, text } = {}) {
+export function capex(acc, { what = 'Anlage', cost, life = 40, why = 'investition', konto = 'AV_SACH', fin = 'KASSE', ref = null, pool = null, day = null, at, text, keep = false } = {}) {
   if (!(cost > 0)) return null;
   const L = Math.max(1, Math.round(life));
   if (fin === 'FK_INV') post(acc, { why, kind: 'fin', cf: 'fin', text: `Investitionskredit: ${what}`, day, at, lines: [['KASSE', cost], ['FK_INV', -cost]] });
   post(acc, { why, kind: 'op', cf: 'inv', text: text ?? `Investition: ${what}`, day, at, lines: [[konto, cost], ['KASSE', -cost]] });
-  const hit = pool ? acc.anl.find((x) => x.pool === pool && x.life === L && x.konto === konto) : null;
-  if (hit) { hit.cost += cost; hit.book += cost; hit.rate = hit.book / Math.max(1, hit.left ?? L); return hit; }
-  const a = { id: `a${acc.seq}`, what, ref, konto, cost, book: cost, life: L, left: L, rate: cost / L, start: day, why, ...(pool ? { pool } : {}) };
+  if (konto === 'AV_SACH') acc.q.capS = (acc.q.capS ?? 0) + cost;
+  const hit = pool ? acc.anl.find((x) => x.pool === pool && x.life === L && x.konto === konto && !x.keep === !keep) : null;
+  if (hit) { hit.cost += cost; hit.book += cost; hit.rate = hit.keep ? 0 : hit.book / Math.max(1, hit.left ?? L); return hit; }
+  // keep: nicht planmäßig abgeschrieben (Geschäfts- oder Firmenwert der Gründung, Paket 6)
+  const a = { id: `a${acc.seq}`, what, ref, konto, cost, book: cost, life: L, left: L, rate: keep ? 0 : cost / L, start: day, why, ...(pool ? { pool } : {}), ...(keep ? { keep: true } : {}) };
   acc.anl.push(a);
   compactAnl(acc);
   return a;
@@ -132,12 +134,12 @@ export function capex(acc, { what = 'Anlage', cost, life = 40, why = 'investitio
 function compactAnl(acc) {
   while (acc.anl.length > ANL_MAX) {
     let best = null;
-    for (let i = 0; i < acc.anl.length && !best; i++) for (let j = i + 1; j < acc.anl.length; j++) if (acc.anl[i].konto === acc.anl[j].konto) { best = [i, j]; break; }
+    for (let i = 0; i < acc.anl.length && !best; i++) for (let j = i + 1; j < acc.anl.length; j++) if (acc.anl[i].konto === acc.anl[j].konto && !acc.anl[i].keep === !acc.anl[j].keep) { best = [i, j]; break; }
     if (!best) break;
     const [a, b] = [acc.anl[best[0]], acc.anl[best[1]]];
     const book = a.book + b.book;
     const left = book > 0 ? Math.max(1, Math.round((a.book * (a.left ?? a.life) + b.book * (b.left ?? b.life)) / book)) : 1;
-    Object.assign(a, { what: 'Anlagen (zusammengefasst)', cost: a.cost + b.cost, book, left, life: Math.max(a.life, b.life), rate: book / left, pool: a.pool ?? b.pool ?? 'sammel' });
+    Object.assign(a, { what: 'Anlagen (zusammengefasst)', cost: a.cost + b.cost, book, left, life: Math.max(a.life, b.life), rate: a.keep ? 0 : book / left, pool: a.pool ?? b.pool ?? 'sammel' });
     acc.anl.splice(best[1], 1);
   }
 }
@@ -145,7 +147,7 @@ function compactAnl(acc) {
 export function depreciate(acc, { day = null, at } = {}) {
   let tot = { AV_SACH: 0, AV_IMM: 0 };
   for (const a of acc.anl) {
-    if (!(a.book > 0)) continue;
+    if (!(a.book > 0) || a.keep) continue;
     const x = Math.min(a.book, a.rate ?? a.cost / a.life);
     a.book -= x;
     a.left = Math.max(0, (a.left ?? a.life) - 1);
@@ -154,6 +156,8 @@ export function depreciate(acc, { day = null, at } = {}) {
     tot[a.konto] += x;
   }
   acc.anl = acc.anl.filter((a) => a.book > 0);
+  // Paket 6: Abschreibungen auf Sachanlagen getrennt (Branchenvergleich, Kennzahlen)
+  if (tot.AV_SACH > 0) acc.q.afaS = (acc.q.afaS ?? 0) + tot.AV_SACH;
   for (const k of ['AV_SACH', 'AV_IMM']) if (tot[k] > 0) accrue(acc, 'AFA', k, tot[k], { why: 'abschreibung', kind: 'op', text: k === 'AV_IMM' ? 'Abschreibung Geschäftswert und Patente' : 'Abschreibung Sachanlagen', day, at });
   return tot.AV_SACH + tot.AV_IMM;
 }
@@ -294,6 +298,8 @@ export function closeQuarter(acc, { day = null, at, label = null, extra = null }
     kf: { direct: roundObj(cf.direct), indirect: roundObj(cf.indirect), dKasse: r2(cf.dKasse) },
     bridge: { gv: roundObj(br.gv), kasse: roundObj(br.kasse) }, lossCf: r2(acc.tax.lossCf), lv: roundObj(acc.q.lv),
     kasse: { from: r2(acc.q.bal0.KASSE ?? 0), to: r2(acc.bal.KASSE ?? 0) }, nfpBr: r2(nfpBridge(acc)),
+    // Paket 6: Abschreibungen und Investitionen auf Sachanlagen (ohne Firmenwert und aktivierte Erweiterungen)
+    afaS: r2(acc.q.afaS ?? 0), capS: r2(acc.q.capS ?? 0),
     ...(extra ? { extra } : {}),
   };
   // Ergebnisverwendung: GuV-Konten auf „Ergebnis des Quartals“, dann in die Gewinnrücklagen
@@ -416,12 +422,24 @@ const expE = (s) => { const f = s?.fund; return f ? (f.consensus / (1 + (f.gbias
 function regionOf(pf) { return (pf.sites ?? []).find((x) => x.main)?.region ?? pf.region ?? null; }
 function paramsOf(F, pf) {
   const c = F.cfg ?? {};
-  return R.sectorParams(pf.sector, { region: regionOf(pf), persK: Number(c.firmAccPersK) || 1, wageK: Number(c.firmAccWageK) || 1 });
+  // ohne Paket 6 die bisherige Kalibrierung (Personal und Energie als Anteil der Kosten)
+  return R.sectorParams(pf.sector, { region: regionOf(pf), persK: Number(c.firmAccPersK) || 1, wageK: Number(c.firmAccWageK) || 1, p6: on6(F) });
 }
 const kalMinOf = (F) => (Number.isFinite(Number(F.cfg?.firmAccKalMin)) ? Number(F.cfg.firmAccKalMin) : R.KAL_MIN);
 /** Quartalsgewinn für die Kalibrierung: wahre Erwartung, mindestens 0,4 % des Eigenkapitals (wie firmops.qE) */
 const calE = (E, s) => (E > 0 ? E : Math.max(1, 0.004 * Math.max(0, s?.fund?.bs?.eq ?? 0)));
-const minCashOf = (a) => 0.15 * Math.max(0, a.plan?.U ?? 0);
+/**
+ * Mindestkasse: bis Paket 6 15 % des Quartalsumsatzes; mit Paket 6 (acc.p6) Tage der laufenden Kosten der Branche
+ * (accrules.BRANCH cashMin), dazu die Reserve aus dem Börsengang (bleibt Kasse, bezahlt keine Erweiterungen)
+ */
+const minCashOf = (a) => (a.p6 ? R.cashMinOf(a.p6.sector, Math.max(0, (a.plan?.U ?? 0) - (a.plan?.ebitda ?? 0))) : 0.15 * Math.max(0, a.plan?.U ?? 0));
+const resOf = (a) => Math.max(0, a.p6?.res ?? 0);
+/** Paket 6 (Größenordnungen der Bilanz, Gründung als Übernahme): ab Stufe 5, Schalter firmAcc6 */
+export const on6 = (F) => stage(F) >= 5 && F?.cfg?.firmAcc6 !== false && F?.cfg?.firmAcc6 !== 0;
+/** Bezeichnung des Firmenwerts aus der Übernahme bei der Gründung (Anlagenspiegel) */
+export const GW_FOUND = 'Geschäfts- oder Firmenwert (Übernahme)';
+/** Bezeichnung des aktivierten Teils einer Erweiterung über der Anlagenintensität der Branche */
+export const ERW_IMM = 'Erweiterungen: Markterschließung und Entwicklung';
 const rcfMaxOf = (a) => Math.max(a.plan?.U ?? 0, 0.25 * Math.abs(equity(a)), 1);
 
 /**
@@ -438,7 +456,7 @@ export function open(F, pf, s = F.stockOf(pf), { force = false } = {}) {
   const paidIn = Object.values(pf.holders ?? {}).reduce((t, h) => t + (h.paid ?? 0), 0) * scale + (pf.proceeds ?? 0);
   const sp = paramsOf(F, pf);
   const E = calE(expE(s), s);
-  const op = R.openingPlan({ E, m: baseMargin(s), sector: pf.sector, region: regionOf(pf), persK: Number(F.cfg?.firmAccPersK) || 1, wageK: Number(F.cfg?.firmAccWageK) || 1, kalMin: kalMinOf(F), shares: s.shares, paidIn, bonds, bs: b });
+  const op = R.openingPlan({ E, m: baseMargin(s), sector: pf.sector, region: regionOf(pf), persK: Number(F.cfg?.firmAccPersK) || 1, wageK: Number(F.cfg?.firmAccWageK) || 1, kalMin: kalMinOf(F), shares: s.shares, paidIn, bonds, bs: b, p6: on6(F) });
   const acc = newAcc({ day, at: null });
   openFrom(acc, op.bal, { life: op.life, day, at: acc.openedAt });
   acc.drv = op.cal.drv;
@@ -481,6 +499,16 @@ export function ensureAll(F, opts = {}) {
 
 /** nach einer Zahlung: Kasse nie unter 0 (Kreditlinie) */
 // Stufe 5: über den Rahmen hinaus wird die Linie überzogen (Liquiditätslücke mit Frist) statt still ein Bankkredit
+/**
+ * Erklärte Dividende zahlen, danach Kasse wiederherstellen (Kreditlinie). Paket 6: Was davon die Kreditlinie trägt
+ * (Kasse über der Mindestkasse reichte nicht), steht als Warnung „Dividende aus Kreditlinie“ in der Karte Liquidität.
+ */
+function divPay(a, day) {
+  const due = Math.max(0, -(a.bal.VB_DIV ?? 0)), free = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a));
+  payDividend(a, Infinity, { day });
+  keepCash(a, day);
+  if (a.p6 && due > 0) a.p6.divRcf = due > free + 1 ? { day, div: Math.round(due), rcf: Math.round(due - free) } : null;
+}
 function keepCash(a, day) { if ((a.bal.KASSE ?? 0) < 0) treasury(a, { minCash: 0, rcfMax: a.p5 ? Infinity : rcfMaxOf(a), repay: false, day }); }
 
 /**
@@ -701,7 +729,7 @@ export function compare(a, b) {
 /** Ex-Tag der Dividende (firm.onDividend): erklärte Dividende aus der Kasse zahlen */
 export function onExDiv(F, pf) {
   if (stage(F) < 1 || !live(pf)) return;
-  try { payDividend(pf.acc, Infinity, { day: F.g.day }); keepCash(pf.acc, F.g.day); sync(F, pf); } catch (e) { pf.acc.err = (pf.acc.err ?? 0) + 1; console.warn('[buchhaltung/dividende]', pf.id, e.message); }
+  try { divPay(pf.acc, F.g.day); sync(F, pf); } catch (e) { pf.acc.err = (pf.acc.err ?? 0) + 1; console.warn('[buchhaltung/dividende]', pf.id, e.message); }
 }
 /** Firmenanleihe ausgegeben (Erlös in die Kasse) bzw. zurückgezahlt (aus der Kasse); amount in Firmen-€ */
 export function onBond(F, pf, op, amount) {
@@ -790,6 +818,9 @@ function switchStage(F, pf) {
   else if (on4b(F) && plan4Of(F, pf, s) && !pf.acc.p4.b && !pf.acc.e4bfail) activate4b(F, pf, s);
   // Stufe 5: Zahlungsziele, Liquidität, Investition nach Kapazität, Wachstum aus Investitionen
   if (on5(F) && plan4bOf(F, pf, s) && !pf.acc.p5 && !pf.acc.e5fail) activate5(F, pf, s);
+  // Paket 6: Größenordnungen der Bilanz (Mindestkasse der Branche, Reserve aus dem Börsengang, Firmenwert)
+  if (pf.acc?.p6 && !on6(F)) deactivate6(F, pf);
+  else if (on6(F) && plan5Of(F, pf, s) && !pf.acc.p6 && !pf.acc.e6fail) activate6(F, pf, s);
 }
 
 /** Sachanlagen des Bestands (Eröffnung als Saldo) auf Anlagenarten mit eigener Nutzungsdauer verteilen */
@@ -868,7 +899,9 @@ export function deactivate(F, pf, s = F.stockOf(pf)) {
 /**
  * Gründung auf Stufe 2: Einlage in die Kasse, Bestände der Lieferkette aus der Kasse bezahlt, Gründungsinvestition als
  * echte Investition je Anlagenart (Werk 80, Lager 40, Ausstattung 24 Quartale …) statt Saldo; Kasse ist, was übrig bleibt.
- * Danach Spiegel in die Bilanz und Startnote neu (es gibt noch keinen Kurs, der springen könnte).
+ * Paket 6: Die Gründung ist die Übernahme eines Mittelständlers. Sachanlagen in der Größe der Branche (accrules.BRANCH avK),
+ * Mindestkasse in Tagen der Kosten, der Rest des Kaufpreises ist Geschäfts- oder Firmenwert (nicht planmäßig
+ * abgeschrieben). Danach Spiegel in die Bilanz und Startnote neu (es gibt noch keinen Kurs, der springen könnte).
  */
 export function openFounding(F, pf, s = F.stockOf(pf)) {
   const g = F.g, f = s.fund, b = f.bs, day = g.day ?? 0;
@@ -880,21 +913,27 @@ export function openFounding(F, pf, s = F.stockOf(pf)) {
   const inv = Math.max(0, wc?.inv ?? 0), ar = Math.max(0, wc?.ar ?? 0), ap = Math.max(0, wc?.ap ?? 0);
   const nwc = inv + ar - ap;
   if (inv || ar || ap) post(acc, { why: 'gruendung', kind: 'op', cf: 'lfd', day, text: 'Anfangsbestände (Lieferkette)', lines: [['UV_VOR', inv], ['UV_FORD', ar], ['VB_LUL', -ap], ['KASSE', -nwc]] });
-  const fi = R.foundingInvest(eq, nwc);
+  const sp = paramsOf(F, pf);
+  const E = calE(expE(s), s);
+  const base = { E, m: baseMargin(s), zins: 0, kalMin: kalMinOf(F), ...sp };
+  const p6 = on6(F);
+  // Paket 6: Größen aus dem Plan ohne Abschreibungen (Umsatz hängt nicht an ihnen, die Kosten nur wenig)
+  const cal0 = p6 ? R.calibrate({ ...base, afa: 0 }) : null;
+  const fi = p6 ? R.foundingInvest({ eq, nwc, U: cal0.U * 4, C: cal0.C * 4, sector: pf.sector }) : R.foundingInvest(eq, nwc);
   for (const [k, sh] of Object.entries(R.anlSplit(pf.sector))) {
     const kd = R.ANL_KINDS[k];
     if (fi.av * sh > 0) capex(acc, { what: kd.label, cost: fi.av * sh, life: kd.life, why: 'gruendung', pool: k, day, text: `Gründungsinvestition: ${kd.label}` });
   }
+  if (fi.gw > 0) capex(acc, { what: GW_FOUND, konto: 'AV_IMM', cost: fi.gw, life: R.ANL_KINDS.werk.life, why: 'gruendung', pool: 'firmenwert', keep: true, day, text: 'Übernahme: Kaufpreis über dem Buchwert (Geschäfts- oder Firmenwert)' });
   if ((acc.bal.KASSE ?? 0) < 0) treasury(acc, { minCash: 0, rcfMax: Infinity, repay: false, day });
-  const sp = paramsOf(F, pf);
-  const E = calE(expE(s), s);
-  const cal = R.calibrate({ E, m: baseMargin(s), afa: afaPlan(acc), zins: 0, kalMin: kalMinOf(F), ...sp });
+  const cal = R.calibrate({ ...base, afa: afaPlan(acc) });
   acc.drv = cal.drv;
   acc.plan = { ...roundObj(cal.plan), at: day };
   acc.nfpRef = (acc.bal.KASSE ?? 0) - finDebt(acc);
   acc.wcMode = wc ? 'sc' : 'tage';
   acc.life = R.ANL_KINDS.werk.life;
-  acc.open = { day, eq: Math.round(eq), cash: Math.round(acc.bal.KASSE ?? 0), debt: 0, bonds: 0, E: Math.round(E), U: Math.round(cal.U), N: Math.round(cal.N * 10) / 10, life: acc.life, lifeRaw: null, avGap: 0, unit: sp.unit, founding: true, av: Math.round(fi.av), nwc: Math.round(nwc) };
+  acc.open = { day, eq: Math.round(eq), cash: Math.round(acc.bal.KASSE ?? 0), debt: 0, bonds: 0, E: Math.round(E), U: Math.round(cal.U), N: Math.round(cal.N * 10) / 10, life: acc.life, lifeRaw: null, avGap: 0, unit: sp.unit, founding: true, av: Math.round(fi.av), nwc: Math.round(nwc), ...(p6 ? { gw: Math.round(fi.gw), takeover: true } : {}) };
+  if (p6) acc.p6 = { day, sector: pf.sector, from: 'gruendung', res: 0 };
   acc.err = 0;
   pf.acc = acc;
   // Bilanz der Aktie aus dem Hauptbuch, Startnote neu (Gründung: kein Sprung, weil es noch keinen Kurs gibt)
@@ -938,7 +977,7 @@ function treasuryPath(F, pf, s, o) {
 /** Nettoschulden (mit Überleitung) auf want bringen: investieren bzw. Anlagen verkaufen, dann Kasse und Kredite ordnen */
 function steer(a, b, want, { day, why = 'treasury', apply = true, tag = 'Verschuldungsziel' } = {}) {
   const now = effNdOf(a, b);
-  const minCash = minCashOf(a);
+  const minCash = minCashOf(a) + resOf(a);   // Paket 6: Reserve aus dem Börsengang tilgt nichts
   const out = { invest: 0, sell: 0, borrow: 0, repay: 0 };
   let k = a.bal.KASSE ?? 0;
   const debt0 = finDebt(a);
@@ -1027,7 +1066,7 @@ export function onIntegrate(F, pf, s, cashIn, ndIn) {
     const net = c - d;   // > 0: netto Kasse mitgebracht, < 0: Schulden ohne Kasse
     if (net < 0) capex(a, { what: 'Sachanlagen der Zielfirma', cost: -net, life: R.ANL_KINDS.werk.life, why: 'zukauf', day, text: 'Übernommene Anlagen der Zielfirma' });
     else if (net > 0) {
-      const gw = a.anl.filter((x) => x.konto === 'AV_IMM' && x.book > 0).at(-1);
+      const gw = a.anl.filter((x) => x.konto === 'AV_IMM' && x.book > 0 && !x.keep).at(-1);
       const x = Math.min(net, gw?.book ?? 0);
       if (x > 0) {
         post(a, { why: 'zukauf', kind: 'op', cf: 'inv', day, text: 'Mitgebrachte Kasse der Zielfirma', lines: [['KASSE', x], ['AV_IMM', -x]] });
@@ -1236,7 +1275,7 @@ function close3(F, pf, s, ni, extra) {
   post(a, { why: 'markt', kind: 'op', cf: 'lfd', day, text: `Geschäft des Quartals ${q?.label ?? ''}`.trim(), lines: [...lines, ['KASSE', -net]] });
   // Ersatzinvestitionen (Abschreibungen plus Wachstum)
   const capexAmt = afa * (1 + Math.max(0, f.g ?? 0) / 4);
-  if (capexAmt > 0) capex(a, { what: 'Ersatz- und Erweiterungsinvestitionen', cost: capexAmt, life: R.ANL_KINDS.ausstattung.life, why: 'investition', pool: 'ersatz', day });
+  if (capexAmt > 0) capex(a, { what: 'Ersatz- und Erweiterungsinvestitionen', cost: capexAmt, life: a.p6 ? R.lifeOfSplit(pf.sector) : R.ANL_KINDS.ausstattung.life, why: 'investition', pool: 'ersatz', day });
   if (a.wcMode === 'tage') {
     const d = paramsOf(F, pf).days;
     const tgt = { UV_VOR: (MAT * d.dio) / 91, UV_FORD: (U * d.dso) / 91, VB_LUL: -((MAT + ENER + LOG) * d.dpo) / 91 };
@@ -1705,8 +1744,7 @@ function close4(F, pf, s, ni, extra) {
   const p5 = b4 && a.p5 ? a.p5 : null;
   const vb = -(a.bal.VB_SONST ?? 0);
   if (vb > 0) cash(a, 'VB_SONST', -vb, { why: 'steuern', kind: 'op', day, text: 'Steuern des Vorquartals gezahlt' });
-  payDividend(a, Infinity, { day });
-  keepCash(a, day);
+  divPay(a, day);
   if (p4.part > 0) { postPlan(a, p4.part, day, 'Geschäft des Quartals vor der Umstellung (anteilig)'); p4.part = 0; }
   // Tagesbuchungen über die Kasse abrechnen (Stufe 4b: Einkäufe statt Verbrauch – die Vorräte bleiben stehen)
   const ua = a.bal.UV_ABR ?? 0, va = a.bal.VB_ABR ?? 0;
@@ -1736,9 +1774,10 @@ function close4(F, pf, s, ni, extra) {
   const net = dl.reduce((t, x) => t + x[1], 0);
   post(a, { why: 'markt', kind: 'op', cf: 'lfd', day, text: `Abweichung vom Plan ${q?.label ?? ''} (Menge im Stammgeschäft)`.trim(), lines: [...dl, ['KASSE', -net]] });
   const g0 = guvOf(a.q.rows);
-  // Ersatzinvestitionen (Abschreibungen plus Wachstum)
-  const capexAmt = afa * (1 + Math.max(0, f.g ?? 0) / 4);
-  if (capexAmt > 0) capex(a, { what: 'Ersatz- und Erweiterungsinvestitionen', cost: capexAmt, life: R.ANL_KINDS.ausstattung.life, why: 'investition', pool: 'ersatz', day });
+  // Ersatzinvestitionen (Abschreibungen plus Wachstum); Paket 6: nur die Abschreibungen auf Sachanlagen – Firmenwert und
+  // aktivierte Erweiterungen werden nicht durch Maschinen ersetzt (Erweiterungen baut treasury5 nach Plan nach)
+  const capexAmt = (a.p6 ? a.q.afaS ?? 0 : afa) * (1 + Math.max(0, f.g ?? 0) / 4);
+  if (capexAmt > 0) capex(a, { what: 'Ersatz- und Erweiterungsinvestitionen', cost: capexAmt, life: a.p6 ? R.lifeOfSplit(pf.sector) : R.ANL_KINDS.ausstattung.life, why: 'investition', pool: 'ersatz', day });
   if (a.wcMode === 'tage') {
     const d = paramsOf(F, pf).days;
     const MAT = g0.MAT ?? 0, ENER = g0.ENER ?? 0, LOG = g0.LOG ?? 0, U = g0.ERL ?? 0;
@@ -1905,6 +1944,61 @@ export function activate5(F, pf, s = F.stockOf(pf)) {
   return true;
 }
 /**
+ * Paket 6 für bestehende Firmen (Abschnitt 21): Mindestkasse nach Tagen der Kosten der Branche, Reserve aus dem Börsengang
+ * für künftige Börsengänge, und Sachanlagen über dem oberen Rand des Bandes der Branche (accrules.BRANCH avK) werden als
+ * Geschäftswert umgegliedert. Die Umgliederung behält Restbuchwert, Restdauer und Abschreibung jeder Anlage: Abschreibungen,
+ * Plan-GuV, Kasse, Schulden und Eigenkapital bleiben genau gleich, also auch Wert, Konsens, Buchwert je Aktie und Note
+ * (Sprungprüfung wie bei den Stufen; sonst zurück und e6fail). Der umgegliederte Firmenwert wird weiter planmäßig
+ * abgeschrieben, bis er aufgebraucht ist (Übergang); nur der Firmenwert einer Gründung nach Paket 6 bleibt stehen.
+ */
+export function activate6(F, pf, s = F.stockOf(pf)) {
+  if (!on6(F) || !plan5Of(F, pf, s) || pf.acc.p6) return false;
+  const a = pf.acc, g = F.g, day = g.day ?? 0;
+  const pre = jumpProbe(g, s);
+  const snap = JSON.stringify({ bal: a.bal, anl: a.anl, sum: a.sum, seq: a.seq, q: a.q, recent: a.recent });
+  const U = Math.max(0, (a.plan?.U ?? 0) * 4);
+  const hi = (R.BRANCH[pf.sector]?.avK ?? R.BRANCH.industry.avK)[1];
+  const av = Math.max(0, a.bal.AV_SACH ?? 0);
+  const X = U > 0 ? Math.max(0, av - hi * U) : 0;
+  try {
+    a.p6 = { day, sector: pf.sector, from: 'umstellung', res: 0, gw: Math.round(X) };
+    if (X > 1) {
+      const k = X / av;
+      const moved = [];
+      for (const x of a.anl) {
+        if (x.konto !== 'AV_SACH' || !(x.book > 0)) continue;
+        const part = { book: x.book * k, cost: x.cost * k, rate: (x.rate ?? x.cost / x.life) * k };
+        x.book -= part.book; x.cost -= part.cost; x.rate = (x.rate ?? x.cost / x.life) * (1 - k);
+        moved.push({ id: `${x.id}g`, what: `Geschäftswert (Umgliederung: ${x.what})`, ref: null, konto: 'AV_IMM', cost: part.cost, book: part.book, life: x.life, left: x.left ?? x.life, rate: part.rate, start: day, why: 'investition', pool: `gw-${x.pool ?? 'bestand'}` });
+      }
+      a.anl.push(...moved);
+      post(a, { why: 'investition', kind: 'op', cf: 'inv', day, text: 'Umgliederung: Sachanlagen über dem Band der Branche als Geschäftswert (planmäßig abgeschrieben wie bisher)', lines: [['AV_IMM', X], ['AV_SACH', -X]] });
+    }
+    mirror(pf, s);
+    const why = jumpWhy(pre, jumpProbe(g, s)) ?? (Math.abs(afaPlan(a) - JSON.parse(snap).anl.reduce((t, y) => t + (y.book > 0 ? Math.min(y.book, y.rate ?? y.cost / y.life) : 0), 0)) > 1e-6 * Math.max(1, afaPlan(a)) ? 'Abschreibung geändert' : null);
+    if (why) throw new Error(why);
+  } catch (e) {
+    Object.assign(a, JSON.parse(snap));
+    delete a.p6;
+    mirror(pf, s);
+    a.e6fail = { day, why: e.message };
+    F.adminNote?.(`Buchhaltung Paket 6: ${pf.name} bleibt bei den bisherigen Größen (${e.message})`, pf.id);
+    return false;
+  }
+  a.e6 = { day, gw: Math.round(X) };
+  F.adminNote?.(`Buchhaltung Paket 6: ${pf.name} umgestellt – Mindestkasse nach Tagen der Kosten der Branche${X > 1 ? `, ${(X / 1e6).toFixed(1)} Mio. € Sachanlagen als Geschäftswert umgegliedert` : ''}; Wert, Konsens, Buchwert und Note unverändert`, pf.id);
+  return true;
+}
+/** Paket 6 zurücknehmen (Einstellung aus oder Stufe unter 5): Mindestkasse wie bisher, keine Reserve; Umgliederung bleibt */
+export function deactivate6(F, pf) {
+  const a = pf?.acc;
+  if (!a?.p6) return false;
+  a.e6 = { ...(a.e6 ?? {}), back: F.g?.day ?? null };
+  delete a.p6;
+  return true;
+}
+
+/**
  * Zurück auf Stufe 4b (Notbremse): offenes Tagesergebnis wieder als Forderung des Quartals (der Abschluss rechnet es
  * über die Kasse ab), Liquiditätsfall geschlossen. Das Wachstum springt auf den Aufschlag des Hebels zurück (dokumentiert).
  */
@@ -1955,33 +2049,44 @@ function treasury5(F, pf, s, { e = 0, day }) {
   // die Bank finanziert nur, solange die Note danach nicht schlechter als BB− ist (bankCap)
   const target = Math.min(Math.max(0, b.levT ?? 0), R.XS_BANK.lev) * Math.max(0, e);
   const exp = Math.max(0, target - (p5.xs ?? 0) * (1 - 1 / R.XS_LIFE)) / R.XS_TAU;
-  const now = effNdOf(a, b);
-  const free = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a));
+  // Paket 6: die Reserve aus dem Börsengang bleibt Kasse. Für den Rahmen der Erweiterung gilt sie als ausgegeben (keine
+  // Kredite neben ungenutzter Kasse); Wachstum trägt sie nicht (close5: Nettoschulden mit der Kasse), die Note sieht sie
+  const res = resOf(a);
+  const now = effNdOf(a, b) + res;
+  const free = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a) - res);
   const room = Math.max(free, target - now);
   const gap = liqOf(a).gap > 1;
   // Bedarf aus der Kasse (darüber Laufzeitkredit bis zum Rahmen); überschüssige Kasse tilgt Linie und Bankkredite
   const invN = gap ? 0 : Math.max(0, Math.min(need, room));
-  steer(a, b, now + invN, { day, why: 'treasury', tag: 'Kapazität' });
+  steer(a, b, now - res + invN, { day, why: 'treasury', tag: 'Kapazität' });
   // Erweiterung (Abschnitt 19): Aufbau nach Plan, mindestens die halbe Lücke der Nettoschulden zum Rahmen (wie der Pfad
   // des Verschuldungsziels), höchstens bis zum Rahmen. Bezahlt zuerst aus freier Kasse, der Rest als Investitionskredit –
   // kein Kredit mit Zinsen, solange Geld ungenutzt in der Kasse liegt
-  const nd1 = effNdOf(a, b);
+  const nd1 = effNdOf(a, b) + res;
   const want = gap ? 0 : Math.max(0, Math.min(Math.max(exp, 0.5 * (target - nd1)), target - nd1));
-  const free1 = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a));
+  const free1 = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a) - res);
   const loanOf = (y) => Math.max(0, y - free1);
   const { x, weak } = bankCap(s, a, want, loanOf);
   let loan = 0;
   if (x > 1) {
     loan = loanOf(x);
     if (loan > 1) post(a, { why: 'investition', kind: 'fin', cf: 'fin', day, text: `Investitionskredit: ${R.ANL_KINDS.erweiterung.label}`, lines: [['KASSE', loan], ['FK_INV', -loan]] });
-    capex(a, { what: R.ANL_KINDS.erweiterung.label, cost: x, life: R.ANL_KINDS.erweiterung.life, why: 'investition', pool: 'erweiterung', day, text: loan > 1 ? 'Erweiterungsinvestition (Kapazität, Kasse und Investitionskredit)' : 'Erweiterungsinvestition (Kapazität, aus der Kasse)' });
+    const how = loan > 1 ? 'Kasse und Investitionskredit' : 'aus der Kasse';
+    // Paket 6: Sachanlagen nur bis zur Mitte der Anlagenintensität der Branche; was eine Erweiterung darüber hinaus
+    // kostet, ist Markterschließung und Entwicklung (aktiviert, gleiche Nutzungsdauer und Abschreibung)
+    const xs = a.p6 ? Math.min(x, Math.max(0, R.mid(R.BRANCH[a.p6.sector]?.avK ?? R.BRANCH.industry.avK) * Math.max(0, a.plan?.U ?? 0) * 4 - Math.max(0, a.bal.AV_SACH ?? 0))) : x;
+    if (xs > 0) capex(a, { what: R.ANL_KINDS.erweiterung.label, cost: xs, life: R.ANL_KINDS.erweiterung.life, why: 'investition', pool: 'erweiterung', day, text: `Erweiterungsinvestition (Kapazität, ${how})` });
+    if (x - xs > 0) capex(a, { what: ERW_IMM, konto: 'AV_IMM', cost: x - xs, life: R.ANL_KINDS.erweiterung.life, why: 'investition', pool: 'erw-imm', day, text: `Erweiterung: Markterschließung und Entwicklung (${how})` });
   }
   // freie Kasse tilgt Investitionskredite (Zinsen sparen; die Nettoschulden bleiben gleich)
-  const cash = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a));
+  const cash = Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a) - res);
   const rep = Math.min(cash, Math.max(0, -(a.bal.FK_INV ?? 0)));
   if (rep > 1) post(a, { why: 'treasury', kind: 'fin', cf: 'fin', day, text: 'Investitionskredit getilgt (freie Kasse)', lines: [['FK_INV', rep], ['KASSE', -rep]] });
   keepCash(a, day);
-  p5.qInv = { need: Math.round(need), exp: Math.round(exp), weak, inv: Math.round(invN + (x > 1 ? x : 0)), x: Math.round(x > 1 ? x : 0), free: Math.round(free1), loan: Math.round(loan > 1 ? loan : 0), room: Math.round(Math.max(0, target - effNdOf(a, b))), xsT: Math.round(target) };
+  p5.qInv = { need: Math.round(need), exp: Math.round(exp), weak, inv: Math.round(invN + (x > 1 ? x : 0)), x: Math.round(x > 1 ? x : 0), free: Math.round(free1), loan: Math.round(loan > 1 ? loan : 0), room: Math.round(Math.max(0, target - effNdOf(a, b) - res)), xsT: Math.round(target) };
+  // Reserve aus dem Börsengang: höchstens, was über der Mindestkasse noch in der Kasse liegt (Dividende, Rückkauf, Verluste,
+  // Zukäufe und Projekte verbrauchen sie)
+  if (a.p6?.res) a.p6.res = Math.max(0, Math.min(a.p6.res, (a.bal.KASSE ?? 0) - minCashOf(a)));
   return null;
 }
 
@@ -2001,6 +2106,17 @@ function bankCap(s, a, want, loanOf) {
   return { x: lo, weak: false };
 }
 
+/**
+ * Börsengang (firm.fundForListing, Paket 6): Der Erlös bleibt als Reserve in der Kasse. Er bezahlt keine Erweiterungen und
+ * tilgt keine Kredite; Bedarf aus Auslastung, Dividende, Rückkauf, Zukäufe und Projekte dürfen ihn nutzen.
+ */
+export function onIpo(F, pf, proceeds) {
+  const a = pf?.acc;
+  if (!a?.p6 || !(proceeds > 0) || !on6(F)) return;
+  a.p6.res = Math.max(0, (a.p6.res ?? 0) + proceeds);
+  a.p6.ipo = { day: F.g?.day ?? null, proceeds: Math.round(proceeds) };
+}
+
 /** Abschluss auf Stufe 5 (aus close4, nach dem Quartalsbericht): offenes Ergebnis zurücksetzen, Wachstum aus Investitionen */
 function close5(F, pf, s, rep, q) {
   const a = pf.acc, p5 = a.p5;
@@ -2011,6 +2127,8 @@ function close5(F, pf, s, rep, q) {
   const e = ebitdaYr(s.fund.bs);
   // Wachstum aus dem Teil der gebauten Erweiterungen, den Nettoschulden tragen (Abschnitt 19): was einbehaltener Gewinn
   // bezahlt, wirkt schon über den Hebel Dividende (PAYOUT_BOOST)
+  // Paket 6: die Reserve aus dem Börsengang zählt wie jede Kasse (Nettoschulden): ungenutzte Kasse trägt kein Wachstum
+  // (zählte sie als Schuld, sähe die Note die Kasse und das Wachstum zugleich den Hebel – firmsim: Vorteil für hohen Hebel)
   const nd = Math.max(0, effNdOf(a, s.fund.bs));
   p5.xsD = Math.min(p5.xs, nd);
   const gT = e > 0 ? R.giOf(p5.xsD / e) : (p5.gI ?? 0);
@@ -2174,6 +2292,53 @@ function liqView(F, pf, s) {
     case: lq.case ? { ...lq.case, left: lq.case.due - (F.g.day ?? 0), options: liqOptions(F, pf, s) } : null, log: lq.log ?? [], n: lq.n ?? 0,
     pen: R.LIQ.pen, grace: R.LIQ.grace, ext: R.LIQ.ext,
     gI: Math.round((p5.gI ?? 0) * 1e4) / 1e4, xs: Math.round(p5.xs ?? 0), k: ebitdaYr(s.fund.bs) > 0 ? Math.round(((p5.xs ?? 0) / ebitdaYr(s.fund.bs)) * 100) / 100 : null, xsD: Number.isFinite(p5.xsD) ? Math.round(p5.xsD) : null, kD: Number.isFinite(p5.xsD) && ebitdaYr(s.fund.bs) > 0 ? Math.round((p5.xsD / ebitdaYr(s.fund.bs)) * 100) / 100 : null, inv: p5.qInv ?? null, hist: p5.hist ?? [], debtBoost: R.giOf(Math.min(Math.max(0, M.DEBT[pf.levers?.debt]?.levT ?? 0), R.XS_BANK.lev)),
+    p6: a.p6 ? p6View(F, a) : null,
+  };
+}
+/**
+ * Paket 6: Größenordnungen gegen die Bänder der Branche (accrules.BRANCH): Sachanlagen, Abschreibungen und Investitionen
+ * auf Sachanlagen, Personal und Energie je Umsatz, Eigenkapitalquote, Kasse in Tagen der Kosten. Grundlage sind die
+ * letzten bis zu vier Quartalsberichte (aufs Jahr gerechnet), vor dem ersten Bericht der Plan.
+ */
+export function magOf(a) {
+  if (!a?.p6) return null;
+  const br = R.BRANCH[a.p6.sector] ?? R.BRANCH.industry, hs = (a.hist ?? []).slice(-4), bl = balance(a);
+  const k = hs.length ? 4 / hs.length : 4, sum = (f) => hs.reduce((t, h) => t + (Number(f(h)) || 0), 0) * k;
+  const p = a.drv ? R.planGuv(a.drv) : null;
+  const U = hs.length ? sum((h) => h.guv?.ERL) : (p?.U ?? 0) * 4;
+  if (!(U > 0)) return null;
+  const C = hs.length ? sum((h) => (h.guv?.ERL ?? 0) - (h.guv?.ebitda ?? 0)) : ((p?.U ?? 0) - (p?.ebitda ?? 0)) * 4;
+  const pick = (f, g) => (hs.length ? sum(f) : g);
+  const cash = Math.max(0, bl.items.KASSE ?? 0);
+  const rows = [
+    ['avK', 'Sachanlagen je Umsatz', Math.max(0, bl.items.AV_SACH ?? 0) / U, br.avK],
+    ['capexK', 'Investitionen in Sachanlagen je Umsatz', pick((h) => h.capS, null) / U, br.capexK],
+    ['persK', 'Personal je Umsatz', pick((h) => h.guv?.PERS, (p?.PERS ?? 0) * 4) / U, br.persK],
+    ['energyK', 'Energie je Umsatz', pick((h) => h.guv?.ENER, (p?.ENER ?? 0) * 4) / U, br.energyK],
+    ['eqK', 'Eigenkapitalquote', bl.aktiva > 0 ? bl.eq / bl.aktiva : null, br.eqK],
+  ].map(([id, label, x, b]) => {
+    const v = Number.isFinite(x) && (hs.length || id !== 'capexK') ? x : null;
+    return { id, label, v: v === null ? null : Math.round(v * 1000) / 1000, lo: b?.[0] ?? null, hi: b?.[1] ?? null, band: v === null ? null : R.bandOf(a.p6.sector, id, v) };
+  });
+  return { rows, U: Math.round(U), cashDays: C > 0 ? Math.round((cash / C) * 365) : null, cashMin: br.cashMin, from: hs.length ? hs.length : 0 };
+}
+/** Paket 6: Teil einer Ausschüttung von amount €, den die Kreditlinie tragen müsste (Kasse über der Mindestkasse reicht nicht) */
+export function divRcfOf(pf, amount) {
+  const a = pf?.acc;
+  if (!a?.p6 || !(amount > 0)) return 0;
+  const due = Math.max(0, -(a.bal.VB_DIV ?? 0));
+  return Math.max(0, Math.round(amount + due - Math.max(0, (a.bal.KASSE ?? 0) - minCashOf(a))));
+}
+/** Paket 6 für die Karte Liquidität: Mindestkasse der Branche, Reserve aus dem Börsengang, Dividende aus der Kreditlinie */
+function p6View(F, a) {
+  const p6 = a.p6, minCash = minCashOf(a), cash = Math.max(0, a.bal.KASSE ?? 0), res = resOf(a);
+  const due = Math.max(0, -(a.bal.VB_DIV ?? 0)), free = Math.max(0, cash - minCash);
+  const last = p6.divRcf && (F.g.day ?? 0) - (p6.divRcf.day ?? 0) <= 130 ? p6.divRcf : null;
+  return {
+    minCash: Math.round(minCash), minDays: R.BRANCH[p6.sector]?.cashMin ?? null, res: Math.round(res),
+    over: Math.round(cash - minCash - res), ipo: p6.ipo ?? null,
+    div: due > 0 ? { due: Math.round(due), rcf: Math.round(Math.max(0, due - free)) } : null, divRcf: last,
+    gw: Math.round(a.open?.gw ?? 0), takeover: !!a.open?.takeover,
   };
 }
 
@@ -2240,7 +2405,7 @@ export function view(F, pf, s = F.stockOf(pf)) {
     stage: stage(F), ledger: led, day: F.g.day, label: prev?.label ?? null,
     aktiva: AKT.map(row).filter(keep), passiva: PAS.map(row).filter(keep),
     sum: { aktiva: Math.round(bl.aktiva), passiva: Math.round(bl.passiva), prevAktiva: prev ? Math.round(prev.bilanz.aktiva) : null, prevPassiva: prev ? Math.round(prev.bilanz.passiva) : null },
-    anl: a.anl.filter((x) => x.book > 0).slice(0, 8).map((x) => ({ what: x.what, book: Math.round(x.book), left: x.left ?? x.life, life: x.life })),
+    anl: a.anl.filter((x) => x.book > 0).slice(0, 8).map((x) => ({ what: x.what, book: Math.round(x.book), left: x.left ?? x.life, life: x.life, ...(x.keep ? { keep: true } : {}) })),
     kf: {
       now: { lfd: Math.round(kf.direct.lfd), inv: Math.round(kf.direct.inv), fin: Math.round(kf.direct.fin), from: Math.round(a.q.bal0.KASSE ?? 0), to: Math.round(a.bal.KASSE ?? 0) },
       last: last ? { label: prev.label, lfd: Math.round(last.direct.lfd ?? 0), inv: Math.round(last.direct.inv ?? 0), fin: Math.round(last.direct.fin ?? 0), from: Math.round(prev.kasse?.from ?? 0), to: Math.round(prev.kasse?.to ?? 0), rows: cashRows(prev.bridge?.kasse) } : null,
@@ -2250,6 +2415,7 @@ export function view(F, pf, s = F.stockOf(pf)) {
     guv: guvView(F, pf, s),
     drivers: drivers4(F, pf, s),
     liq: liqView(F, pf, s),
+    mag: magOf(a),
   };
 }
 /** Posten der GuV in einheitlicher Form (Bericht aus dem Journal bzw. Plan-GuV aus den Treibern), gerundet auf € */

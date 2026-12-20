@@ -39,14 +39,14 @@ function mentorHtml(f, n) {
   } else if (f.isFounder && f.status === 'startup' && m.candidates.length) {
     parts.push(`<form id="firmMentorForm" class="firm-form"><div class="field"><label for="fnetTo">Mentor anfragen</label><select id="fnetTo">${m.candidates.map((c) => `<option value="${esc(c.symbol)}">${esc(c.founder)} – ${esc(c.name)} (${esc(c.sectorName)}${c.status === 'listed' ? ', an der Börse' : ''})</option>`).join('')}</select></div>
       <div class="row-actions"><button type="submit" class="btn">Anfragen</button></div></form>`);
-  } else if (f.status === 'startup') parts.push('<p class="muted small">Gerade kann kein Gründer ein weiteres Startup betreuen.</p>');
+  } else if (f.status === 'startup') parts.push('<p class="muted small">Gerade kann kein Gründer eine weitere nicht notierte Firma betreuen.</p>');
   if (m.canMentor) {
     parts.push(`<h3 class="h4">Als Mentor <span class="muted small">${int(m.mentees.length)} von ${int(m.max)}</span></h3>${m.mentees.length ? `<ul class="firm-dec">${m.mentees.map((x) => `<li>${player(x.mentee)} – ${esc(x.firm)}${f.isFounder ? ` <button type="button" class="btn small ghost" data-act="fnetEnd" data-id="${esc(x.id)}">Beenden</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Noch kein Mentee. Startups anderer Spieler können dich anfragen.</p>'}
       ${m.reqsIn.map((r) => `<div class="firm-proj"><p><b>${esc(r.from)}</b> bittet um Begleitung für ${esc(r.firm)}.</p>${f.isFounder ? `<div class="row-actions"><button type="button" class="btn small" data-act="fnetAns" data-op="accept" data-id="${esc(r.id)}">Annehmen</button><button type="button" class="btn small ghost" data-act="fnetAns" data-op="decline" data-id="${esc(r.id)}">Ablehnen</button></div>` : ''}</div>`).join('')}`);
   } else if (f.status !== 'startup' && m.why) parts.push(`<p class="muted small">${esc(m.why)}.</p>`);
   if (m.done.length) parts.push(`<p class="small muted">Erfolge: ${m.done.map((d) => `${esc(d.firm)} (Saison ${int(d.season)}, als ${esc(d.role)}${d.counted ? '' : ', nicht gewertet'})`).join(' · ')}</p>`);
   return card('fnet-mentor', 'Mentoring', `${parts.join('')}
-    ${help(`Wer seit einer früheren Saison eine Firma führt oder an der Börse ist, kann höchstens ${int(m.max)} Startups anderer Spieler begleiten. Gelingt der Börsengang nach mindestens einem gemeinsamen Quartalsbericht, gibt es für beide einen Erfolg und für den Mentor Karrierepunkte (nur Ansehen, kein Geld). Konten vom selben Anschluss können sich nicht gegenseitig betreuen.`)}`);
+    ${help(`Wer seit einer früheren Saison eine Firma führt oder an der Börse ist, kann höchstens ${int(m.max)} nicht notierte Firmen anderer Spieler begleiten. Gelingt der Börsengang nach mindestens einem gemeinsamen Quartalsbericht, gibt es für beide einen Erfolg und für den Mentor Karrierepunkte (nur Ansehen, kein Geld). Konten vom selben Anschluss können sich nicht gegenseitig betreuen.`)}`);
 }
 
 function supplyHtml(n) {
@@ -96,8 +96,8 @@ export function netBadgeHtml(net) {
   if (!net) return '';
   const out = [];
   if (net.council) out.push(`<span class="ach-chip" title="${esc(`Mitglied des Wirtschaftsrats in Saison ${net.council.season}`)}">Wirtschaftsrat</span>`);
-  if (net.mentees) out.push(`<span class="ach-chip" title="Begleitet Startups anderer Spieler">Mentor (${int(net.mentees)})</span>`);
-  if (net.mentorIpos) out.push(`<span class="ach-chip" title="Börsengänge betreuter Startups">${int(net.mentorIpos)} ${plural(net.mentorIpos, 'Mentee', 'Mentees')} an der Börse</span>`);
+  if (net.mentees) out.push(`<span class="ach-chip" title="Begleitet nicht notierte Firmen anderer Spieler">Mentor (${int(net.mentees)})</span>`);
+  if (net.mentorIpos) out.push(`<span class="ach-chip" title="Börsengänge betreuter Firmen">${int(net.mentorIpos)} ${plural(net.mentorIpos, 'Mentee', 'Mentees')} an der Börse</span>`);
   return out.length ? `<div class="ach-row">${out.join('')}</div>` : '';
 }
 

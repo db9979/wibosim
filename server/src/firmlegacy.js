@@ -35,7 +35,7 @@ import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebie
 export const P_REVIEW = 'firmrueckblick';
 /** Ränge nach überstandenen Saisons */
 export const TRAD = [
-  { min: 0, label: 'Neugründung' },
+  { min: 0, label: 'im ersten Jahr' },
   { min: 2, label: 'Etabliert' },
   { min: 3, label: 'Traditionshaus' },
   { min: 6, label: 'Institution' },

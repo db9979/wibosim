@@ -29,7 +29,7 @@ function tradHtml(f, x) {
     <p class="fpl-head"><b>${esc(t.label)}</b> <small class="muted">${int(t.survived)} überstandene Saison${t.survived === 1 ? '' : 's'} · gegründet in Saison ${int(t.season0)}</small></p>
     ${t.next ? `<p class="small">Nächster Rang: <b>${esc(t.next.label)}</b> nach ${int(t.next.in)} weiteren Saison${t.next.in === 1 ? '' : 's'}.</p>` : '<p class="small">Höchster Rang erreicht.</p>'}
     <ul class="small">${eff}</ul>
-    ${help('Jede überstandene Saison zählt. Ränge: Neugründung, Etabliert (2), Traditionshaus (ab 3), Institution (ab 6). Die Wirkung ist klein und gedeckelt: ein Abschlag auf den Zins neuer Schulden, etwas treuere Großkunden und etwas günstigere Bewerber; eine Institution zieht zusätzlich stärkere Bewerber an. Gekaufte Firmen behalten ihr Alter.')}`);
+    ${help('Jede überstandene Saison zählt. Ränge: im ersten Jahr, Etabliert (2), Traditionshaus (ab 3), Institution (ab 6). Die Wirkung ist klein und gedeckelt: ein Abschlag auf den Zins neuer Schulden, etwas treuere Großkunden und etwas günstigere Bewerber; eine Institution zieht zusätzlich stärkere Bewerber an. Gekaufte Firmen behalten ihr Alter.')}`);
 }
 function divHtml(f, x) {
   const r = x.rules;
@@ -107,7 +107,7 @@ export function playerLegacyHtml(v) {
       ${o.mine ? `<button type="button" class="btn ghost small" data-act="flgUnbid" data-id="${esc(o.id)}">Angebot zurückziehen</button>` : o.why ? `<small class="muted">${esc(o.why)}</small>` : `<button type="button" class="btn small" data-act="flgBid" data-id="${esc(o.id)}">Angebot abgeben</button>`}</li>`).join('')}</ul>
       ${help('Gründer können ihre Firma in der letzten Saisonwoche übergeben. Wer ein Angebot abgibt und angenommen wird, führt die Firma ab der neuen Saison weiter – ohne Kaufpreis; der Gründer bekommt Karrierepunkte. Eine Firma je Spieler.')}`) : '';
   const sales = x.sales?.length ? card('flgSales', `Deine Firmenverkäufe${x.serial ? ' · Serienunternehmer' : ''}`, `<ul class="small plain">${x.sales.map((s) => `<li>Saison ${int(s.season)}: ${esc(s.name)} an ${esc(s.buyer)}${s.rival ? ' (KI-Rivale)' : ''} – ${int(s.pts)} Karrierepunkte</li>`).join('')}</ul>
-      ${x.ban ? `<p class="small">Nach dem Verkauf der ${esc(x.ban.name)}: in dieser Saison keine Neugründung in der Branche ${esc(x.ban.sectorName)}.${x.quotaFree ? ' Deine nächste Gründung zählt nicht zum Saisonkontingent.' : ''}</p>` : ''}`) : '';
+      ${x.ban ? `<p class="small">Nach dem Verkauf der ${esc(x.ban.name)}: in dieser Saison keine weitere Gründung in der Branche ${esc(x.ban.sectorName)}.${x.quotaFree ? ' Deine nächste Gründung zählt nicht zum Saisonkontingent.' : ''}</p>` : ''}`) : '';
   return offers || sales ? `<div class="grid2">${offers}${sales}</div>` : '';
 }
 

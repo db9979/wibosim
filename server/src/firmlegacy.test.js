@@ -29,8 +29,8 @@ const windowOpen = (g) => { g.season.endsAt = Date.now() + 60_000; };
 const windowShut = (g) => { g.season.endsAt = Date.now() + 3600_000; };
 
 test('Regeln: Rang nach Alter, Dividende gedeckelt, Raten, Verkaufspunkte gedeckelt', () => {
-  assert.equal(L.tradOf(0).label, 'Neugründung');
-  assert.equal(L.tradOf(1).label, 'Neugründung');
+  assert.equal(L.tradOf(0).label, 'im ersten Jahr');
+  assert.equal(L.tradOf(1).label, 'im ersten Jahr');
   assert.equal(L.tradOf(2).label, 'Etabliert');
   assert.equal(L.tradOf(3).label, 'Traditionshaus');
   assert.equal(L.tradOf(5).label, 'Traditionshaus');

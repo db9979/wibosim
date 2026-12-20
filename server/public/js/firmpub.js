@@ -22,7 +22,7 @@ import { netPubHtml } from './firmnet.js';   // Liefernetz, Mentor, Wirtschaftsr
 import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan
 import { texteHtml } from './firmtexte.js';   // Paket 4: freigegebene Texte des Vorstands
 
-const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'börsennotiert', closed: 'beendet' };
+const STATUS = { startup: 'nicht notiert', ipo: 'Zeichnung läuft', listed: 'börsennotiert', closed: 'beendet' };
 const ADHOC_ST = { open: ['offen', ''], covered: ['gedeckt', 'up'], uncovered: ['nicht gedeckt', 'down'], void: ['gegenstandslos', ''] };
 const tile = (sym, name, o, size) => `<svg class="tlogo firm-logo" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${markSvg(sym, name, o)}</svg>`;
 const sec = (id, title, body, sub = '') => (body ? `<section class="fpb-sec" id="fpb-${esc(id)}" aria-labelledby="fpb-${esc(id)}-h"><h3 class="fpb-h" id="fpb-${esc(id)}-h">${title}${sub ? ` <small class="muted">${sub}</small>` : ''}</h3>${body}</section>` : '');

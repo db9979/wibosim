@@ -380,7 +380,7 @@ export function markPick(sym) {
 
 // ================================================================ Spielerfirmen (firm.js)
 let firms = null;
-const F_STATUS = { startup: 'Startup', ipo: 'Zeichnung', listed: 'notiert', closed: 'beendet' };
+const F_STATUS = { startup: 'nicht notiert', ipo: 'Zeichnung', listed: 'notiert', closed: 'beendet' };
 const F_END = {
   aufgeloest: 'aufgelöst', insolvenz: 'insolvent', delisted: 'von der Börse genommen', admin: 'von der Spielleitung beendet',
   uebernahme: 'übernommen', fusion: 'Fusion', rueckzug: 'Rückzug von der Börse', neustart: 'beim Neuaufsetzen aufgelöst',
@@ -435,7 +435,7 @@ function firmsHtml() {
         <p class="small">${int(f.tenders?.open?.length ?? 0)} offen, ${int(f.tenders?.done?.length ?? 0)} vergeben.${f.tenders?.open?.length ? ` ${f.tenders.open.map((t) => `${esc(t.title)} (bis Tag ${int(t.due)})`).join(', ')}` : ''}</p>
         <div class="adm-go"><button type="button" class="btn ghost" data-a="firmTender"${f.ctlOn && active.length ? '' : ' disabled'}>Jetzt ausschreiben</button> ${goSet('corp', 'Einstellungen')}</div></div>
       <div class="adm-tile" id="fbTile"><h4>Firmenkauf prüfen/stoppen</h4>
-        ${(f.buys ?? []).length ? `<ul class="small adm-buys">${f.buys.map((x) => `<li><b>${esc(x.buyer)}</b> → ${esc(x.target)} (${x.kind === 'ai' ? 'Computerfirma' : 'Startup'}) · ${esc(mioA(x.total))} · Aufschlag ${esc(num(x.prem * 100, 0))} %${x.near ? ' · <b class="down">Freunde/Clan</b>' : ''}<small class="block muted">${esc(x.status)} · noch ${int(Math.max(0, x.left))} ${plural(Math.max(0, x.left), 'Handelstag', 'Handelstage')}</small></li>`).join('')}</ul>
+        ${(f.buys ?? []).length ? `<ul class="small adm-buys">${f.buys.map((x) => `<li><b>${esc(x.buyer)}</b> → ${esc(x.target)} (${x.kind === 'ai' ? 'Computerfirma' : 'nicht notiert'}) · ${esc(mioA(x.total))} · Aufschlag ${esc(num(x.prem * 100, 0))} %${x.near ? ' · <b class="down">Freunde/Clan</b>' : ''}<small class="block muted">${esc(x.status)} · noch ${int(Math.max(0, x.left))} ${plural(Math.max(0, x.left), 'Handelstag', 'Handelstage')}</small></li>`).join('')}</ul>
         <div class="adm-f"><label for="fbPick">Kauf</label><select id="fbPick">${f.buys.map((x) => `<option value="${esc(x.id)}" data-label="${esc(`${x.buyer} → ${x.target}`)}">${esc(x.symbol)} → ${esc(x.target)}</option>`).join('')}</select></div>` : '<p class="muted small">Kein Firmenkauf in Prüfung oder Annahmefrist.</p>'}
         <p class="muted small">Startup-Käufe werden nach der Prüffrist vollzogen, Computerfirmen nach der Annahmefrist der Aktionäre. Stoppen beendet den Vorgang ohne Kosten; angediente Aktien bleiben im Depot.</p>
         <div class="adm-go"><button type="button" class="btn ghost adm-danger" data-a="firmBuyStop"${(f.buys ?? []).length ? '' : ' disabled'}>Stoppen …</button> ${goSet('corp', 'Grenzen')}</div></div>

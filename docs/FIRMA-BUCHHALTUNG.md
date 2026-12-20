@@ -1422,3 +1422,142 @@ Konsens, Buchwert, Note und Wachstum gleich, `gAdj` = 0 beim Umstellen).
    nur rund 0,5 Euro. Eine Wertbrücke `−(1 − KGV · kd · (1 − Steuer)) · Nettoschulden` für Spielerfirmen wäre
    der nächste Schritt; sie berührt alle Stufen ab 3 und braucht eine Überleitung ohne Sprung.
 3. **Alte Pfade entfernen** (Abschnitt 18, „Aufräumen“) nach einer Saison mit Stufe 5 als Vorgabe.
+
+## 21. Paket 6 – Größenordnungen der Bilanz, Gründung als Übernahme
+
+Nach Stufe 5 stimmten Gewinn, Konsens und Kasse, die **Größenordnungen** der Bilanz aber nicht: Die Gründung steckte den
+Rest der Einlage in Sachanlagen (Industrie fast 100 % des Jahresumsatzes, Technologie 350 %, Pharma 270 %), freie Kasse
+und der Erlös des Börsengangs flossen als Erweiterung in weitere Anlagen, und die Ersatzinvestitionen kauften auch die
+Abschreibung immaterieller Werte als neue Sachanlagen nach. Abschreibungen lagen bei 7 bis 50 % des Umsatzes, Personal
+und Energie folgten dem Bauplan statt der Branche. Schalter `firmAcc6` (ab Stufe 5, außerhalb der Tests an).
+
+### Branchentabelle (accrules.js `BRANCH`)
+
+Je Branche Bänder als Anteil am Jahresumsatz `[unten, oben]` nach üblichen Größen europäischer Unternehmen derselben
+Branche: `avK` Sachanlagen, `capexK` Investitionen in Sachanlagen, `energyK` Energie, `persK` Personal, `eqK`
+Eigenkapitalquote (Anteil der Bilanzsumme), dazu `cashMin` = Mindestkasse in Tagen der laufenden Kosten vor
+Abschreibungen. Beispiele: Industrie 20–34 % / 3–6 % / 1–3 % / 26–34 %, 30 Tage; Technologie 5–20 % / 2–6 % /
+0,5–3 % / 35–55 %, 120 Tage; Versorger 90–250 % Sachanlagen; Handel und Logistik 20 Tage. `persC` (alter
+Personalanteil der Kosten) und `wage` bleiben für den Bauplan ohne Paket 6.
+
+### Regeln
+
+1. **Gründung als Übernahme** (`openFounding`, `accrules.foundingInvest`): Die Einlage kauft einen bestehenden
+   (erfundenen) Mittelständler. Sachanlagen zur Mitte von `avK` × Jahresumsatz (aufgeteilt nach `SPLIT` der Branche),
+   das Umlaufvermögen der Lieferkette, eine Mindestkasse von `cashMin` Tagen der Kosten; der Rest ist **Geschäfts- oder
+   Firmenwert** (`AV_IMM`, Anlage mit `keep`: Rate 0, keine planmäßige Abschreibung, nicht in `compactAnl` mit anderen
+   Anlagen zusammengelegt, nicht Ziel von Integrationen). Reicht die Einlage nicht (anlagenintensive Branchen), werden
+   es weniger Sachanlagen und kein Firmenwert. `acc.open.gw`, `acc.open.takeover`, `acc.p6 = { sector, from, res }`.
+2. **Personal und Energie im Band** (`sectorParams(p6)`, `calibrate`): Personal = Mitte von `persK` × Umsatz, Energie
+   = Bedarf des Spiels (`ENERGY.need × COST_BASE × E`, wie im alten Modell) begrenzt auf `energyK`; was darüber
+   hinausginge, nimmt zuerst das Material ab (höchstens bis zur Hälfte). Ohne Paket 6 unverändert.
+3. **Mindestkasse nach Branche** (`minCashOf`): `cashMin` Tage der Plan-Kosten eines Quartals (91 Tage), statt 15 %
+   des Quartalsumsatzes. Steuerung, Tilgung und Erweiterung rechnen erst mit der Kasse darüber.
+4. **Erlös des Börsengangs bleibt Kasse** (`onIpo`, `resOf`): `p6.res` += Erlös. Die Reserve ist keine freie Kasse
+   (bezahlt weder Erweiterung noch Tilgung). Für den Rahmen der Erweiterung (`treasury5`) gilt sie als ausgegeben: keine
+   Investitionskredite neben ungenutzter Kasse. In den Nettoschulden für das Wachstum (`close5`, `xsD`) und für die
+   Note zählt sie wie jede Kasse: Ungenutztes Geld trägt kein Wachstum. (Eine erste Fassung zählte sie für das Wachstum
+   als ausgegeben; firmsim zeigte dann einen Vorteil für hohen Hebel, weil die Note die Kasse sah und das Wachstum
+   zugleich den Hebel.) Die Reserve sinkt, wenn die Kasse unter Mindestkasse plus Reserve fällt.
+5. **Investition nach Kapazitätsbedarf** (`treasury5`): Die Erweiterung geht nur bis zur Mitte von `avK` in
+   Sachanlagen; der Rest ist Markterschließung und Entwicklung (`AV_IMM`, 40 Quartale, planmäßig abgeschrieben).
+   Ersatzinvestitionen (Stufe 4) ersetzen nur die Abschreibung auf Sachanlagen (`q.afaS`) mit der mittleren
+   Nutzungsdauer der Branche (`lifeOfSplit`). Berichte führen `afaS` und `capS` (Abschreibung und Investition auf
+   Sachanlagen).
+6. **Stückpreise** (`scrules.SECTOR_SC`): Industrie rechnet in Maschinen zu 42.000 € (kleine Einheit) und
+   Fertigungsanlagen zu 650.000 € statt Baugruppen zu 6.500 €.
+7. **Texte:** „Startup“ heißt im Spiel „nicht notiert“, der Rang „Neugründung“ der Firmentradition „im ersten Jahr“;
+   die Gründung wird im Dialog und in der Hilfe als Übernahme erklärt, die Meldung im Handelsregister lautet
+   „Übernahme in …“. Interne Schlüssel (`status: 'startup'`) bleiben.
+
+### Anzeige
+
+- **Liquidität:** Mindestkasse (Betrag, Tage der Branche), Reserve aus dem Börsengang, Warnung **„Dividende aus
+  Kreditlinie“**, wenn eine erklärte Dividende die Kasse über der Mindestkasse übersteigt oder die letzte Zahlung die
+  Linie gezogen hat (`p6.divRcf`, vermerkt in `divPay`). In der Finanzierung vor dem Börsengang dieselbe Warnung für
+  die gewählte Ausschüttung (`financeView.divRcf`, `divRcfOf`).
+- **Bilanz:** „Größenordnungen gegen die Branche“ (`magOf`: Sachanlagen, Investitionen, Personal, Energie je Umsatz,
+  Eigenkapitalquote, Kasse in Tagen) mit Band und Einordnung „wie die Branche“ / „unter“ / „über dem Üblichen“; im
+  Anlagenspiegel steht der Firmenwert „keine planmäßige Abschreibung“.
+- **Tageszahlen, Branchenvergleich:** Jeder Posten trägt „wie die Branche“ (Abstand höchstens ein Fünftel, mindestens
+  0,5 € je 100 €), „über“ oder „unter der Branche“.
+
+### Umstieg bestehender Firmen (`activate6`, `deactivate6`)
+
+Beim Einschalten (oder Laden eines Spielstands auf Stufe 5) bleiben Wert, Konsens, Buchwert je Aktie, Note **und die
+Abschreibung** gleich: Sachanlagen über dem oberen Rand von `avK` werden anteilig je Anlage als Geschäftswert
+umgegliedert (gleiche Restdauer und Rate, also weiter planmäßig abgeschrieben); Kasse und Plan bleiben. Danach gelten
+Mindestkasse, Reserve und die neuen Regeln für Erweiterung und Ersatz. Misslingt die Sprungprobe, wird der Zustand
+zurückgesetzt (`e6fail`, Meldung an die Spielleitung). Ausschalten nimmt nur `p6` zurück; die Umgliederung bleibt.
+
+### Messung
+
+**accsim** (`--quartale 8 --sc 4 --acc 5 --b4 1`, vorher ohne, nachher mit `--p6 1`; Seed 7, Seed 11 in Klammern
+nur wo abweichend). Letzte vier Quartale, % des Jahresumsatzes; Band der Branche in eckigen Klammern.
+
+| Firma (Branche) | Sachanlagen vorher → nachher | AfA Sachanl. vorher → nachher | Invest. Sachanl. | Personal | Energie | Kasse (Tage) |
+|---|---|---|---|---|---|---|
+| KIES (Industrie) | 98,5 → 28,4 [20–34] | 12,8 → 3,9 | 16,3 → 5,4 [3–6] | 19,5 → 28,3 [26–34] | 7,7 → 2,5 [1–3] | 19 → 219 (Reserve Börsengang) |
+| LIND (Technologie) | 352 → 14,2 [5–20] | 50,8 → 2,1 | 59,3 → 3,7 [2–6] | 14,9 → 36,8 [35–55] | 1,5 → 1,6 | 43 → 1353 (Reserve) |
+| MOOR (Konsum) | 52,8 → 28,4 [15–40] | 6,6 → 3,6 | 11,8 → 5,8 [3–6] | 13,1 → 13,8 [10–18] | 5,6 → 0,6 [0,5–3] | 16 → 21 [20] |
+| SAND (Logistik) | 51,6 → 36,2 [25–45] | 6,9 → 4,6 | 10,1 → 8,4 [4–8] | 28,2 → 32,1 [28–38] | 8,8 → 1,2 | 17 → 21 [20] |
+| TANN (Energie) | 124,5 → 103,5 [60–140] | 15,1 → 9,7 | 29,6 → 17,6 [6–18] | 6,4 → 8,5 [5–12] | 8,1 → 2,8 [1–5] | 20 → 30 [30] |
+| ULME (Pharma) | 270 → 30,9 [20–40] | 34,3 → 3,7 | 49,2 → 6,4 [4–8] | 12,4 → 22,7 [18–28] | 2,8 → 3,0 | 32 → 59 [60] |
+| WEID (Grundstoffe) | 71,2 → 46,1 [30–60] | 9,2 → 5,4 | 13,7 → 9,2 [4–10] | 9,4 → 11,7 [8–16] | 11,2 → 3,2 [3–12] | 17 → 31 [30] |
+| ERLE (Gesundheit) | 70,7 → 54,5 [35–70] | 9,3 → 6,1 | 13,5 → 10,2 [4–10] | 40,5 → 55,8 [50–62] | 3,6 → 1,0 | 17 → 26 [25] |
+
+Seed 11 liegt in allen Zeilen innerhalb von 1 bis 3 Punkten daneben (Sachanlagen nachher 29,5 / 15,9 / 28,2 / 36,3 /
+102,6 / 34,5 / 47,0 / 53,4 %). Abschreibungen insgesamt (mit Markterschließung und Entwicklung) 5,7 bis 14 %, vorher 6,6
+bis 51 %. Umsatz je Mitarbeitendem Industrie 319 → 236 Tsd. €, Technologie 587 → 274 Tsd. €. Noten unverändert bis auf
+KIES BBB− → BBB und WEID B+ → BB− (weniger Anlagen, mehr Kasse); 0 Auflagenbrüche, 0 Befunde der Invarianten, 0
+Fehler in Haken (beide Seeds).
+
+**Eigenkapitalquote:** bleibt mit 60 bis 97 % über dem Band (40 bis 60 %). Das ist im Modell nicht anders zu haben:
+Das Eigenkapital ist die Einlage × 2.000 und der Umsatz folgt aus dem Wert (Eigenkapital zum Buchwert, KGV der
+Branche), also ist Eigenkapital je Umsatz fest (Technologie etwa 5, Industrie etwa 1,1, Konsum etwa 0,45). Eine Quote
+von 50 % hieße Schulden in Höhe des Eigenkapitals; bei Industrie wären das rund 6 Jahres-EBITDA, weit über dem
+Kreditrahmen der Bank (3,5) und den Auflagen. Der Unterschied steckt jetzt sichtbar im Firmenwert (Industrie rund
+55 % des Umsatzes, Technologie und Pharma 330 bis 430 %), nicht mehr in aufgeblähten Sachanlagen. Kasse über der
+Mindestkasse haben nur die notierten Firmen (Reserve aus dem Börsengang).
+
+**Umstieg** (`accsim --p6wechsel 4`, Seeds 7 und 11): 8 von 8 Firmen umgestellt, 0 Rückfälle, größte Änderung von Wert,
+Konsens, Buchwert je Aktie und Note jeweils 0; umgegliederter Geschäftswert 0 bis 181 Mio. € je Firma (Technologie
+am meisten, Energie und Gesundheit nichts); 0 Befunde danach. Test `firmacc7.test.js` prüft dazu die Abschreibung,
+die Kasse und den Rückweg.
+
+**firmsim** (`--years 1 --per 2`, 16 Seeds, Stufe 5 mit 4b, vorher ohne, nachher mit `firmAcc6`; gepaart je Seed,
+Abstand der mittleren Rendite gegen Ehrlich in Prozentpunkten). Seed 3 bricht nachher in der Simulation ab (die feste
+Folge der Kennungen in `firmsim.mjs` vergibt dort eine Spielerkennung doppelt, „bereits an einer Firma beteiligt“);
+beide Seiten nutzen darum Seeds 1, 2, 4 bis 17.
+
+| Strategie | vorher Median (besser in) / Mittel (SE) | nachher Median (besser in) / Mittel (SE) |
+|---|---|---|
+| Gierig | +5,0 (9/16) / +4,0 (5,7) | −10,5 (6/16) / −6,1 (6,6) |
+| Holding | −1,7 (7/16) / +1,9 (5,9) | +6,9 (9/16) / −0,2 (7,4) |
+| Anleihe + Pleite | 0,0 (8/16) / +1,8 (6,7) | −3,0 (7/16) / −3,8 (5,0) |
+| Pump | +2,8 (10/16) / +8,0 (6,0) | −7,0 (6/16) / −4,5 (5,5) |
+| Vorsichtig | +9,1 (11/16) / −1,2 (7,5) | −6,3 (6/16) / −7,1 (4,2) |
+
+Ehrlich selbst: Median −7,3 → −6,4 %, Mittel −2,9 → −1,7 %. Keine Strategie liegt nachher im Mittel über ehrlichem
+Spiel; Pleiten 1 von 30 (Holding), vorher 2 von 32 (Gierig) und 1 (Vorsichtig). Die erste Fassung der Reserve
+(Regel 4, Wachstum mit der Reserve als ausgegeben) ergab Gierig +9,1 (SE 4,6) und Anleihe + Pleite +10,0 (SE 5,3)
+gegen Ehrlich, bei 50 Mio. € Kasse und zugleich 39 Mio. € Schulden je gieriger Firma; deshalb die jetzige Regel.
+
+**Prüfungen:** vier Test-Shards 0 Fehler (2.378 Tests), `smoke.mjs --timeout 1200` „alles in Ordnung“,
+`soak.mjs --days 20 --seed 7` „Alle Invarianten erfüllt.“ (`test/soak-run.js` und `scripts/cryptovol.mjs` setzen
+`firmAcc6` wie im Betrieb). Computerfirmen bitgleich mit und ohne Paket 6 (`firmacc7.test.js`).
+
+### Offene Punkte nach Abschnitt 21
+
+1. **Eigenkapitalquote** (siehe oben): Mit Eigenkapital aus Einlage × 2.000 und Umsatz aus dem Wert ist das Band nur
+   über Schulden jenseits der Kreditauflagen erreichbar. Wer es erreichen will, muss das Verhältnis von Einlage,
+   Maßstab und Umsatz ändern (größerer Umsatz je Einlage, also kleineres KGV der Spielerfirmen) oder die Gründung zum
+   Teil mit einem Darlehen der Gründerbank finanzieren; beides berührt Wert und Rangliste.
+2. **Firmenwert** ohne planmäßige Abschreibung braucht einen Werthaltigkeitstest (Abschreibung, wenn der Wert der Firma
+   unter das Eigenkapital fällt); bisher nicht umgesetzt.
+3. **Firmengeschichte** (`story.js`) erzählt die Spielerfirma weiter als junges Unternehmen ohne Vorgeschichte (so
+   von `firmgov.test.js` verlangt); zur Übernahme eines Mittelständlers passt eine kurze Vorgeschichte besser.
+4. **Firmenstufe „Startup“** (`firmgrowth.js`, Größenstufe nach Umsatz und Wert) heißt weiter so; die Rivalen-Beschreibung
+   („…-Startup aus …“, `firmbot.js`) bleibt wegen `placemigrate.js`.
+5. **Reserve aus dem Börsengang** bleibt ungenutzt, bis Dividende, Rückkauf, Zukauf oder Verluste sie verbrauchen; ein
+   Beschluss „Reserve für Erweiterung freigeben“ wäre der nächste Schritt.

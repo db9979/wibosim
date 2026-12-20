@@ -483,6 +483,7 @@ export function financeView(F, pf, p) {
     topUpMin: F.cfg.firmTopUpMin ?? 1000, topUpMax: Math.max(0, Math.floor(Math.min(g.freeCash(p), cap - (h?.paid ?? 0)))), topUpDone: pf.topUps?.[p.id] === pf.reports,
     topUpBlocked: pf.lastPreDiv === pf.reports, hold: preHold(F), lastTopUp: pf.lastTopUp ?? null, reports: pf.reports,
     bps: s?.fund ? s.fund.bs.eq / s.shares : null,
+    divRcf: s?.fund ? ACC.divRcfOf(pf, (pf.levers.payout ?? 0) * Math.max(0, C.qE(s))) : 0,   // Paket 6
   };
 }
 
