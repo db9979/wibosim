@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.246.0', date: '2026-12-20', title: 'Meine Firma: Personal und Führung in Euro, Aufsichtsrat, Geschäftsordnung', items: [
+    { type: 'neu', text: 'Vorstandsgehälter in Euro nach Umsatzklasse: unter 50 Mio. € Umsatz 180 bis 300 Tsd. €, bis 250 Mio. € 300 bis 600 Tsd. €, darüber 500 Tsd. bis 1,2 Mio. € im Jahr; Sprecher oder Sprecherin +30 %. Dazu Antrittsgeld, Personalberater (30 %), Abfindung und Gegenangebot; Gespräche sind kostenlos, eines je Firmenmonat.' },
+    { type: 'neu', text: 'Personal: Personalplan (schlank, nach Bedarf, mit Puffer), Weiterbildungsbudget je Kopf (Grundprogramm oder Akademie) gegen Fluktuation und für Qualität; Mitbestimmung ab 500 und ab 2.000 Beschäftigten.' },
+    { type: 'neu', text: 'Aufsichtsrat ab der Gründung mit drei Mitgliedern aus der Spielwelt (Vergütung in Euro), Hauptversammlung einmal je Geschäftsjahr.' },
+    { type: 'neu', text: 'Geschäftsordnung: Lege fest, wie der Vorstand bei Krisen, Vorstandsfragen, Projektstufen und Tarifrunden entscheidet, wenn du nicht da bist (vorsichtig, ausgewogen oder mutig). So entschiedene Fristen gelten nicht als verpasst; die Vorgabe ist aber nie günstiger als die beste eigene Antwort.' },
+    { type: 'besser', text: 'Große Projekte lohnen sich jetzt im Erwartungswert deutlich mehr als kleine.' },
+    { type: 'fix', text: 'Kleine Rundungsreste bei Buchungen von Entscheidungen blieben ohne Ursache in der Kasse.' },
+  ] },
   { version: '0.245.0', date: '2026-12-20', title: 'Spielerfirmen: Buchhaltung Stufe 5 als Standard, Wachstumshebel geeicht', items: [
     { type: 'neu', text: 'Spielerfirmen rechnen jetzt standardmäßig mit Stufe 5 der Buchhaltung: Forderungen und Verbindlichkeiten mit Zahlungsziel, Liquidität mit Frist, Wachstum nur aus bezahlten Erweiterungen statt aus bloßen Schulden.' },
     { type: 'besser', text: 'Wachstumshebel (Preis, Forschung, Ausrichtung, Erweiterung) wirken sofort, ihr Vorsprung schmilzt aber wie im echten Wettbewerb Quartal für Quartal ab. Über 4 Prozentpunkte zusätzliches Wachstum wirkt nur noch die Hälfte, die Kosten laufen voll.' },
