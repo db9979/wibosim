@@ -70,6 +70,18 @@ export const EXPAND_BOOST = 0.01;
 export const STRIKE_P = 0.15, STRIKE_COST = 0.04;
 /** Rückkauf: höchstens so viel des Grundkapitals je Quartal; Kapitalerhöhung: Umfang und Abschlag */
 export const BUYBACK_MAX = 0.03, CI_K = 0.1, CI_DISC = 0.08;
+/**
+ * Kapitalerhöhung um den Anteil k neuer Aktien mit Abschlag disc – eine Formel für Server (firm.js #capitalIncrease) und
+ * Anzeige (Vorstandssitzung, Hauptversammlung). factor: Faktor auf den Konsens je Aktie; der Erlös arbeitet in der Firma
+ * mit der Gewinnrendite zum Ausgabekurs weiter, darum sinkt die Gewinnerwartung je Aktie nur um dil = factor − 1.
+ * plain: rein rechnerische Verwässerung, derselbe Gewinn auf mehr Aktien (1 / (1 + k) − 1, bei 10 % etwa −9,1 %).
+ * proceeds: Erlös in € (nur mit shares und price).
+ */
+export function capIncreaseFx(k = CI_K, { shares = 0, price = 0, disc = CI_DISC } = {}) {
+  const d = 1 - disc;
+  const factor = (1 + k * d) / (1 + k);
+  return { k, disc, factor, dil: Math.round((factor - 1) * 1e4) / 1e4, plain: Math.round((1 / (1 + k) - 1) * 1e4) / 1e4, proceeds: Math.round(shares * k * price * d), newShares: Math.round(shares * k) };
+}
 
 /** Standard-Hebel einer neuen Firma */
 export function defaultLevers() {

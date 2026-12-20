@@ -24,6 +24,7 @@ import { nextQuarterLabel } from './fundamentals.js';
 import * as GR from './firmgrowth.js';
 import { regionOfSitz } from '../public/js/art/places.js';
 import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebiet D)   // Wachstum über Saisons: Projektplatz ab Stufe Konzern, Langzeitprojekte in der Zeitleiste
+import * as Z from './firmzahl.js';   // eine Kopfzahl (Hauptbuch ab Stufe 4)
 
 const PAPER = 'Börsenzeitung';
 const BASE = Object.fromEntries(INSTRUMENTS.map((i) => [i.symbol, i.price]));
@@ -1012,7 +1013,7 @@ export function view(F, pf) {
       scFactor: pf.crisis.sc?.factor ?? null,   // Lieferkette: Kostenfaktor aus der Absicherung (1 = üblich)
       options: C.options.map((o) => ({ id: o.id, label: o.label, short: o.short, cost: Math.round((o.cost ?? 0) * (pf.crisis.sc?.factor ?? 1) * E * R.keyCrisis(pf)), worst: !!o.worst, exp: Math.round(R.optionCost(o, Math.min(120, vq)) * (pf.crisis.sc?.factor ?? 1) * E) })) } : null,
     crises: pf.crises, fx: pf.fx.length,
-    staff: { wage: pf.staff.wage, mood: pf.staff.mood, moodText: moodText(pf.staff.mood), strikes: pf.staff.strikes ?? 0, employees: s?.employees ?? null, changed: pf.staff.changed === pf.reports, strikeP: r2(R.strikeP(pf.staff.mood, g.pop?.mood?.arbeit ?? 0)) },
+    staff: { wage: pf.staff.wage, mood: pf.staff.mood, moodText: moodText(pf.staff.mood), strikes: pf.staff.strikes ?? 0, employees: Z.staffOf(F, pf, s), staffLed: !!Z.staffCost(F, pf, s), changed: pf.staff.changed === pf.reports, strikeP: r2(R.strikeP(pf.staff.mood, g.pop?.mood?.arbeit ?? 0)) },
     sites: pf.sites.map((x) => ({ region: x.region, label: R.REGIONS[x.region]?.label ?? x.region, main: !!x.main, day: x.day, sub: !!R.REGIONS[x.region]?.sub })), siteMax: R.SITE_MAX, siteCost: Math.round(R.SITE_OPEN * E),
     energy: { need: R.ENERGY[pf.sector]?.need ?? 0.05, last: pf.energyQ ?? null, mix: R.ENERGY[pf.sector] ?? null, costQ: Math.round((R.ENERGY[pf.sector]?.need ?? 0.05) * Math.max(0, revenueOf(s).q - E)) },
     hedges: pf.hedges.map((h) => ({ ...h, now: r2(refPrice(F, h.inst)), left: h.due - g.day, pnl: Math.round(R.hedgePnl(h.side, h.lock, refPrice(F, h.inst)) * h.notional) })),

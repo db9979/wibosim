@@ -26,6 +26,7 @@ import { SECTORS } from './world.js';
 import { REAL, kiIssue, numbersIn, factsCheck } from './kicheck.js';
 import { cleanText, uid } from './util.js';
 import { offRender } from './offtext/index.js';
+import * as Z from './firmzahl.js';   // Beträge wie in der Anzeige
 
 /** Wortlaut aus der Offline-Textmaschine oder null (dann bleibt die feste Vorlage); ok: Zusatzbedingung an den Text */
 function offText(F, id, data, key, ok = null) {
@@ -57,7 +58,7 @@ const SAFE = 'Du schreibst für das Börsenspiel WiBoSim (fiktives Land Wiborien
 export const ADVICE_RE = /kursziel|kaufempfehlung|verkaufsempfehlung|kaufen sie|verkaufen sie|jetzt kaufen|jetzt einsteigen|wir empfehlen|empfehlen wir|anlageempfehlung|aktie (?:wird|dürfte) steigen|kurs (?:wird|dürfte) steigen|kursrakete|verdoppel/i;
 /** Zusatzregel der Spielerfirmen; echte Firmen, Marken, Länder und Städte prüft kicheck.js (REAL) */
 const FORBID = [ADVICE_RE];
-const mio = (x) => `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: Math.abs(x) >= 1e8 ? 0 : 1 })} Mio. €`;
+const mio = (x) => Z.mioTxt(x);   // wie die Anzeige: Mio. € ab 50 Tsd. €, sonst Tsd. € (firmzahl.js)
 const sMio = (x) => `${x >= 0 ? '+' : '−'}${mio(Math.abs(x))}`;
 
 // ====================================================================== Grundlagen
@@ -120,7 +121,7 @@ const trend = (from, to) => (to > from * 1.005 + 1 ? 'stieg' : to < from * 0.995
 /** Betrag für den Brief: unter 50 Tsd. € in Tsd. €, unter 1 Tsd. € „kaum“ */
 export const amt = (x) => (Math.abs(x) < 1000 ? 'kaum etwas' : Math.abs(x) < 50_000 ? `${Math.round(Math.abs(x) / 1000).toLocaleString('de-DE')} Tsd. €` : mio(Math.abs(x)));
 const sAmt = (x) => (Math.abs(x) < 1000 ? '±0' : `${x >= 0 ? '+' : '−'}${amt(x)}`);
-const BR_LBL = Object.fromEntries([['projekte', 'Projekte'], ['produkte', 'Produkte'], ['energie', 'Energie und Dollar'], ['absicherung', 'Absicherungen'], ['personal', 'Löhne und Personal'], ['standorte', 'Standorte'], ['krisen', 'Krisen'], ['marke', 'Marke und Werbung'], ['foerderung', 'Förderung'], ['staat', 'Staatsaufträge'], ['preiskampf', 'Preiskampf'], ['partner', 'Lieferverträge und Joint Ventures'], ['zinsen', 'Zinsen und Anleihen'], ['fuehrung', 'Führungskräfte'], ['zukauf', 'Zukäufe'], ['patente', 'Patente und Lizenzen'], ['kunden', 'Großkunden'], ['verantwortung', 'Nachhaltiger Umbau und Ruf'], ['ausland', 'Auslandsmärkte und Wechselkurse'], ['toechter', 'Tochterfirmen'], ['tarif', 'Tarifrunde und Fluktuation'], ['sonst', 'Sonstiges']]);
+const BR_LBL = Object.fromEntries([['projekte', 'Projekte'], ['produkte', 'Produkte'], ['energie', 'Energie und Dollar'], ['absicherung', 'Absicherungen'], ['personal', 'Löhne und Personal'], ['standorte', 'Standorte'], ['krisen', 'Krisen'], ['marke', 'Marke und Werbung'], ['foerderung', 'Förderung'], ['staat', 'Staatsaufträge'], ['preiskampf', 'Preiskampf'], ['partner', 'Lieferverträge und Joint Ventures'], ['zinsen', 'Zinsen und Anleihen'], ['fuehrung', 'Führungskräfte'], ['zukauf', 'Zukäufe'], ['patente', 'Patente und Lizenzen'], ['kunden', 'Großkunden'], ['verantwortung', 'Nachhaltiger Umbau und Ruf'], ['ausland', 'Auslandsmärkte und Wechselkurse'], ['toechter', 'Tochterfirmen'], ['tarif', 'Tarifrunde und Fluktuation'], ['einkauf', 'Einkauf und Lieferanten'], ['logistik', 'Lager, Logistik und Kapitalbindung'], ['vertrieb', 'Vertrieb, Rabatte und Zahlungsziele'], ['sonst', 'Sonstiges']]);
 /**
  * Vorlage aus der Brücke (pub: nur Grundgeschäft und Sondereffekte). Erst die absoluten Posten des Quartals (operativ,
  * Sondereffekte je Ursache), dann die Veränderung gegenüber dem Vorquartal – ein weggefallener Einmaleffekt ist kein
@@ -128,7 +129,7 @@ const BR_LBL = Object.fromEntries([['projekte', 'Projekte'], ['produkte', 'Produ
  */
 export function letterTpl(pf, b, { pub = false } = {}) {
   const t = trend(b.from, b.to);
-  const out = [`Das Quartalsergebnis der ${pf.name} (operativ und Sondereffekte) ${t === 'blieb nahezu gleich' ? `blieb im Quartal ${b.label} mit ${mio(b.to)} nahezu gleich` : `${t} im Quartal ${b.label} von ${mio(b.from)} auf ${mio(b.to)}`}.`];
+  const out = [`Das Quartalsergebnis der ${pf.name} (berichtet) ${t === 'blieb nahezu gleich' ? `blieb im Quartal ${b.label} mit ${mio(b.to)} nahezu gleich` : `${t} im Quartal ${b.label} von ${mio(b.from)} auf ${mio(b.to)}`}.`];
   if (pub) {
     const base = b.rows.find((r) => r.k === 'markt')?.v ?? 0, sp = b.rows.find((r) => r.k === 'sonder')?.v ?? 0;
     out.push(`Das Grundgeschäft trug ${sAmt(base)} zur Veränderung bei.`);
@@ -136,7 +137,7 @@ export function letterTpl(pf, b, { pub = false } = {}) {
     out.push('Den Weg vom Vorquartal zeigt die Gewinnbrücke im Firmenporträt.');
     return out.join(' ');
   }
-  if (Number.isFinite(b.op)) out.push(`Operativ verdiente die Firma ${mio(b.op)}${Number.isFinite(b.prevOp) && b.prevLabel ? ` (${b.prevLabel}: ${mio(b.prevOp)})` : ''}.`);
+  if (Number.isFinite(b.op)) out.push(`Bereinigt verdiente die Firma ${mio(b.op)}${Number.isFinite(b.prevOp) && b.prevLabel ? ` (${b.prevLabel}: ${mio(b.prevOp)})` : ''}.`);
   if (b.bk) {
     // 1. absolute Sondereffekte dieses Quartals
     const bk = Object.entries(b.bk).filter(([, v]) => Math.abs(v) >= 1000).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
@@ -149,7 +150,7 @@ export function letterTpl(pf, b, { pub = false } = {}) {
   // ältere Brücken ohne Einzelposten: Veränderung je Ursache
   const rows = b.rows.filter((r) => r.k !== 'sonst' && Math.abs(r.v) >= 1000).sort((x, y) => Math.abs(y.v) - Math.abs(x.v));
   out.push(rows.length ? `Gegenüber ${b.prevLabel ?? 'dem Vorquartal'} veränderten das Ergebnis: ${rows.slice(0, 3).map((r) => `${r.label} ${sAmt(r.v)}`).join(', ')}.` : 'Keine einzelne Ursache hat das Ergebnis spürbar verändert.');
-  if (Number.isFinite(b.special)) out.push(`Die Sondereffekte der Steuerung summierten sich auf ${sAmt(b.special)}.`);
+  if (Number.isFinite(b.special)) out.push(`Die Sondereffekte summierten sich auf ${sAmt(b.special)}.`);
   return out.slice(0, 4).join(' ');
 }
 /** Fakten für den Brief: nur das, was der jeweilige Leser sieht */
@@ -180,10 +181,10 @@ function letterData(pf, b, pub) {
  * Brief zur Brücke festhalten (firminfo.reportEnd): b.letter (Gründergruppe), bei notierten Firmen b.pubLetter aus der
  * groben Brücke (pubB). Vorlage sofort (Wortlaut der Offline-Textmaschine), Modell ersetzt.
  */
-export function letter(F, pf, b, pubB = null) {
+export function letter(F, pf, b, pubB = null, view = b) {
   const hasQ = (t) => t.includes(b.label);
-  b.letter = { text: offText(F, 'firmbrief', letterData(pf, b, false), `brief|${pf.id}|${b.label}`, hasQ) ?? letterTpl(pf, b), by: 'vorlage' };
-  askLetter(F, pf, b, b, 'letter', false);
+  b.letter = { text: offText(F, 'firmbrief', letterData(pf, view, false), `brief|${pf.id}|${b.label}`, hasQ) ?? letterTpl(pf, view), by: 'vorlage' };
+  askLetter(F, pf, b, view, 'letter', false);
   if (pubB) {
     b.pubLetter = { text: offText(F, 'firmbrief.oeffentlich', letterData(pf, pubB, true), `pub|${pf.id}|${b.label}`, hasQ) ?? letterTpl(pf, pubB, { pub: true }), by: 'vorlage' };
     askLetter(F, pf, b, pubB, 'pubLetter', true);
@@ -434,6 +435,23 @@ export function checkProdName(F, name) {
   F.checkText(t, 'Produktname');
   return t;
 }
+/** Stand der Vorlage: ab 2 passt die Produktart im Text zum Namen (offtext betrieb.prodArt) */
+const DESC_V = 2;
+/**
+ * Kurzbeschreibungen aus einer älteren Vorlage einmal neu setzen („Stahlgetriebe … eine Pumpe“): nur Texte der Vorlage,
+ * Texte des Sprachmodells und eigene Texte bleiben. Gibt die Zahl der neu gesetzten Beschreibungen zurück.
+ */
+export function productDescFix(F, pf) {
+  let n = 0;
+  for (const p of pf?.products ?? []) {
+    if (p.descBy !== 'vorlage' || (p.descV ?? 1) >= DESC_V || !p.name) continue;
+    const nd = { name: p.name, firma: pf.name, branche: pf.sector, gross: p.size === 'gross' };
+    p.desc = offText(F, 'firmproduktname', nd, `prod|${pf.id}|${p.id}`, (t) => t.includes(p.name)) ?? productTpl(pf, p);
+    p.descV = DESC_V;
+    n++;
+  }
+  return n;
+}
 /** Vorlage für die Kurzbeschreibung */
 export function productTpl(pf, p) {
   const sec = SECTORS[pf.sector]?.name ?? pf.sector;
@@ -446,7 +464,7 @@ export function productTpl(pf, p) {
 export function product(F, pf, p) {
   p.code ??= p.name;
   const nd = { name: p.name, firma: pf.name, branche: pf.sector, gross: p.size === 'gross' };
-  if (!p.desc) p.desc = offText(F, 'firmproduktname', nd, `prod|${pf.id}|${p.id}`, (t) => t.includes(p.name)) ?? productTpl(pf, p);
+  if (!p.desc) { p.desc = offText(F, 'firmproduktname', nd, `prod|${pf.id}|${p.id}`, (t) => t.includes(p.name)) ?? productTpl(pf, p); p.descV = DESC_V; }
   p.descBy ??= 'vorlage';
   order(F, {
     key: 'product', id: `prod|${pf.id}|${p.id}`, noDigits: true, minLen: 40, maxLen: 260, maxTokens: 180, template: `${p.name}: ${p.desc}`,

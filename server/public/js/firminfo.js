@@ -12,7 +12,7 @@ import { art, emptyArt } from './art.js';
 
 import { illHtml, articleMotifPlan } from './art/ill.js';   // kleines Szenenbild je Pressemitteilung (Motivfoto, sonst gezeichnet)
 import { firmPressArticle } from './art/motifspec.js';
-import { mio, sMio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
+import { mio, sMio, LBL } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
 const inDays = (n) => (n <= 0 ? 'heute' : n === 1 ? 'morgen' : `in ${int(n)} T.`);
 const COACH_MAX = 4;
@@ -80,8 +80,8 @@ export function monthlyHtml(f) {
   return card(head, `
     <div class="kpis fi-kpis">
       ${kpi(z ? 'Umsatz bisher (geschätzt)' : 'Umsatz im Quartal', x.revenue != null ? `${num(x.revenue, 1)} Mio. €` : '–', z && x.revQ != null ? `aufs Quartal etwa ${num(x.revQ, 0)} Mio. €` : '', hist.map((y) => y.revQ))}
-      ${kpi(z ? 'Erwarteter Quartalsgewinn' : 'Quartalsgewinn', mio(x.E), z ? esc(proj) : '', hist.map((y) => y.E))}
-      ${kpi('Kasse', x.cash != null ? mio(x.cash) : '–', '', hist.map((y) => y.cash))}
+      ${kpi(z ? `${LBL.adj} erwartet` : LBL.adj, mio(x.E), z ? esc(proj) : '', hist.map((y) => y.E))}
+      ${kpi(`Kasse am ${dayLbl(x.day, { year: false }).replace(/\.$/, '')}`, x.cash != null ? mio(x.cash) : '–', 'Stand des Zwischenstands; die Kasse heute steht oben', hist.map((y) => y.cash))}
       ${kpi('Stimmung', int(x.mood), '', hist.map((y) => y.mood))}
       ${kpi('Marke', int(x.brand), '', hist.map((y) => y.brand))}
       ${kpi('Projektkosten im Quartal', mio(x.projCost), `${int(x.projects)} Projekt${x.projects === 1 ? '' : 'e'} laufen`)}
@@ -93,7 +93,8 @@ export function monthlyHtml(f) {
 // ================================================================ Berichte: Gewinnbrücke
 /** Wasserfall als SVG-Balken je Zeile (Beschriftung als Text daneben, damit es auch schmal lesbar bleibt) */
 export function waterfallHtml(b, { coarse = false } = {}) {
-  const rows = [{ k: 'start', label: `Quartalsergebnis ${b.prevLabel}`, v: b.from, total: true }, ...b.rows, { k: 'end', label: `Quartalsergebnis ${b.label}`, v: b.to, total: true }];
+  const name = b.ledger ? 'Ergebnis (berichtet)' : 'Quartalsergebnis';
+  const rows = [{ k: 'start', label: `${name} ${b.prevLabel}`, v: b.from, total: true }, ...b.rows, { k: 'end', label: `${name} ${b.label}`, v: b.to, total: true }];
   let cum = 0;
   const seg = rows.map((r) => {
     if (r.total) { cum = r.v; return { ...r, a: 0, b: r.v }; }
@@ -128,23 +129,27 @@ export function reportsHtml(f) {
   return `<div class="grid2 fi-reports">${card(`Gewinnbrücke <span class="muted small">${esc(b.prevLabel)} → ${esc(b.label)}</span>`, `
     ${pick}
     ${waterfallHtml(b)}
-    <div class="kpis fi-kpis"><div><small>Operativer Gewinn</small><b>${mio(b.op)}</b><small>Vorquartal ${mio(b.prevOp)}</small></div><div><small>Sondereffekte</small><b class="${b.special >= 0 ? 'up' : 'down'}">${sMio(b.special)}</b><small>Vorquartal ${sMio(b.prevSpecial)}</small></div><div><small>Veränderung</small><b class="${b.to >= b.from ? 'up' : 'down'}">${sMio(b.to - b.from)}</b></div></div>
-    <p class="muted small">Quartalsergebnis = operativer Gewinn plus Sondereffekte aus der Steuerung (Projektkosten, Energie, Absicherungen, Förderung …). Je Ursache steht, wie viel sie gegenüber dem Vorquartal verändert hat; „Grundgeschäft und Markt“ sind Wachstum, Konjunktur, Strategie und die Überraschung in den Zahlen. Die Teile ergeben zusammen genau die Veränderung.</p>`, ' id="firmBridgeCard"')}
+    <div class="kpis fi-kpis"><div><small>${LBL.adj}</small><b>${mio(b.op)}</b><small>Vorquartal ${mio(b.prevOp)}</small></div><div><small>${LBL.sp}</small><b class="${b.special >= 0 ? 'up' : 'down'}">${sMio(b.special)}</b><small>Vorquartal ${sMio(b.prevSpecial)}</small></div><div><small>Veränderung</small><b class="${b.to >= b.from ? 'up' : 'down'}">${sMio(b.to - b.from)}</b></div></div>
+    <p class="muted small">${b.ledger
+    ? `${LBL.rep} = bereinigtes Ergebnis plus Sondereffekte – dieselben Zahlen wie im Kopf und in der GuV. Je Ursache steht, wie viel sie das bereinigte Ergebnis gegenüber dem Vorquartal verändert hat; „Grundgeschäft und Markt“ sind Wachstum, Konjunktur, Strategie und die Überraschung in den Zahlen. Die letzte Zeile ist die Veränderung der Sondereffekte laut GuV (nach Steuern). Die Teile ergeben zusammen genau die Veränderung.`
+    : 'Quartalsergebnis = bereinigtes Ergebnis plus Buchungen der Steuerung (Projektkosten, Energie, Absicherungen, Förderung …). Je Ursache steht, wie viel sie gegenüber dem Vorquartal verändert hat; „Grundgeschäft und Markt“ sind Wachstum, Konjunktur, Strategie und die Überraschung in den Zahlen. Die Teile ergeben zusammen genau die Veränderung.'}</p>`, ' id="firmBridgeCard"')}
     ${letterHtml(b)}
-    ${b.bk ? card(`Sondereffekte <span class="muted small">${esc(b.label)}, einmalig</span>`, `<ol class="fi-big">${Object.entries(b.bk).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).map(([k, v]) => `<li><span>${esc(BR_LBL[k] ?? k)}</span><b class="num ${v >= 0 ? 'up' : 'down'}">${sMio(v)}</b></li>`).join('') || '<li class="muted">Keine Sondereffekte in diesem Quartal.</li>'}</ol>
-      <p class="muted small">Einmalige Buchungen der Steuerung in diesem Quartal (absolut) – sie wiederholen sich nicht von selbst.</p>`, ' id="firmSpecialCard"') : ''}
+    ${b.bk ? card(`${LBL.book} <span class="muted small">${esc(b.label)}, Kasse</span>`, `<ol class="fi-big">${(b.bookRows ?? []).map((r) => `<li><span>${esc(r.label ?? BR_LBL[r.k] ?? 'Sonstiges')}</span><b class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</b></li>`).join('') || '<li class="muted">Keine Buchungen der Steuerung in diesem Quartal.</li>'}</ol>
+      ${b.ledger && Number.isFinite(b.book) ? `<p class="small" id="firmBookNote">Zusammen ${sMio(b.book)} aus der Kasse – im Ergebnis stehen davon ${LBL.sp} von ${sMio(b.special)} (nach Steuern).</p>
+      <p class="muted small">Buchungen der Steuerung sind Geld aus Entscheidungen zwischen zwei Berichten (absolut, sie wiederholen sich nicht von selbst). Sie sind nicht dasselbe wie die Sondereffekte: Investitionen (Projekte, Standorte) stehen als Anlagen in der Bilanz und mindern das Ergebnis erst über die Abschreibungen, Steuern mindern die Wirkung, und was am Tag des Berichts gebucht wird, zählt in der GuV schon zum nächsten Quartal.</p>`
+    : '<p class="muted small">Buchungen der Steuerung in diesem Quartal (absolut) – sie wiederholen sich nicht von selbst.</p>'}`, ' id="firmSpecialCard"') : ''}
     ${card(`Veränderung gegenüber ${esc(b.prevLabel)}`, `<ol class="fi-big">${big.slice(0, 6).map((r) => `<li><span>${esc(r.label)}</span><b class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</b></li>`).join('') || '<li class="muted">Keine Veränderung.</li>'}</ol>
       <p class="muted small">Ein Plus kann auch heißen, dass eine Belastung des Vorquartals weggefallen ist. Öffentlich sehen Mitspieler nur Grundgeschäft und Sondereffekte.</p>`, ' id="firmChangeCard"')}
     ${b.cash ? cashFlowHtml(b) : ''}</div>`;
 }
-const BR_LBL = { projekte: 'Projekte', produkte: 'Produkte', energie: 'Energie und Dollar', absicherung: 'Absicherungen', personal: 'Löhne und Personal', standorte: 'Standorte', krisen: 'Krisen', marke: 'Marke und Werbung', foerderung: 'Förderung', staat: 'Staatsaufträge', preiskampf: 'Preiskampf', partner: 'Lieferverträge und Joint Ventures', zinsen: 'Zinsen und Anleihen', fuehrung: 'Führungskräfte', zukauf: 'Zukäufe', patente: 'Patente und Lizenzen', kunden: 'Großkunden', verantwortung: 'Nachhaltiger Umbau und Ruf', ausland: 'Auslandsmärkte und Wechselkurse', toechter: 'Tochterfirmen', tarif: 'Tarifrunde und Fluktuation', sonst: 'Sonstiges' };   // letzte vier: Paket Strategie
+const BR_LBL = { projekte: 'Projekte', produkte: 'Produkte', energie: 'Energie und Dollar', absicherung: 'Absicherungen', personal: 'Löhne und Personal', standorte: 'Standorte', krisen: 'Krisen', marke: 'Marke und Werbung', foerderung: 'Förderung', staat: 'Staatsaufträge', preiskampf: 'Preiskampf', partner: 'Lieferverträge und Joint Ventures', zinsen: 'Zinsen und Anleihen', fuehrung: 'Führungskräfte', zukauf: 'Zukäufe', patente: 'Patente und Lizenzen', kunden: 'Großkunden', verantwortung: 'Nachhaltiger Umbau und Ruf', ausland: 'Auslandsmärkte und Wechselkurse', toechter: 'Tochterfirmen', tarif: 'Tarifrunde und Fluktuation', einkauf: 'Einkauf und Lieferanten', logistik: 'Lager, Logistik und Kapitalbindung', vertrieb: 'Vertrieb, Rabatte und Zahlungsziele', sonst: 'Sonstiges' };   // letzte vier: Paket Strategie
 /** Geldfluss der Kasse im Quartal (aus den gemerkten Bewegungen; Rest = Kredite, Investitionen, Abschreibungen) */
 export function cashFlowHtml(b) {
   const c = b.cash;
   const tail = Number.isFinite(c.credit)
     ? [{ label: c.credit >= 0 ? 'Kreditaufnahme (Verschuldungsziel)' : 'Tilgung von Krediten (Verschuldungsziel)', v: c.credit }, { label: 'Investitionen und übrige Bilanzbewegungen', v: c.invest }]
     : [{ label: 'Kredite und Investitionen (Verschuldungsziel)', v: c.rest }];
-  const rows = [{ label: 'Operativer Gewinn', v: c.op }, ...c.rows.map((r) => ({ label: r.label, v: r.v })), ...tail].filter((r) => Math.abs(r.v) >= 1);
+  const rows = [{ label: LBL.adj, v: c.op }, ...c.rows.map((r) => ({ label: r.label, v: r.v })), ...tail].filter((r) => Math.abs(r.v) >= 1);
   return card(`Kasse im Quartal <span class="muted small">${esc(b.label)}</span>`, `<dl class="fi-cash"><div class="tot"><dt>Kasse vorher</dt><dd class="num">${mio(c.from)}</dd></div>
     ${rows.map((r) => `<div><dt>${esc(r.label)}</dt><dd class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</dd></div>`).join('')}
     <div class="tot"><dt>Kasse nachher</dt><dd class="num">${mio(c.to)}</dd></div></dl>

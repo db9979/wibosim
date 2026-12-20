@@ -15,12 +15,12 @@ import { logo, markSvg, noteMark } from './logos.js';
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
 import { dayLbl } from './days.js';
-import { mio, sMio, dep, pct, sPct, pct1, n as nm, opts, card, help, fold, cashRowsHtml, setLevelE, levelE } from './firmfmt.js';
+import { mio, sMio, dep, pct, sPct, pct1, n as nm, opts, card, help, fold, cashRowsHtml, setLevelE, levelE, LBL } from './firmfmt.js';
 import { tabsHtml, tilesHtml, tabHtml, curTab, setTab, tabPath, initFirmCtl } from './firmctl.js';
 import { inboundHtml, milesCardHtml, afterRender as depthAfter, initFirmDepth } from './firmdepth.js';   // Tiefe (Produkte, Meilensteine, Zukäufe)
 import { initFirmRoles } from './firmroles.js';   // Lieferkette Stufe 4
 import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js';   // eigenes Firmenlogo
-import { reportsHtml, cashFlowHtml, calendarHtml, coachHtml, monthlyHtml, initFirmInfo } from './firminfo.js';
+import { reportsHtml, calendarHtml, coachHtml, monthlyHtml, initFirmInfo } from './firminfo.js';
 import { loopHtml, budgetHtml, stepsHtml, gradeHtml, leverPreview } from './firmloop.js';   // Spielschleife, Budget, erste Schritte, Note
 import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansicht (Dialog für Startups)
 import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan und Standorten
@@ -135,7 +135,7 @@ function foundHtml(v) {
         <p class="muted small">Möglich: ${dep(r.minCapital)} bis ${dep(Math.max(r.minCapital, v.maxCapital))} aus dem Depot. Bis zum Börsengang kommst du nur durch Auflösen (5 % Abwicklungskosten) wieder an das Geld.</p>
         <div class="firm-preview" id="ffPreview" aria-live="polite"></div>
         <div class="row-actions"><button type="button" class="btn ghost" data-act="firmStep" data-step="2">Zurück</button><button type="submit" class="btn"${why.length ? ' disabled' : ''}>Firma gründen</button></div>
-        <p class="muted small">Die Firmengeschichte schreibt der Wirtschaftsredakteur (KI) im Hintergrund – bis dahin steht eine Vorlage mit deiner Kurzbeschreibung im Porträt. ${(r.startProducts ?? 0) >= 2 ? `Die Firma startet mit ${r.startProducts >= 3 ? `zwei bis drei Produkten (drei ab ${dep(r.startCap3)} Einlage, Pharma zwei)` : 'zwei Produkten'} aus dem Stammgeschäft am Markt – in verschiedenen Phasen und Preisklassen, ihr Lebenszyklus ist im Gewinnniveau eingeplant. Weitere Produkte entstehen aus euren Projekten, das erste läuft mit Startbonus schneller.` : 'Produkte entstehen erst aus euren Projekten.'}</p>`)}
+        <p class="muted small">Die Firmengeschichte schreibt der Wirtschaftsredakteur mit dem Sprachmodell im Hintergrund – bis dahin steht eine Vorlage mit deiner Kurzbeschreibung im Porträt. ${(r.startProducts ?? 0) >= 2 ? `Die Firma startet mit ${r.startProducts >= 3 ? `zwei bis drei Produkten (drei ab ${dep(r.startCap3)} Einlage, Pharma zwei)` : 'zwei Produkten'} aus dem Stammgeschäft am Markt – in verschiedenen Phasen und Preisklassen, ihr Lebenszyklus ist im Gewinnniveau eingeplant. Weitere Produkte entstehen aus euren Projekten, das erste läuft mit Startbonus schneller.` : 'Produkte entstehen erst aus euren Projekten.'}</p>`)}
     </form>${why.length ? '</div></details>' : ''}</div></section>`;
 }
 /** Vorschau der Gründung (Schritt 3), ohne Neuzeichnen der Seite */
@@ -197,7 +197,9 @@ function kpisHtml(f) {
   const q = f.quarters ?? [], a = q.at(-1), b = q.at(-2);
   const cash = f.info?.cash;
   const list = todoList(f), t = list[0], day = todoDay(f);
-  const rev = [a && b && a.revenue != null && b.revenue != null ? trend(a.revenue * 1e6, b.revenue * 1e6) : '', Number.isFinite(f.growth) ? `Wachstum erwartet ${pct1(f.growth)}` : ''].filter(Boolean).join(' · ');
+  // Umsatz laut Bericht; weicht der gebuchte Umsatz (Hauptbuch) ab, steht er daneben (eine Zahl je Begriff, LBL)
+  const led = a?.revLed != null && a.revenue != null && Math.abs(a.revLed - a.revenue) >= 0.05 ? `gebucht ${num(a.revLed, 1)} Mio. €` : '';
+  const rev = [a && b && a.revenue != null && b.revenue != null ? trend(a.revenue * 1e6, b.revenue * 1e6) : '', led, !led && Number.isFinite(f.growth) ? `Wachstum erwartet ${pct1(f.growth)}` : ''].filter(Boolean).join(' · ');
   const nb = (t) => t.replace(/Depot-€/g, 'Depot\u2011€');   // „Depot-€“ nicht am Bindestrich umbrechen
   const next = t
     ? `<div class="fm-next fi-${esc(t.level)}" id="firmNext"><span class="fm-next-ic">${icon(TODO_IC[t.level] ?? 'info', { size: 18 })}</span>
@@ -209,8 +211,8 @@ function kpisHtml(f) {
     <div class="fm-kpis">
       ${kpi('Dein Beteiligungswert', nb(dep(f.mine?.value)), nb(`${myPct(f) != null && f.scale ? `Anteil ${pct1(myPct(f))} = ${mio((f.mine?.value ?? 0) * f.scale)} im Firmenmaßstab ≙ ${dep(f.mine?.value)} · ` : ''}Einlage ${dep(f.mine?.paid)}${f.mine?.divs ? ` · Dividenden erhalten ${dep(f.mine.divs)}` : ''}`))}
       ${listed ? kpi('Kurs', `${num(li.last)} €`, `Ausgabe ${num(li.ipoPrice)} € · Börsenwert ${mio(li.mcap)}`) : kpi('Buchwert je Aktie', `${num(f.valuation?.bps)} €`, `innerer Wert ${num(f.valuation?.fv)} €`)}
-      ${kpi(`Quartalsergebnis${a ? ` ${a.label}` : ''}`, a ? mio(a.profit) : '–', a && b ? trend(a.profit, b.profit) : 'operativ und Sondereffekte')}
-      ${kpi('Umsatz', a?.revenue != null ? `${num(a.revenue, 1)} Mio. €` : '–', rev)}
+      ${kpi(`${LBL.rep}${a ? ` ${a.label}` : ''}`, a ? mio(a.profit) : '–', a ? [b ? trend(a.profit, b.profit) : '', `bereinigt ${mio(a.op)}`].filter(Boolean).join(' · ') : 'nach Steuern, mit Sondereffekten')}
+      ${kpi(LBL.rev, a?.revenue != null ? `${num(a.revenue, 1)} Mio. €` : '–', rev)}
       ${kpi('Kasse', mio(f.balance?.cash), cash?.since != null ? trend(cash.now, cash.since) : '')}
       ${kpi('Bonität', esc(f.rating ?? '–'), `${esc(f.outlook ?? '')}${f.employees != null ? `${f.outlook ? ' · ' : ''}${int(f.employees)} Mitarbeitende` : ''}`)}
     </div></section>`;
@@ -324,7 +326,7 @@ function boardFxText(k, o) {
   const parts = [];
   if (k === 'guidance') return `angekündigt: operatives Ergebnis etwa ${mio(o.op)} im Quartal, ${num(o.eps, 2)} € je Aktie`;
   if (k === 'payout') { parts.push(`Dividende etwa ${mio(o.div)} je Quartal`); if (o.g) parts.push(`Wachstum ${sPct(o.g)} je Jahr`); return parts.join(' · '); }
-  if (k === 'capital') return o.cost != null ? `Rückkauf von ${pct(o.k)} der Aktien für etwa ${mio(o.cost)} aus der Firmenkasse` : `Erlös etwa ${mio(o.proceeds)} in die Firmenkasse, Verwässerung je Aktie etwa ${pct(o.dil)}`;
+  if (k === 'capital') return o.cost != null ? `Rückkauf von ${pct(o.k)} der Aktien für etwa ${mio(o.cost)} aus der Firmenkasse` : `Erlös etwa ${mio(o.proceeds)} in die Firmenkasse; Gewinn je Aktie rein rechnerisch ${pct(o.plain)}, Gewinnerwartung je Aktie ${pct(o.dil)}, weil der Erlös in der Firma mitarbeitet`;
   if (o.lvl) parts.push(`Gewinn ${sMio(o.lvl)} je Quartal (dauerhaft)`);
   if (o.once) parts.push(`einmalig ${sMio(o.once)} im nächsten Quartal (Umbau)`);
   if (o.strike) parts.push(`Streikrisiko: dann einmalig weitere ${mio(o.strike)}`);
@@ -450,10 +452,10 @@ function agmHtml(f, v) {
   return card('firmAgm', 'Hauptversammlung <span class="muted small">einmal je Saison</span>', `
     ${when}
     ${!g.agmEnabled ? '<p class="note">Hauptversammlungen sind derzeit abgeschaltet.</p>' : ''}
-    ${help('Die Gründergruppe stimmt mit ihren Anteilen, Mitspieler mit Aktien im Depot und die Fonds stimmen mit. Bei Vergütung und Entlastung stimmt der Gründer nicht mit. Unter 50 % kann der Vorstand verlieren – eine verweigerte Entlastung kostet Glaubwürdigkeit. Die Vergütung kommt aus der Firmenkasse in dein Depot und wird veröffentlicht. Entlastung des Vorstands steht immer auf der Tagesordnung.')}
+    ${help('Kapitalerhöhung: Derselbe Gewinn verteilt sich auf mehr Aktien – rein rechnerisch sinkt der Gewinn je Aktie bei 10 % neuen Aktien um etwa 9 %. Die Analysten rechnen damit, dass der Erlös in der Firma mitarbeitet; darum sinkt ihre Gewinnerwartung je Aktie nur wenig. Beide Werte rechnet der Server mit derselben Formel wie den Beschluss. Die Gründergruppe stimmt mit ihren Anteilen, Mitspieler mit Aktien im Depot und die Fonds stimmen mit. Bei Vergütung und Entlastung stimmt der Gründer nicht mit. Unter 50 % kann der Vorstand verlieren – eine verweigerte Entlastung kostet Glaubwürdigkeit. Die Vergütung kommt aus der Firmenkasse in dein Depot und wird veröffentlicht. Entlastung des Vorstands steht immer auf der Tagesordnung.')}
     <form id="firmAgmForm" class="firm-form" data-draft>
       <div class="row2"><div class="field"><label for="fgDiv">Sonderdividende</label>${sel('fgDiv', c.agmDiv, plan.dividend, (x) => (f.listedInfo?.last ? `${num(x * f.listedInfo.last, 2)} € je Aktie, zusammen ${mio(x * f.listedInfo.last * f.shares)} (${int(x * 100)} % des Kurses)` : `${int(x * 100)} % des Kurses`))}</div>
-        <div class="field"><label for="fgCap">Kapitalerhöhung</label>${sel('fgCap', c.agmCap, plan.capital, (x) => (f.listedInfo?.last ? `${int(x * 100)} % neue Aktien – Erlös etwa ${mio(x * f.shares * f.listedInfo.last * 0.88)} bis ${mio(x * f.shares * f.listedInfo.last * 0.95)}, Gewinn je Aktie etwa ${pct((1 + x * 0.915) / (1 + x) - 1)}` : `${int(x * 100)} % neue Aktien`))}</div></div>
+        <div class="field"><label for="fgCap">Kapitalerhöhung</label>${sel('fgCap', c.agmCap, plan.capital, (x) => { const z = (g.capFx ?? []).find((y) => y.k === x); return z ? `${int(x * 100)} % neue Aktien – Erlös etwa ${mio(z.proceeds)}, Gewinn je Aktie rein rechnerisch ${pct(z.plain)}, Gewinnerwartung je Aktie ${pct(z.dil)}` : `${int(x * 100)} % neue Aktien`; })}</div></div>
       <div class="row2"><div class="field"><label for="fgSplit">Aktiensplit</label>${sel('fgSplit', c.agmSplits, plan.split, (x) => `${x}:1`)}</div>
         <div class="field"><label for="fgPay">Vergütung des Vorstands (Depot-€, höchstens ${int(g.payCap)})</label><input id="fgPay" type="number" min="0" max="${int(g.payCap)}" step="50" value="${int(plan.pay ?? 0)}"${locked ? ' disabled' : ''}><small class="muted">${plan.pay ? `${int(plan.pay)} Depot-€ entsprechen ${mio(plan.pay * f.scale)} aus der Firmenkasse` : `je 100 Depot-€ ${mio(100 * f.scale)} aus der Firmenkasse`} (Maßstab 1 : ${int(f.scale)})</small></div></div>
       ${f.isFounder ? `<div class="row-actions"><button type="submit" class="btn ghost" data-convene="0"${g.agmOpen ? ' disabled' : ''}>Anträge speichern</button><button type="submit" class="btn" data-convene="1"${g.agmOpen || g.agmHeld || !g.agmEnabled ? ' disabled' : ''}>Jetzt einberufen</button></div>` : ''}
@@ -591,21 +593,22 @@ function kapitalmarktHtml(f, v) {
 function cashHtml(f) {
   const c = f.info?.cash, b = f.balance;
   if (!b) return '';
-  const last = (f.info?.bridge ?? [])[0];
   const lev = b.lev;
   return `<div class="grid2 fm-cash">${card('firmCash', 'Kasse &amp; Bilanz', `<div class="kpis"><div><small>Kasse</small><b>${mio(b.cash)}</b>${c?.since != null ? trend(c.now, c.since) : ''}</div>
       <div><small>Eigenkapital</small><b>${mio(b.equity)}</b></div><div><small>Schulden</small><b>${mio(b.debt)}</b></div>
       <div><small>${(b.netDebt ?? 0) < 0 ? 'Nettokasse' : 'Nettoschulden'}</small><b>${mio(Math.abs(b.netDebt ?? 0))}</b>${lev != null && (b.netDebt ?? 0) > 0 ? `<small class="muted">${nm(lev, 1)} × EBITDA</small>` : ''}</div></div>
     ${cashRowsHtml(c, f.reports)}
     ${help('Gewinn und Verschuldungsziel wirken mit dem Quartalsbericht; Buchungen der Steuerung (Projekte, Standorte, Absicherungen …) sofort. Die ganze Rechnung je Quartal steht unter Berichte.')}`)}
-    ${last?.cash ? cashFlowHtml(last) : ''}</div>`;
+    </div>`;   // „Kasse im Quartal“ steht nur unter Berichte (eine Karte je Größe)
 }
 function quartersHtml(f) {
   if (!f.quarters.length) return card('firmQuarters', 'Quartalszahlen', emptyArt('chart', `Die ersten Zahlen kommen ${(f.nextReportIn ?? 0) > 1 ? `in ${int(f.nextReportIn)} Handelstagen` : inDays(f.nextReportIn ?? 0)}.`, { size: 'sm' }));
-  return card('firmQuarters', 'Quartalszahlen', `<div class="scroll-x"><table class="firm-t firm-q"><thead><tr><th>Quartal</th><th class="num">Umsatz</th><th class="num">Operativ</th><th class="num">Sondereffekte</th><th class="num">Quartalsergebnis</th><th class="num">operativ je Aktie</th><th class="num">Überraschung</th></tr></thead><tbody>
-    ${[...f.quarters].reverse().map((q) => `<tr><td data-l="Quartal">${esc(q.label)}</td><td data-l="Umsatz" class="num">${q.revenue != null ? `${num(q.revenue, 1)} Mio. €` : '–'}</td><td data-l="Operativ" class="num">${mio(q.op)}</td><td data-l="Sondereffekte" class="num">${q.sp != null ? sMio(q.sp) : '–'}</td><td data-l="Quartalsergebnis" class="num"><b>${mio(q.profit)}</b></td><td data-l="operativ je Aktie" class="num">${nm(q.eps)} €</td><td data-l="Überraschung" class="num">${sPct(q.surprise)}</td></tr>`).join('')}
+  const ledger = f.quarters.some((q) => q.ledger);
+  const spOf = (q) => (q.ledger || q.sp != null ? sMio(q.spx) : '–');
+  return card('firmQuarters', 'Quartalszahlen', `<div class="scroll-x"><table class="firm-t firm-q"><thead><tr><th>Quartal</th><th class="num">${LBL.rev}</th><th class="num">Bereinigt</th><th class="num">${LBL.sp}</th><th class="num">${LBL.rep}</th><th class="num">bereinigt je Aktie</th><th class="num">Überraschung</th></tr></thead><tbody>
+    ${[...f.quarters].reverse().map((q) => `<tr><td data-l="Quartal">${esc(q.label)}</td><td data-l="${LBL.rev}" class="num">${q.revenue != null ? `${num(q.revenue, 1)} Mio. €` : '–'}${q.revLed != null && q.revenue != null && Math.abs(q.revLed - q.revenue) >= 0.05 ? `<small class="block muted">gebucht ${num(q.revLed, 1)} Mio. €</small>` : ''}</td><td data-l="Bereinigt" class="num">${mio(q.op)}</td><td data-l="${LBL.sp}" class="num">${spOf(q)}</td><td data-l="${LBL.rep}" class="num"><b>${mio(q.profit)}</b></td><td data-l="bereinigt je Aktie" class="num">${nm(q.eps)} €</td><td data-l="Überraschung" class="num">${sPct(q.surprise)}</td></tr>`).join('')}
   </tbody></table></div>
-  ${help('Quartalsergebnis = operativer Gewinn plus Sondereffekte (einmalige Buchungen der Steuerung). Die Beträge stehen fest, wie sie berichtet wurden – neue Aktien (Börsengang, Nachschuss) ändern alte Quartale nicht; „operativ je Aktie“ ist der operative Gewinn je Aktie (ohne Sondereffekte) zum Zeitpunkt des Berichts – darauf beziehen sich Erwartung und Überraschung. Bei älteren Quartalen ohne festgeschriebene Sondereffekte steht „–“.')}`);
+  ${help(`${LBL.rep}: ${ledger ? 'das Ergebnis der GuV nach Steuern, mit Sondereffekten – dieselbe Zahl wie im Kopf, in der Gewinnbrücke und in der GuV' : 'bereinigtes Ergebnis plus Buchungen der Steuerung'}. Bereinigt: Gewinn je Aktie × Aktien beim Bericht; daran messen Konsens, Überraschung und Bewertung („bereinigt je Aktie“). ${LBL.sp} = berichtet minus bereinigt. ${LBL.rev}: der veröffentlichte Umsatz des Quartalsberichts, er folgt noch aus Gewinn und Marge${ledger ? '; „gebucht“ sind die Umsatzerlöse im Hauptbuch (GuV), bis zur Umstellung stehen beide da' : ''}. Die Beträge stehen fest, wie sie berichtet wurden – neue Aktien (Börsengang, Nachschuss) ändern alte Quartale nicht. Bei älteren Quartalen ohne festgeschriebene Werte steht „–“.`)}`);
 }
 function historyHtml(f) {
   if (!f.decisions.length) return '';

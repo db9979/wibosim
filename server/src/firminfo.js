@@ -30,9 +30,10 @@ import { offRender } from './offtext/index.js';
 import { anlassVon } from './offtext/corpus/c-spieler/presse.js';   // KI-Texte: Vorstandsbrief, Coach, Börsenzeitung, Vorprüfung
 import * as EXT from './firmplus.js';   // [Paket Strategie] Termine und offene Entscheidungen
 import * as P1 from './firmpaket1.js';   // Paket 1: offene Entscheidungen (Telefonkonferenz, Großkunden, Patente)
-import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Ursache der laufenden Buchung, Änderungen des Gewinnniveaus
+import * as ACC from './firmacc.js';
+import * as Z from './firmzahl.js';   // eine Zahl je Größe: berichtet, bereinigt, Sondereffekte, Buchungen der Steuerung   // Schattenbuchhaltung: Ursache der laufenden Buchung, Änderungen des Gewinnniveaus
 
-const mio = (x) => `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: Math.abs(x) >= 1e8 ? 0 : 1 })} Mio. €`;
+const mio = (x) => Z.mioTxt(x);   // wie die Anzeige: Mio. € ab 50 Tsd. €, sonst Tsd. € (firmzahl.js)
 const pctS = (x, d = 0) => `${(x * 100).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
 const BASE = Object.fromEntries(INSTRUMENTS.map((i) => [i.symbol, i.price]));
 const HEDGE_SYM = { gas: 'GAS', oel: 'OEL', usd: 'USD' };
@@ -51,6 +52,9 @@ export const BRIDGE = [
   ['sonst', 'Sonstiges und Rundung'],
 ];
 const KEYS = new Set(BRIDGE.map(([k]) => k));
+const BRIDGE_LBL = Object.fromEntries(BRIDGE);
+/** Quartale nach Bezeichnung (Gewinnbrücke in den Begriffen der Anzeige) */
+const quarterMap = (s) => new Map((s?.fund?.quarters ?? []).map((q) => [q.label, q]));
 const HIST = 4;
 
 function bstate(pf) {
@@ -248,7 +252,12 @@ export function reportEnd(F, pf, s, q) {
   try { out.cash = cashFlowEnd(pf, s, op, F.g.day); } catch (e) { console.warn('[firma/kasse]', e.message); }
   b.hist = [out, ...(b.hist ?? [])].slice(0, HIST);
   // Vorstandsbrief: Brücke in Worten (vertraulich; notiert zusätzlich öffentlich aus der groben Brücke)
-  try { A.letter(F, pf, out, pf.status === 'listed' ? coarse(out) : null); } catch (e) { console.warn('[firma/ki]', e.message); }
+  // Brief in den Begriffen der Anzeige (firmzahl.js): mit Hauptbuch vom berichteten Ergebnis zum berichteten Ergebnis
+  try {
+    const v = Z.bridgeView(out, quarterMap(s), BRIDGE_LBL);
+    const pv = v.ledger ? { ...v, bk: null, prevBk: null } : v;
+    A.letter(F, pf, out, pf.status === 'listed' ? Z.coarseView(v) : null, pv);
+  } catch (e) { console.warn('[firma/ki]', e.message); }
   b.prev = { op, bk: Object.fromEntries(Object.entries(b.bk).map(([k, v]) => [k, Math.round(v)])), label: out.label };
   b.bk = {};
   b.lvQ = null;
@@ -256,15 +265,11 @@ export function reportEnd(F, pf, s, q) {
   try { snapshot(F, pf, s, 'q', out); } catch (e) { console.warn('[firma/info]', e.message); }
   return out;
 }
-/** öffentliche, grobe Fassung (Firmenporträt): Grundgeschäft und Sondereffekte */
-function coarse(x) {
-  const base = x.rows.find((r) => r.k === 'markt')?.v ?? 0;
-  return { label: x.label, prevLabel: x.prevLabel, day: x.day, from: x.from, to: x.to, rows: [{ k: 'markt', label: 'Grundgeschäft', v: base }, { k: 'sonder', label: 'Sondereffekte', v: x.to - x.from - base }] };
-}
-function bridgePublic(pf) {
+/** öffentliche, grobe Fassung (Firmenporträt): Grundgeschäft (bereinigt) und Sondereffekte, Begriffe wie firmzahl.js */
+function bridgePublic(F, pf) {
   const x = pf.bridge?.hist?.[0];
   if (!x) return null;
-  return { ...coarse(x), letter: x.pubLetter ?? null };
+  return { ...Z.coarseView(Z.bridgeView(x, quarterMap(F.stockOf?.(pf)), BRIDGE_LBL)), letter: x.pubLetter ?? null };
 }
 
 // ====================================================================== Zwischenstand (Monatszahlen)
@@ -801,7 +806,7 @@ export function view(F, pf, p) {
     cash: cashView(pf, s),
     coach: pf.status === 'ipo' ? [] : A.coach(F, pf, coach(F, pf, s, open)),   // je Hinweis ggf. ein formulierter Satz (ai)
     monthly: monthlyView(F, pf, s),
-    bridge: pf.bridge?.hist ?? [],
+    bridge: (pf.bridge?.hist ?? []).map((x) => Z.bridgeView(x, quarterMap(s), BRIDGE_LBL)),   // Begriffe wie Kopf und GuV (firmzahl.js)
     press: { list: (pf.press ?? []).map((x) => ({ ...pressRow(x), reports: x.reports?.length ?? 0 })), why: isFounder ? why : 'Pressemitteilungen schreibt der Gründer (Vorstand)', every: pressEvery(F), title: PRESS_TITLE, text: PRESS_TEXT, lock: !!pf.pressLock, ai: !!isFounder },
     day: F.g.day,
   };
@@ -827,7 +832,7 @@ export function cashView(pf, s) {
 /** öffentliche Angaben (Unternehmensansicht, Firmenporträt, MCP): grobe Brücke nur notiert, Pressemitteilungen */
 export function publicView(F, pf, p = null) {
   return {
-    bridge: pf.status === 'listed' ? bridgePublic(pf) : null,
+    bridge: pf.status === 'listed' ? bridgePublic(F, pf) : null,
     press: (pf.press ?? []).slice(0, 6).map((x) => ({ ...pressRow(x), mine: !!p && (x.reports ?? []).includes(p.id) })),
   };
 }

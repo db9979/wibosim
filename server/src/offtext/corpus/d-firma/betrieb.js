@@ -5,6 +5,20 @@ import { firmaN, branche, sektorName, N, REGION_ORT, beruf, relPron } from './br
 import { dice, firmName, firmaMitBranche, personName, mio, SEKTOREN } from './beispiele.js';
 import { ADVICE } from './gemeinsam.js';
 
+/**
+ * Produktart zum Produktnamen: die Art der Branche, deren Ende der Name trägt (mindestens fünf Buchstaben, z. B.
+ * „Stahlgetriebe“ ergibt n:Getriebe, „Stahlroboter“ ergibt m:Industrieroboter); sonst neutral n:Produkt.
+ */
+export function prodArt(name, list = []) {
+  const n = String(name ?? '').toLowerCase();
+  let best = null, bl = 0;
+  for (const e of list) {
+    const w = String(e).slice(String(e).indexOf(':') + 1).split('|')[0].toLowerCase();
+    for (let k = w.length; k >= 5 && k > bl; k--) if (n.endsWith(w.slice(-k))) { best = e; bl = k; break; }
+  }
+  return best ?? 'n:Produkt';
+}
+
 const facts = (d) => JSON.stringify(d);
 const PROJ = ['Nordlicht', 'Glutspeicher', 'Pfeilantrieb', 'Stahlroboter', 'Funktarif', 'Frachtroute', 'Pulsgerät', 'Quartiersiedlung', 'Harzbeschichtung', 'Lumensensor', 'Windspeicher', 'Kettenlager', 'Echoformat', 'Vitaldiagnostik', 'Faserantenne', 'Schildradar', 'Kranich', 'Bernstein', 'Seeadler', 'Morgenrot'];
 const REGIONEN = Object.keys(REGION_ORT);
@@ -141,7 +155,8 @@ export const BETRIEB = {
     check: { noDigits: true, forbid: ADVICE },
     vars(d, h) {
       const b = branche(d.branche);
-      const prod = N(h.pick(b.prod, 'prod'));
+      // Produktart passend zum Namen („Stahlgetriebe“ ergibt ein Getriebe), sonst neutral – nie eine andere Art als der Name
+      const prod = N(prodArt(d.name, b.prod));
       return { f: firmaN(d.firma), prod, rel: relPron(prod), nutzen: h.pick(b.nutzen, 'nutzen'), kunden: h.pick(b.kunden, 'kunden'), ort: h.pick(b.ort, 'ort'), stolz: h.pick(b.stolz, 'stolz'), sektor: sektorName(d.branche) };
     },
     rules: {

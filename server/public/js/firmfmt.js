@@ -35,16 +35,28 @@ export function ofRev(v, rev) {
   return ` <span class="muted">(${r < 0.001 ? 'unter 0,1' : num(r * 100, r < 0.1 ? 1 : 0)} % vom Quartalsumsatz)</span>`;
 }
 /** Firmenbetrag mit Vorzeichen (+/−) */
-export const sMio = (x) => (Number.isFinite(x) ? (x > 0 ? `+${mio(x)}` : x < 0 ? mio(x) : '±0 €') : '–');
+export const sMio = (x) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 ? '±0 €' : x > 0 ? `+${mio(x)}` : mio(x)) : '–');
 /** Depot-Betrag (Spielerkonto) mit Kennzeichnung */
 export const dep = (x, d = 0) => (Number.isFinite(x) ? `${x < 0 ? MINUS : ''}${num(Math.abs(x), d)} Depot-€` : '–');
 /** Depot-Betrag mit Gegenwert im Firmenmaßstab als Hinweis (title) */
 export const depHint = (x, scale) => (Number.isFinite(x) && scale ? `<span class="dep" title="${esc(`im Firmenmaßstab 1 : ${int(scale)} etwa ${mio(x * scale)}`)}">${dep(x)}</span>` : dep(x));
 /** Firmenbetrag (€ im Maßstab) in Depot-€ */
 export const toDep = (x, scale) => (Number.isFinite(x) && scale ? x / scale : null);
+/** Wert ≠ 0, der auf d Stellen zu 0 gerundet würde: „< 0,1 %“ statt „−0,0 %“ */
+const tiny = (x, d) => x !== 0 && Math.round(Math.abs(x) * 100 * 10 ** d) === 0;
 /** Prozent mit echtem Minuszeichen */
-export const pct = (x, d = 1) => (Number.isFinite(x) ? `${x < 0 ? MINUS : ''}${num(Math.abs(x) * 100, d)} %` : '–');
-export const sPct = (x, d = 1) => (Number.isFinite(x) ? `${x > 0 ? '+' : x < 0 ? MINUS : '±'}${num(Math.abs(x) * 100, d)} %` : '–');
+export const pct = (x, d = 1) => (Number.isFinite(x) ? (tiny(x, d) ? `< ${num(10 ** -d, d)} %` : `${x < 0 ? MINUS : ''}${num(Math.abs(x) * 100, d)} %`) : '–');
+export const sPct = (x, d = 1) => (Number.isFinite(x) ? (tiny(x, d) ? `< ${num(10 ** -d, d)} %` : `${x > 0 ? '+' : x < 0 ? MINUS : '±'}${num(Math.abs(x) * 100, d)} %`) : '–');
+/**
+ * Begriffe der Firmenzahlen, überall gleich (Server: src/firmzahl.js). Quartalsergebnis berichtet = GuV nach Steuern
+ * (ohne Hauptbuch: bereinigt plus Buchungen); bereinigt = Basis für Konsens und Bewertung; Sondereffekte = berichtet
+ * minus bereinigt; Buchungen der Steuerung = Geld aus Entscheidungen (Kasse). Umsatz laut Bericht (veröffentlicht)
+ * und Umsatzerlöse gebucht (Hauptbuch) stehen bis zur Umstellung nebeneinander.
+ */
+export const LBL = {
+  rep: 'Quartalsergebnis (berichtet)', adj: 'Bereinigtes Ergebnis', sp: 'Sondereffekte', book: 'Buchungen der Steuerung',
+  rev: 'Umsatz laut Bericht', revLed: 'Umsatzerlöse gebucht', staff: 'Mitarbeitende',
+};
 export const pct1 = (x) => frac(x, 1);
 /** Zahl mit echtem Minuszeichen */
 export const n = (x, d = 2) => (Number.isFinite(x) ? `${x < 0 ? MINUS : ''}${num(Math.abs(x), d)}` : '–');

@@ -406,7 +406,9 @@ export function view(F, pf) {
   const prev = lastQ ? (() => {
     const op = F.quarterOp(pf, s, lastQ), qx = (D.qs ?? []).find((x) => x.label === lastQ.label);
     const days = qx?.days ?? per;
-    return { label: lastQ.label, u: Number.isFinite(lastQ.revenue) ? lastQ.revenue * 1e6 : null, o: op, sp: Number.isFinite(lastQ.sp) ? lastQ.sp : null, days, perDay: { u: Number.isFinite(lastQ.revenue) ? Math.round((lastQ.revenue * 1e6) / days) : null, o: Math.round(op / days) } };
+    // Umsatz wie die Tage: mit Hauptbuch die gebuchten Erlöse (q.revLed), sonst der Umsatz laut Bericht; rep: berichtetes Ergebnis (firmzahl.js)
+    const rv = led && Number.isFinite(lastQ.revLed) ? lastQ.revLed : lastQ.revenue;
+    return { label: lastQ.label, u: Number.isFinite(rv) ? rv * 1e6 : null, uLed: led && Number.isFinite(lastQ.revLed), o: op, sp: Number.isFinite(lastQ.sp) ? lastQ.sp : null, rep: Number.isFinite(lastQ.ni) ? Math.round(lastQ.ni) : null, days, perDay: { u: Number.isFinite(rv) ? Math.round((rv * 1e6) / days) : null, o: Math.round(op / days) } };
   })() : null;
   // Kennzahlen je Umsatz-€ (heute) gegen die Branche
   const U = today[iU] || 1;

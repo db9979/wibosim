@@ -68,7 +68,7 @@ function kpisHtml(f) {
     kpi('Kurs', `${num(h.last)} €`, Number.isFinite(h.change) ? `<span class="${h.change >= 0 ? 'up' : 'down'}">${sPct(h.change)}</span> heute` : ''),
     kpi('Börsenwert', mio(h.mcap)),
     kpi(`Umsatz${a ? ` ${a.label}` : ''}`, rev),
-    kpi('Operatives Ergebnis', a?.op != null ? mio(a.op) : '–', a?.surprise != null ? `Überraschung ${sPct(a.surprise)}` : ''),
+    kpi('Bereinigtes Ergebnis', a?.op != null ? mio(a.op) : '–', a?.surprise != null ? `Überraschung ${sPct(a.surprise)}` : ''),
     kpi('Bonität', esc(h.rating ?? '–'), esc(h.outlook ?? '')),
     kpi('Mitarbeitende', Number.isFinite(h.employees) ? int(h.employees) : '–'),
     kpi('Gründergruppe', f.groupPct != null ? frac(f.groupPct, 1) : '–', Number.isFinite(f.lockUntil) && (S.market?.day ?? 0) < f.lockUntil ? `Haltefrist bis ${esc(dayLbl(f.lockUntil, { year: false }))}` : 'Haltefrist abgelaufen'),

@@ -13,7 +13,7 @@ import { wiboMapHtml, wiboMapSvg, regionView } from './art/map.js';
 import { setMapView } from './mapzoom.js';   // Zoom und Verschieben (Element wibo-karte)
 import { hq, hqStage, tierIdx, weatherOf } from './art/hq.js';
 import { illHtml, genUsable, genImgHtml } from './art/ill.js';   // Bilder der Stufe 3 (gerastert, mit Wetter- und Bewegtbild-Ebene); Fotos vom Bildmodell
-import { firmPlan, FIRM_STAGES } from './art/v3/firma.js';   // Firmensitz als Szene der Stufe 3
+import { firmPlan, firmKindLabel } from './art/v3/firma.js';   // Firmensitz als Szene der Stufe 3
 import { rasterOk } from './art/v3/raster.js';
 import { REGIONS, regionOfHq, regionOfLabel } from './art/geodata.js';
 import { store } from './util.js';
@@ -147,7 +147,8 @@ export function hqFigHtml(o) {
     try { brand = markColor(o.sym, o.name ?? '', o.mark !== undefined || o.sector ? { mark: o.mark ?? null, sector: o.sector } : {}); } catch { /* egal */ }
     const crisis = o.crisis ?? f?.crisis ?? false, build = o.build ?? f?.build ?? false, art = geo?.weather?.[region]?.art ?? null;
     const tod = hqTod(), photo = hqPhoto(f, stage, crisis, build);
-    const label = `Firmensitz ${o.name ?? o.sym ?? ''}: ${FIRM_STAGES[stage]}${crisis ? ', eingerüstet' : ''}${build ? ', mit Baustelle' : ''}`;
+    const kindLbl = firmKindLabel({ stage, sector: o.sector });   // wie das Bild: Industrie ab Stufe 2 ein Werk
+    const label = `Firmensitz ${o.name ?? o.sym ?? ''}: ${kindLbl}${crisis ? ', eingerüstet' : ''}${build ? ', mit Baustelle' : ''}`;
     const plan = () => firmPlan({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, tod, weather: weatherOf(art), brand, logo, label: o.sym });
     // Foto vom Bildmodell (ohne Wetterebene; lädt es nicht, zeichnet ill.js den Plan); sonst Stufe 3 (Szene wie die
     // Nachrichtenbilder: Perspektive, Licht nach Tageszeit und Wetter, bewegtes Wetter und Bewegtbild im großen Bild);
@@ -161,7 +162,7 @@ export function hqFigHtml(o) {
     const sites = (f?.sites ?? []).length > 1 ? f.sites.filter((x) => !x.main).map((x) => REGIONS[x.region]?.short).filter(Boolean) : (o.sites ?? []).slice(1);
     return `<figure class="hq-fig ${o.cls ?? ''}" data-geo-frag="${key}"><div class="hq-pic">${svg}</div>
       <div class="hq-side"><div class="hq-loc" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" title="Karte groß öffnen">${locatorHtml({ sym: o.sym, region, sites: o.sites ?? [] })}</div>
-      <div class="hq-info"><figcaption class="small"><b>${esc(['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'][stage])}</b>${R ? ` ${esc(R.dat)}` : ''}${sites.length ? `<span class="muted"> · weitere Standorte: ${esc(sites.join(', '))}</span>` : ''}${(o.crisis ?? f?.crisis) ? '<span class="down"> · in der Krise</span>' : ''}${(o.build ?? f?.build) ? '<span class="muted"> · Baustelle</span>' : ''}${photo ? '<span class="muted hq-ki"> · KI-Bild</span>' : ''}</figcaption>${factsHtml(o, f, sites)}${townPhotoHtml(f?.hq ?? o.hq ?? null)}
+      <div class="hq-info"><figcaption class="small"><b>${esc(kindLbl)}</b>${R ? ` ${esc(R.dat)}` : ''}${sites.length ? `<span class="muted"> · weitere Standorte: ${esc(sites.join(', '))}</span>` : ''}${(o.crisis ?? f?.crisis) ? '<span class="down"> · in der Krise</span>' : ''}${(o.build ?? f?.build) ? '<span class="muted"> · Baustelle</span>' : ''}${photo ? '<span class="muted hq-ki"> · KI-Bild</span>' : ''}</figcaption>${factsHtml(o, f, sites)}${townPhotoHtml(f?.hq ?? o.hq ?? null)}
       <button type="button" class="btn ghost small hq-mapbtn" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" aria-label="Karte von Wiborien groß öffnen">Karte groß</button></div></div></figure>`;
   });
 }
