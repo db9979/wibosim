@@ -155,12 +155,13 @@ export function starters(F, pf, s, { capital = 0, fill = false } = {}) {
     for (let j = 0; j < 12 && A.nameTaken(pf, name); j++) name = R.projectName(pf.sector, rnd);
     if (A.nameTaken(pf, name)) name = `${name} ${['II', 'III', 'IV'][i]}`;
     if (A.nameTaken(pf, name)) name = `${name} ${uid(1).toUpperCase()}`;
-    // Qualität: zwei Befunde und Rauschen wie bei einem Standardprojekt (im Mittel ohne Wirkung auf die Zufriedenheit)
+    // Qualität: zwei Befunde und Rauschen wie bei einem Standardprojekt (im Mittel ohne Wirkung auf die Zufriedenheit),
+    // auf 40 bis 80 begrenzt – Startprodukte liegen um die Mitte, kein Ausreißer nach unten oder oben
     const sigs = [R.drawSignal(rnd), R.drawSignal(rnd)];
     const z = Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
     // Einführung vor der Gründung (Tag): ein Quartal mehr zurück, damit kein Startprodukt als frische Markteinführung zählt
     const p = { id: uid(3), name, code: name, kind, size, peak, r0: (pf.reports ?? 0) - age, day: (F.g?.day ?? 0) - (age + 1) * qd - 1, care: 0, careR: null,
-      cur: r6(peak * w0), off: 0, phase: R.prodCurve(age).phase, jv: false, desc: null, cls: cls[i % cls.length], q: SR.qualityOf({ sigs, z }), plan: { w0, r0: (pf.reports ?? 0) - age } };
+      cur: r6(peak * w0), off: 0, phase: R.prodCurve(age).phase, jv: false, desc: null, cls: cls[i % cls.length], q: clamp(SR.qualityOf({ sigs, z }), 40, 80), plan: { w0, r0: (pf.reports ?? 0) - age } };
     pf.products.push(p);
     out.push(p);
   });
