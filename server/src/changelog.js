@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.241.0', date: '2026-12-20', title: 'Meine Firma: sechs Bereiche statt neun', items: [
+    { type: 'besser', text: 'Meine Firma ist neu sortiert: Cockpit, Vorstand & Aufsicht, Geschäft, Personal, Finanzen sowie Wachstum & Berichte. Das Cockpit zeigt nur noch Kennzahlen, Fristen, Liquidität und das zuletzt Passierte.' },
+    { type: 'besser', text: 'Der lange Geld-Reiter ist in vier Unterreiter geteilt: Kasse & Liquidität, Ergebnis, Bilanz & Kapitalfluss, Finanzierung. Personalthemen (Belegschaft, Führung, Tarif & Betriebsrat) stehen jetzt an einem Ort, Aufsichtsrat, Hauptversammlung und Kapitalmarkt unter Vorstand & Aufsicht.' },
+    { type: 'besser', text: 'Alte Links aus Aufgaben, Posteingang, Kalender und Hilfe führen automatisch an die neue Stelle.' },
+  ] },
   { version: '0.240.0', date: '2026-12-20', title: 'Meine Firma: eine Zahl je Größe', items: [
     { type: 'besser', text: 'Das Quartalsergebnis ist jetzt überall dieselbe Zahl: Kopfzeile, Quartalszahlen, Gewinnbrücke und Gewinn- und Verlustrechnung zeigen das berichtete Ergebnis; bereinigtes Ergebnis und Sondereffekte stehen erklärt daneben. Die Gewinnbrücke geht jetzt exakt auf.' },
     { type: 'besser', text: 'Umsatz laut Bericht und gebuchte Umsatzerlöse stehen nebeneinander mit Erklärung. Die Mitarbeiterzahl kommt überall aus der Buchhaltung, die Lohnsumme ebenso.' },
