@@ -3,7 +3,7 @@ import { firmLeagueHtml, loadFirmLeague, firmLeagueClick } from './firmleague.js
 import { S, sub, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, gl } from './ui.js';
-import { esc, $, int, num, eur, chg, dateY, when, patch, player, meter } from './util.js';
+import { esc, $, int, num, eur, pct, chg, dateY, when, patch, player, meter } from './util.js';
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
 import { avatar } from './avatar.js';
@@ -20,7 +20,7 @@ let lbTab = 'equity';
 /** Kennzeichen für Spieler, die in dieser Saison über einen KI-Agenten (MCP-Schlüssel mit Handelsrecht) spielen */
 const AGENT_TIP = 'Agent: handelt in dieser Saison (auch) über einen KI-Agenten mit Handelsschlüssel (MCP-Schnittstelle). Gleiche Regeln und Limits, aber automatisiert.';
 const agentBadge = (r) => (r.agent ? ` <span class="agent-badge" title="${AGENT_TIP}">${icon('chip')}<span>Agent</span></span>` : '');
-const LB = { equity: 'Gesamt', day: 'Tag', week: 'Woche', sharpe: 'Sharpe', elo: 'Elo', clans: 'Clans', career: 'Ewig', year: 'Jahr', hall: 'Ruhmeshalle' };
+const LB = { equity: 'Gesamt', real: 'Real', day: 'Tag', week: 'Woche', sharpe: 'Sharpe', elo: 'Elo', clans: 'Clans', career: 'Ewig', year: 'Jahr', hall: 'Ruhmeshalle' };
 
 // Wohin führt eine offene Aufgabe? (Art → Ansicht, Beschriftung, optional Karte auf der Seite als Sprungziel)
 const QUEST_GO = {
@@ -179,14 +179,15 @@ function lbHtml() {
     const th = b.tournamentHall ?? [];
     body = yearHallHtml(b.yearHall) + (th.length ? `<h3 class="h4">Turniersieger</h3><ol class="hof">${th.map((t) => `<li><span class="medal">${icon('trophy', { cls: 'gold-t' })}</span> ${player(t.winner, { av: 22 })} <span class="muted small">${esc(t.name)} · ${esc(t.modeName)} · ${int(t.players)} Spieler${t.runnerUp ? ` · Finale gegen ${esc(t.runnerUp)}` : ''} · ${dateY(t.endedAt)}</span></li>`).join('')}</ol>` : '') + (b.hallOfFame.length ? b.hallOfFame.map((h) => `<h3 class="h4">Saison ${int(h.season)} <span class="muted small">beendet ${dateY(h.endedAt)}</span></h3><ol class="hof">${h.top.map((t) => `<li><span class="medal">${t.rank <= 3 ? icon(`medal-${t.rank}`, { cls: `rank-${t.rank}`, label: `Platz ${t.rank}` }) : int(t.rank)}</span> ${player(t.name)} ${chg(t.returnPct)}${Number.isFinite(t.scorePct) ? ` <span class="muted small">Wertung ${chg(t.scorePct)}</span>` : ''} <span class="muted">${eur(t.equity, 0)}</span></li>`).join('')}</ol>${laudHtml(h.laud)}`).join('') : emptyArt('trophy', 'Die Ruhmeshalle füllt sich mit dem ersten Saisonende.', { size: 'sm' }));
   } else {
-    const key = { equity: 'returnPct', day: 'dayPct', week: 'weekPct', sharpe: 'sharpe' }[lbTab];
+    const key = { equity: 'returnPct', real: 'realPct', day: 'dayPct', week: 'weekPct', sharpe: 'sharpe' }[lbTab];
+    const realTab = lbTab === 'real';   // reale Rendite (kaufkraft.js): eigene Sortierung, die Saisonwertung bleibt nominal
     const list = b[lbTab] ?? [];
     let pos = 0;
     const rows = list.map((r) => ({ ...r, pos: r.outside ? null : ++pos }));
     // Gesamt: Rendite und Wertungsrendite getrennt (riskscore.js); sortiert nach der Wertung, sobald sie zählt
     const eqTab = lbTab === 'equity', rk = b.risk ?? null, scoreOn = eqTab && rk?.on !== false;
     const valOf = (r) => (lbTab === 'sharpe' ? `Sharpe ${num(r.sharpe, 2)}` : scoreOn && Number.isFinite(r.scorePct) ? chg(r.scorePct) : chg(r[key]));
-    const top = rows.filter((r) => r.pos && r.pos <= 3).map((r) => ({ ...r, rank: r.pos, val: valOf(r), sub: eqTab && Number.isFinite(r.scorePct) ? `${scoreOn ? 'Rendite' : 'Wertung'} ${chg(scoreOn ? r.returnPct : r.scorePct)} · ${eur(r.equity, 0)}` : `${eur(r.equity, 0)} · Stufe ${int(r.level)}` }));
+    const top = rows.filter((r) => r.pos && r.pos <= 3).map((r) => ({ ...r, rank: r.pos, val: valOf(r), sub: eqTab && Number.isFinite(r.scorePct) ? `${scoreOn ? 'Rendite' : 'Wertung'} ${chg(scoreOn ? r.returnPct : r.scorePct)} · ${eur(r.equity, 0)}` : realTab ? `nominal ${chg(r.returnPct)} · ${eur(r.equity, 0)}` : `${eur(r.equity, 0)} · Stufe ${int(r.level)}` }));
     const rest = rows.filter((r) => !(r.pos && r.pos <= 3));
     const rankCell = (r) => (r.outside ? '<span class="muted small" title="Computergesteuerter Rivale – außer Konkurrenz">a. K.</span>' : int(r.pos));
     const outside = list.some((r) => r.outside);
@@ -199,9 +200,11 @@ function lbHtml() {
     // Saisonwertung nach Steuern: Depotwert minus latenter Steuer auf Buchgewinne (progress.js, tax.latent)
     const taxNote = eqTab ? `<p class="muted small">Rendite und Depotwert der Saisonwertung rechnen nach Steuern: Abgezogen wird auch die latente ${gl('Abgeltungsteuer', 'Steuer')} auf noch nicht realisierte Gewinne. Wer Gewinne mitnimmt, steht so nicht schlechter da.</p>` : '';
     const riskNote = eqTab && rk ? `<div class="small lb-risk"><p>${scoreOn ? `Platz nach ${gl('Wertungsrendite')}: Rendite minus Schwankungsabzug.` : `Diese Saison zählt noch die Rendite; die ${gl('Wertungsrendite')} gilt ab Saison ${int(rk.from)}.`} Abzug = ${num(rk.k, 1)} × (Schwankung − Freibetrag), Freibetrag ${num(rk.free, 1)} % × Wurzel der Handelstage (mind. 20). Ohne großen Hebel ist die Wertung gleich der Rendite.</p>${sc ? `<p>Deine Wertung: <b>${chg(sc.scorePct)}</b> = Rendite ${chg(sc.returnPct)} − Abzug ${num(sc.penaltyPct, 2)} Pp. <span class="muted">(Schwankung ${num(sc.volPct, 1)} %, Freibetrag ${num(sc.freePct, 1)} %, ${int(sc.days)} ${sc.days === 1 ? 'Tag' : 'Tage'})</span></p>` : ''}</div>` : '';
-    body = riskNote + taxNote + basisNote + (outside ? '<p class="muted small">Rivalen mit „KI“ spielen außer Konkurrenz mit: Sie stehen in der Liste, nehmen aber keinen Rang weg.</p>' : '')
-      + (list.some((r) => r.agent) ? `<p class="muted small">${icon('chip')} „Agent“: Spieler handelt in dieser Saison (auch) über einen KI-Agenten (MCP) – gleiche Regeln, gleiche Wertung.</p>` : '') + (list.length ? podium(top, me) + (rest.length ? `<div class="scroll-x"><table class="lb-rest"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">${lbTab === 'sharpe' ? 'Sharpe' : 'Rendite'}</th>${eqTab ? `<th class="num">${gl('Wertungsrendite', 'Wertung')}</th>` : ''}<th class="num">Depotwert</th><th class="num">Trades</th><th>Liga</th></tr></thead><tbody>
-      ${rest.map((r) => `<tr class="${rowCls(r.name)}${r.bot ? ' bot-row' : ''}"><td class="num">${rankCell(r)}</td><td>${player(r.name, { av: 24, badge: avBadge(r) })}${agentBadge(r)} <small class="muted" title="Stufe">St. ${int(r.level)}</small></td><td class="num">${lbTab === 'sharpe' ? num(r.sharpe, 2) : chg(r[key])}</td>${eqTab ? `<td class="num">${Number.isFinite(r.scorePct) ? chg(r.scorePct) : '–'}</td>` : ''}<td class="num">${eur(r.equity, 0)}</td><td class="num">${int(r.trades)}</td><td>${r.outside ? '–' : esc(r.tier)}</td></tr>`).join('')}</tbody></table></div>` : '')
+    const pr = b.prices ?? null;
+    const realNote = realTab ? `<p class="muted small">${gl('Reale Rendite')}: Rendite nach Steuern abzüglich des Preisanstiegs seit dem Start des Depots${pr ? ` (seit Saisonstart ${pct(pr.seasonPct)})` : ''}. Nur eine Ansicht: Saisonplatz, Liga und Karriere richten sich weiter nach der Gesamtwertung.</p>` : '';
+    body = riskNote + taxNote + realNote + basisNote + (outside ? '<p class="muted small">Rivalen mit „KI“ spielen außer Konkurrenz mit: Sie stehen in der Liste, nehmen aber keinen Rang weg.</p>' : '')
+      + (list.some((r) => r.agent) ? `<p class="muted small">${icon('chip')} „Agent“: Spieler handelt in dieser Saison (auch) über einen KI-Agenten (MCP) – gleiche Regeln, gleiche Wertung.</p>` : '') + (list.length ? podium(top, me) + (rest.length ? `<div class="scroll-x"><table class="lb-rest"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">${lbTab === 'sharpe' ? 'Sharpe' : realTab ? 'Real' : 'Rendite'}</th>${eqTab ? `<th class="num">${gl('Wertungsrendite', 'Wertung')}</th>` : ''}${realTab ? '<th class="num">Nominal</th>' : ''}<th class="num">Depotwert</th><th class="num">Trades</th><th>Liga</th></tr></thead><tbody>
+      ${rest.map((r) => `<tr class="${rowCls(r.name)}${r.bot ? ' bot-row' : ''}"><td class="num">${rankCell(r)}</td><td>${player(r.name, { av: 24, badge: avBadge(r) })}${agentBadge(r)} <small class="muted" title="Stufe">St. ${int(r.level)}</small></td><td class="num">${lbTab === 'sharpe' ? num(r.sharpe, 2) : chg(r[key])}</td>${eqTab ? `<td class="num">${Number.isFinite(r.scorePct) ? chg(r.scorePct) : '–'}</td>` : ''}${realTab ? `<td class="num">${chg(r.returnPct)}</td>` : ''}<td class="num">${eur(r.equity, 0)}</td><td class="num">${int(r.trades)}</td><td>${r.outside ? '–' : esc(r.tier)}</td></tr>`).join('')}</tbody></table></div>` : '')
       : emptyArt('trophy', `Noch niemand in der Wertung (mind. ${int(b.minTrades)} Trades${lbTab === 'sharpe' ? ', mind. 5 Handelstage' : ''}).`, { size: 'sm' }));
   }
   return `<div class="tabs sub" role="tablist" aria-label="Ranglisten">${Object.entries(LB).map(([k, v]) => `<button type="button" role="tab" data-act="lbTab" data-tab="${k}" data-k="lb-${k}" aria-selected="${k === lbTab}">${esc(v)}</button>`).join('')}</div>

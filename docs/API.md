@@ -144,7 +144,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 
 **macro**: `{rate, inflation, gdp, unemployment, consensus, surprise, releasedAt, sentiment, sectorMood, cb: {probs: {'-0.25': 0.2, '0': 0.7, …}, mean, day, hint}, cbAt, lastDecision, history[], targets}`
 
-**portfolio**: `{accountId, kind ('main'|'battle'|'fund'), fundValue (nur main: Wert der Fondsanteile, in equity/returnPct enthalten), rules, cash, available, equity, startCash, returnPct, realized, fees, trades, dayPnL, dayPnLPct, longValue, shortValue, shortCapacity, marginUsage, locked, recalls[{symbol, targetShort, deadline}], borrowAccrued, positions[{symbol, qty, avgCost, last, value, pnl, pnlPct, dayChange, short, borrowRate, mark?, markKind?}], orders[{id, symbol, side, type, price, qty, filled, ts, status ('open'|'partial'|'queued'), tif, expireAt, peak, bracket}], cond[{id, symbol, side, type, label, qty, trigger, limit, trailPct, status ('conditional'|'pending'), oco, parent}], compliance, rank: {rank, of}|null, minTradesRanked}` – `equity`, `value`, `pnl`, `pnlPct`, `longValue` und `shortValue` rechnen mit dem Bewertungskurs (offex.js `markPrice`): im Abend-/Wochenendhandel die Mitte des Market Makers, danach bis zur Eröffnung der offizielle Schluss. Weicht er vom letzten Kurs `last` ab, tragen Positionen `mark` (Bewertungskurs) und `markKind` (`'mid'`|`'close'`). `available`, `shortCapacity` und `marginUsage` bleiben vorsichtig (Long zum kleineren, Short zum größeren von letztem Kurs und Bewertungskurs).
+**portfolio**: `{accountId, kind ('main'|'battle'|'fund'), fundValue (nur main: Wert der Fondsanteile, in equity/returnPct enthalten), rules, cash, available, equity, startCash, returnPct, realized, fees, trades, dayPnL, dayPnLPct, longValue, shortValue, shortCapacity, marginUsage, locked, recalls[{symbol, targetShort, deadline}], borrowAccrued, positions[{symbol, qty, avgCost, last, value, pnl, pnlPct, dayChange, short, borrowRate, mark?, markKind?}], orders[{id, symbol, side, type, price, qty, filled, ts, status ('open'|'partial'|'queued'), tif, expireAt, peak, bracket}], cond[{id, symbol, side, type, label, qty, trigger, limit, trailPct, status ('conditional'|'pending'), oco, parent}], compliance, rank: {rank, of}|null, minTradesRanked, kaufkraft (nur main, siehe „Inflation und Kaufkraft“)}` – `equity`, `value`, `pnl`, `pnlPct`, `longValue` und `shortValue` rechnen mit dem Bewertungskurs (offex.js `markPrice`): im Abend-/Wochenendhandel die Mitte des Market Makers, danach bis zur Eröffnung der offizielle Schluss. Weicht er vom letzten Kurs `last` ab, tragen Positionen `mark` (Bewertungskurs) und `markKind` (`'mid'`|`'close'`). `available`, `shortCapacity` und `marginUsage` bleiben vorsichtig (Long zum kleineren, Short zum größeren von letztem Kurs und Bewertungskurs).
 
 **profile (eigenes)**: `{id, name, email, notify, isAdmin, elo, battleStats, achievements[], allAchievements[], joined, seasonsPlayed, bestReturn, compliance, xp, level, tier, league, novice, unread, recap, mutedUntil, adminSetupOpen}`
 
@@ -172,7 +172,12 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 **leaderboard**: Saisonwertung nach latenter Steuer – `equity[].equity`, `returnPct` und `scorePct` rechnen mit
 `game.rankEquity` (Depotwert minus `tax.latent`, Schwankungsabzug aus den Tagesschlüssen vor Steuer); `day[]`/`week[]`
 mit dem Depotwert vor latenter Steuer. Die latente Steuer anderer Spieler wird nicht ausgeliefert.
-`{season, minTrades, equity[], unranked, day[], week[], sharpe[], elo[], hallOfFame[], clans[{id, name, tag, members, ranked, open, returnPct, nav, rank}], tournamentHall[] (wie tournaments.hall)}`
+`{season, minTrades, equity[], unranked, day[], week[], sharpe[], real[], prices{seasonPct, cpi}, elo[], hallOfFame[], clans[{id, name, tag, members, ranked, open, returnPct, nav, rank}], tournamentHall[] (wie tournaments.hall)}`
+Jede Zeile der Spielerlisten trägt zusätzlich `realPct` (reale Rendite in %: `returnPct` nach latenter Steuer, abzüglich
+des Preisanstiegs seit dem Start des Depots, kaufkraft.js). `real[]` ist dieselbe Auswahl wie `equity[]`, aber nach `realPct`
+sortiert (höchstens 50) – nur eine Ansicht: `rank`, Liga und Karriere bleiben bei der nominalen Wertung, die Reihenfolge von
+`equity[]` ändert sich nicht. `prices.seasonPct`: Preisanstieg seit Saisonstart in %, `prices.cpi`: Preisindex jetzt;
+`season.cpiStart`: Preisindex zum Saisonstart.
 
 **liveBattles.live[]**: zusätzlich `tournament` (Turniername oder null).
 
@@ -681,6 +686,17 @@ Alle Routen verlangen einen Admin (sonst 401/403); Fehler kommen als 400 mit deu
   gegen Einstand) mit Töpfen und Freibetrag; negativ = Erstattung. Grundlage der Saisonwertung (`game.rankEquity`, auch
   klassische Battles im Hauptdepot); `seasonRecap.recap` trägt dazu `grossEquity` und `latentTax`, der Saisonrückblick
   `latentTax` und `returnAfterTaxPct`.
+- `portfolio.kaufkraft` (kaufkraft.js, nur Hauptdepot, sonst nicht vorhanden): `{cpi, cpiStart, priceChangePct, realReturnPct,
+  inflationPct, cashLossStart, cashLossYear, yearBasis ('hist'|'rate'), yearPriceChangePct, cashDays, cashDaysHint}`.
+  `cpi`: Preisindex der Welt (`macro.cpi`, wächst je Handelstag um (1 + Inflation)^(1/`daysPerYear`); ältere Welten
+  beginnen bei der Migration mit 1), `cpiStart`: Index beim Start des Depots (Saisonstart, Einstieg, Zurücksetzen; Feld
+  `player.cpiStart`). `priceChangePct`: Preisanstieg seit Start in %; `realReturnPct` = ((1 + `returnPct`/100) ÷ (`cpi` ÷
+  `cpiStart`) − 1) × 100. `cashLossStart`/`cashLossYear` (€): Kaufkraftverlust des heutigen Bargelds gegenüber dem
+  Preisniveau beim Start bzw. vor einem Spieljahr (`yearBasis: 'hist'`, aus `macro.cpiHist`); ohne vollen Jahresverlauf
+  mit der veröffentlichten Inflationsrate hochgerechnet (`'rate'`). Negativ bei Deflation, 0 ohne Guthaben (ein Minus
+  zählt nicht). `cashDays`: Handelsschlüsse in Folge mit mindestens 50 % Bargeld (`player.cashDays`); ab `cashDaysHint`
+  zeigt der Coach den Hinweis `kaufkraft` statt `bargeld`. MCP `get_portfolio` liefert `data.kaufkraft`, `get_leaderboard`
+  je Eintrag `realPct`.
 - `portfolio.interest` (interest.js, Hauptdepot und Clan-Fonds): `{on, policyRate, creditRate, rebateRate, debitRate (Anteil
   p. a.), creditBase, rebateBase, debitBase (€), accrued, accruedDebit (abgegrenzt, noch nicht gebucht), earned, paid
   (gebucht in der Saison), bookDays, perYear}` bzw. `{on: false, exempt: 'battle'}`. Guthabenzins = max(0, Leitzins −

@@ -3,6 +3,19 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.249.0',
+    date: '2026-12-21',
+    title: 'Inflation spürbar: reale Rendite und Kaufkraft',
+    items: [
+      { type: 'neu', text: 'Preisindex der Welt: steigt täglich mit der Inflation und wird gespeichert; bestehende Welten starten bei 1.' },
+      { type: 'neu', text: 'Depot: reale Rendite neben der nominalen und eine Karte „Inflation & Kaufkraft“ mit dem Kaufkraftverlust des Bargelds seit Start und je Spieljahr, Guthabenzins zum Vergleich.' },
+      { type: 'neu', text: 'Ranglisten: Ansicht „Real“ nach inflationsbereinigter Rendite; die Platzierung bleibt nominal.' },
+      { type: 'neu', text: 'Coach-Hinweis, wenn lange viel Bargeld liegt und die Preise steigen.' },
+      { type: 'besser', text: 'Glossar und Handbuch: „Reale Rendite“ und „Kaufkraft“ erklärt; Schnittstelle liefert die neuen Werte.' },
+      { type: 'fix', text: 'Coach-Texte sagten noch, Bargeld bringe keine Rendite – es gibt Guthabenzins.' },
+    ],
+  },
+  {
     version: '0.248.0',
     date: '2026-12-20',
     title: 'Charts: Zeichnen, Linienalarme, Indikatoren, Planer, Rückblick, Schieflage',

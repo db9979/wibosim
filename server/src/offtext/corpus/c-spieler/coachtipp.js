@@ -676,7 +676,7 @@ const ARTEN = [
     label: 'viel Bargeld',
     rules: {
       titel: ['Bargeld: {anteilT} deines Depots', 'Viel Bargeld: {anteilT}', 'Bargeldquote {anteilT}', 'Bargeld bei {anteilT} des Depots'],
-      kurz: ['Bargeld schwankt nicht, bringt im Spiel aber auch keine Rendite. Wer den WIBO-10 schlagen will, muss einen Teil investieren.', '[Bargeld ist ruhig|Bargeld schwankt nicht], [bringt aber keine Rendite|bringt im Spiel aber nichts ein] – [wer den WIBO-10 schlagen will, muss einen Teil investieren|den WIBO-10 schlägt man nur mit investiertem Geld].'],
+      kurz: ['Bargeld schwankt nicht, bringt aber nur den Guthabenzins. Wer den WIBO-10 schlagen will, muss einen Teil investieren.', '[Bargeld ist ruhig|Bargeld schwankt nicht], [bringt aber nur den Guthabenzins|bringt nur wenig Zins] – [wer den WIBO-10 schlagen will, muss einen Teil investieren|den WIBO-10 schlägt man nur mit investiertem Geld].'],
       text: ['<anfE> <sEin>\n\n[~<sMarkt>|<sRendite>|<sMittel>] <schrittE>'],
       sEin: [
         '[Mit|Bei] {anteilT} Bargeldquote [ist dein Depot|steht dein Depot|bist du] [fast ganz an der Seitenlinie|überwiegend in bar|weitgehend nicht investiert]: {cashT} [von|bei] {equityT}[ Depotwert|].',
@@ -694,7 +694,7 @@ const ARTEN = [
       sRendite: [
         '[Bargeld|Das Geld auf dem Konto|Der Kontostand] [verliert nichts|bleibt unverändert|ist sicher], [verdient aber auch nichts|bringt aber auch keinen Ertrag|wächst aber auch nicht][ – im Rennen gegen den WIBO-10 zählt das| – gegen den WIBO-10 ein Nachteil, sobald der Markt steigt|].',
         '[Den WIBO-10 schlagen|Mit dem Index mithalten|Am Index dranbleiben] [lässt sich nur mit investiertem Geld|geht nur mit Geld im Markt|klappt nur, wenn Geld arbeitet][ – Bargeld bleibt auf dem Konto stehen| – auf dem Konto passiert nichts|; das Konto selbst bringt im Spiel nichts].',
-        '[Bargeld schwankt nicht|Bargeld ist stabil|Auf dem Konto bewegt sich nichts], [bringt im Spiel aber auch keine Rendite|verdient im Spiel aber auch nichts|bleibt im Spiel aber ohne Ertrag][ – den WIBO-10 schlägt man so kaum| – gegen den WIBO-10 ist das ein Handicap|].',
+        '[Bargeld schwankt nicht|Bargeld ist stabil|Auf dem Konto bewegt sich nichts], [bringt aber nur den Guthabenzins|verdient nur den Guthabenzins|bringt nur wenig Zins][ – den WIBO-10 schlägt man so kaum| – gegen den WIBO-10 ist das ein Handicap|].',
       ],
       sMittel: [
         '[Wer weniger Schwankung will, aber mehr Ertrag als das Konto,|Wer zwischen Konto und Aktie sucht,|Wer eine ruhige Mitte sucht,] [findet|hat|nutzt oft] [Anleihen und breit gestreute Fonds|Anleihen oder Indexfonds|Anleihen und breite Fonds][ im Spiel| an der Börse von Wiborien|].',

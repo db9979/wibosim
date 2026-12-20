@@ -15,6 +15,8 @@ export function migratePlayer(g, p) {
   p.ips ??= [];
   p.novice ??= true;
   p.party ??= null;
+  p.cpiStart ??= g.macro?.cpi ?? 1;   // Preisindex beim Start des Depots (kaufkraft.js); ältere Stände: Stand der Migration
+  p.cashDays ??= 0;
   delete p.token;
   g.prog.initPlayer(p);
 }
@@ -25,5 +27,6 @@ export function freshAccount(g) {
     cash: c, positions: {}, realized: 0, fees: 0, trades: 0, peakEquity: c, wasDown20: false, locked: false,
     recalls: [], borrowAccrued: 0, intAcc: 0, intDebAcc: 0, intEarned: 0, intPaid: 0, derivs: {}, dayStartEquity: c, weekStartEquity: c, eqHist: [], marginWarned: false, dayStats: null,
     tax: freshTax(), stakes: {}, seasonOrders: 0, seasonTrack: null, seasonAch: null,   // Steuerjahr = Saison; gemeldete Beteiligungsschwellen
+    cpiStart: g.macro?.cpi ?? 1, cashDays: 0,   // Preisindex beim Start (reale Rendite) und Schlüsse in Folge mit viel Bargeld (kaufkraft.js)
   };
 }

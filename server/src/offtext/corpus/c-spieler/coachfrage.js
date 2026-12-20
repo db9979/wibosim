@@ -374,7 +374,7 @@ const THEMA = [
         '{reserviertT} [sind|liegen] [für offene Kauforders|für wartende Aufträge|in offenen Orders] [reserviert|gebunden|vorgemerkt][ und stehen erst nach Ausführung oder Löschung wieder frei| – verplantes Geld|].',
       ],
       sEinordnung: [
-        { if: 'viel', t: ['[Bargeld|Geld auf dem Konto|Ein hoher Bargeldanteil] [schwankt nicht|ist stabil|bleibt ruhig], bringt im Spiel aber [auch keine Rendite|keinen Ertrag|nichts ein][ – in fallenden Märkten ein Vorteil, in steigenden ein Nachteil gegenüber dem Index|; gegenüber dem WIBO-10 hängt das an der Marktrichtung|].'] },
+        { if: 'viel', t: ['[Bargeld|Geld auf dem Konto|Ein hoher Bargeldanteil] [schwankt nicht|ist stabil|bleibt ruhig], bringt aber [nur den Guthabenzins|nur wenig Zins|kaum Ertrag][ – in fallenden Märkten ein Vorteil, in steigenden ein Nachteil gegenüber dem Index|; gegenüber dem WIBO-10 hängt das an der Marktrichtung|].'] },
         { if: 'wenig', t: ['[Viel Puffer bleibt|Viel Reserve bleibt|Viel Spielraum bleibt] [so|damit|dann] nicht[ – für Gelegenheiten oder Nachschüsse fehlt ein Polster|; Gebühren und Nachschüsse brauchen aber etwas Luft|].'] },
         { if: '!viel & !wenig', t: ['[Das ist eine|So ergibt sich eine|Das bedeutet eine|Daraus folgt eine] [mittlere|ausgewogene|gemischte|maßvolle] Aufteilung zwischen Bargeld und [Positionen|Wertpapieren|investiertem Geld][ – Schwankungen treffen nur den investierten Teil|; der Bargeldanteil dämpft Schwankungen| – ein Teil bleibt ruhig, der Rest arbeitet|].'] },
       ],

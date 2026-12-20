@@ -9,6 +9,7 @@ import { OPEN_CALL_MS, seasonMs } from './consts.js';
 import { freshAccount } from './players.js';
 import { rankWords } from '../../public/js/rankwords.js';
 import { onOpenGap } from '../opengap.js';
+import { advanceCpi, trackCash } from '../kaufkraft.js';
 
 /** alle zehn Takte: Erfolge prüfen, Höchststand des Depots merken, Fortschritt */
 export function periodic(g) {
@@ -76,7 +77,10 @@ export function phaseMachine(g, now) {
 
 function newDay(g, st) {
   const m = g.market;
-  if (m.date) g.day++;
+  if (m.date) {
+    g.day++;
+    try { advanceCpi(g.macro, g.day, g.cfg.daysPerYear); } catch (e) { console.warn('[preisindex]', e.message); }   // Preisindex je Handelstag (kaufkraft.js)
+  }
   m.date = st.date;
   m.openUncrossAt = st.openAt + rnd(0, g.clock.turbo ? 3000 : 30_000);
   m.session = { openAt: st.openAt, closeAt: st.closeAt };   // regulärer Handel des Tages (barVolume)
@@ -192,6 +196,7 @@ function closeDayRest(g, now) {
     if (p.banned) continue;
     try { for (const id of checkAchievements(p, g.equity(p), g.cfg.startCash, { atClose: true })) g.unlock(p, id); } catch (e) { console.warn('[erfolge]', e.message); }
   }
+  try { trackCash(g); } catch (e) { console.warn('[kaufkraft]', e.message); }   // Schlüsse in Folge mit viel Bargeld (Coach-Hinweis)
   try { g.offtext?.kontext?.tagesschluss(g); } catch (e) { console.warn('[offtext/kontext]', e.message); }   // nur beobachten: Index, Serien, Ereignisse (offtext/kontext.js)
   g.prog.dayClose();
   try { g.review.dayClose(); } catch (e) { console.warn('[saisonrückblick]', e.message); }
@@ -217,7 +222,7 @@ export function endSeason(g) {
   try { g.npcRev?.seasonEnd(); } catch (e) { console.warn('[vorstandszeugnis]', e.message); }   // Vorstandszeugnis je NPC-Firma (npcreview.js), vor dem Saisonwechsel
   closeSeasonAccounts(g, true);
   const now = Date.now();
-  g.season = { n: g.season.n + 1, startedAt: now, endsAt: now + seasonMs(g.cfg) };
+  g.season = { n: g.season.n + 1, startedAt: now, endsAt: now + seasonMs(g.cfg), cpiStart: g.macro?.cpi ?? 1 };   // Preisindex zum Saisonstart (kaufkraft.js)
   g.agm.onSeason();
   try { g.firm.onSeason(); } catch (e) { console.warn('[firma]', e.message); }   // Beteiligungswert zum Saisonstart (Rangliste)
   g.analyses.onSeason();
@@ -237,6 +242,7 @@ export function endSeason(g) {
  */
 export function resetAccountsForRestart(g) {
   closeSeasonAccounts(g, false, 'Neuaufsetzen der Börse');
+  if (g.season) g.season.cpiStart = g.macro?.cpi ?? 1;   // Depots starten neu: Preisbezug der Saison ebenso (kaufkraft.js)
   try { g.firm?.rebase(); } catch (e) { console.warn('[firma]', e.message); }
 }
 

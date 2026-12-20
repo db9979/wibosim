@@ -84,6 +84,39 @@ function interestHtml(p) {
   </div></div>`;
 }
 
+/**
+ * Inflation & Kaufkraft (kaufkraft.js, nur Hauptdepot): Preisanstieg seit dem Start des Depots, reale Rendite und was die
+ * Teuerung dem Bargeld an Kaufkraft nimmt – seit dem Start und auf ein Spieljahr. Der Guthabenzins steht zum Vergleich daneben.
+ */
+function kaufkraftHtml(p) {
+  const k = p.kind === 'main' ? p.kaufkraft : null;
+  if (!k) return '';
+  const cash = Math.max(0, p.cash ?? 0);
+  const defl = k.priceChangePct < 0;
+  const loss = (x) => (cash > 0 ? chgEur(-x) : '<span class="muted">–</span>');
+  const z = p.interest?.on && p.interest.creditRate > 0 ? p.interest : null;
+  const zYear = z ? Math.max(0, z.creditBase ?? 0) * z.creditRate : 0;
+  const yearSub = k.yearBasis === 'hist' ? `im letzten Spieljahr (Preise ${pct(k.yearPriceChangePct)})` : `bei ${pct(k.inflationPct, 1)} Inflation p. a.`;
+  const lead = cash <= 0
+    ? 'Du hältst gerade kein Bargeld – die Teuerung trifft nur, was auf dem Konto liegt. Aktien, Anleihen und Rohstoffe können mit den Preisen mitwachsen.'
+    : defl
+      ? `Die Preise sind seit deinem Start gesunken (Deflation): Dein Bargeld von ${eur(cash, 0)} kann heute sogar etwas mehr kaufen.`
+      : `Dein Bargeld von ${eur(cash, 0)} bleibt auf dem Konto gleich – die Preise steigen aber. Bei der aktuellen Teuerung kauft es in einem Spieljahr rund ${eur(Math.abs(k.cashLossYear), 0)} weniger${z ? `; der Guthabenzins von ${frac(z.creditRate, 2)} bringt dagegen etwa ${eur(zYear, 0)}` : ''}.`;
+  return `<div class="card dp-infl"><h2 class="card-h"><span class="ch-t">Inflation &amp; Kaufkraft</span></h2><div class="body">
+    <div class="dp-kpis">
+      ${kpi('Preisniveau', pct(k.priceChangePct), 'seit deinem Start in die Saison')}
+      ${kpi(gl('Reale Rendite'), chg(k.realReturnPct), `nominal ${pct(p.returnPct)}`)}
+      ${kpi(gl('Kaufkraft', 'Kaufkraft des Bargelds'), loss(k.cashLossStart), cash > 0 ? 'seit deinem Start' : 'kein Bargeld')}
+      ${kpi('Auf ein Spieljahr', loss(k.cashLossYear), cash > 0 ? yearSub : 'kein Bargeld')}
+    </div>
+    <p class="small dp-infl-lead">${lead}</p>
+    <details class="tm-fold dp-infl-fold" data-k="dp-infl"><summary>So rechnet das Spiel <small class="muted">Inflation ${pct(k.inflationPct, 1)} p. a.</small></summary><div class="tm-fold-b">
+      <p class="muted small">Der Preisindex der Welt wächst an jedem Handelstag mit der Inflation (auf das Spieljahr verteilt, wie die Kosten der Firmen). Die ${gl('Reale Rendite', 'reale Rendite')} teilt den Preisanstieg seit deinem Start heraus: (1 + Rendite) ÷ (1 + Preisanstieg) − 1. Die Ranglisten sortieren weiter nach der nominalen Wertung; unter „Real“ kannst du sie nach realer Rendite ansehen.</p>
+      <p class="muted small">Kaufkraftverlust des Bargelds: Was dein heutiges Guthaben zum aktuellen Preisniveau weniger wert ist als zum Preisniveau beim Start bzw. vor einem Spieljahr. Ohne ein volles Spieljahr Verlauf rechnet das Spiel mit der aktuellen Inflationsrate hoch. Ein Minus auf dem Konto ist eine Schuld und verliert keine Kaufkraft. Sinken die Preise (Deflation), gewinnt Bargeld an Kaufkraft.</p>
+    </div></details>
+  </div></div>`;
+}
+
 // ---------------------------------------------------------------- Grafik: Kopfbereich, Aufteilung, Kacheln
 const KIND_LABEL = { stock: 'Aktien', etf: 'ETFs', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
 const SEG_ORDER = ['cash', 'stock', 'etf', 'bond', 'commodity', 'fx', 'crypto', 'deriv', 'fund', 'firm', 'short'];
@@ -294,7 +327,7 @@ function render() {
       <div class="dp-hero-main">
         <small class="dp-eq-l">Depotwert ${accTagHtml(depotAcc)}</small>
         <div class="dp-eq num">${eur(p.equity)}</div>
-        <div class="dp-chips"><span class="dp-chip ${dirCls(p.dayPnL)}" title="${p.daySince === 'close' ? 'Veränderung seit dem letzten Handelsschluss (heute ist kein Handelstag)' : 'Veränderung seit Beginn des Handelstags'}"><small>${p.daySince === 'close' ? 'Seit Schluss' : 'Heute'}</small>${chgEur(p.dayPnL)} <small class="num">(${pct(p.dayPnLPct)})</small></span><span class="dp-chip ${dirCls(p.returnPct)}"><small>Rendite</small> ${chg(p.returnPct)}</span></div>
+        <div class="dp-chips"><span class="dp-chip ${dirCls(p.dayPnL)}" title="${p.daySince === 'close' ? 'Veränderung seit dem letzten Handelsschluss (heute ist kein Handelstag)' : 'Veränderung seit Beginn des Handelstags'}"><small>${p.daySince === 'close' ? 'Seit Schluss' : 'Heute'}</small>${chgEur(p.dayPnL)} <small class="num">(${pct(p.dayPnLPct)})</small></span><span class="dp-chip ${dirCls(p.returnPct)}"><small>Rendite</small> ${chg(p.returnPct)}</span>${p.kind === 'main' && p.kaufkraft ? `<span class="dp-chip ${dirCls(p.kaufkraft.realReturnPct)}" title="Reale Rendite: nach Abzug des Preisanstiegs seit deinem Start (${pct(p.kaufkraft.priceChangePct)})"><small>Real</small> ${chg(p.kaufkraft.realReturnPct)}</span>` : ''}</div>
         ${perfHtml(p, render) || sparkHtml(p)}
       </div>
       ${allocHtml(p, allocation(p))}
@@ -321,6 +354,7 @@ function render() {
     ${p.kind === 'main' ? tradeJournalCardHtml() : ''}
     ${taxHtml(p)}
     ${interestHtml(p)}
+    ${kaufkraftHtml(p)}
     ${p.kind === 'main' ? `<div class="card dp-journal"><h2 class="card-h"><span class="ch-t">Journal</span> <span class="ch-acts"><button type="button" class="btn ghost small" data-act="journal" aria-expanded="${journalOpen}">${journalOpen ? 'Aktualisieren' : 'Anzeigen'}</button></span></h2><div class="body" id="journalBody">${journalOpen ? journalHtml() : '<p class="muted small dp-none">Alle Ausführungen, Gebühren und Kennzahlen dieser Saison.</p>'}</div></div>` : ''}
   </div>`, { morph: true }); // laufende Kurse: nur geänderte Zahlen nachziehen, nicht die ganze Seite
   if (lastAcc !== depotAcc) { lastAcc = depotAcc; resetCount(); }

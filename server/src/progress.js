@@ -5,6 +5,7 @@ import { SECTORS, SECTOR_OF } from './world.js';
 import { tzParts, isTradingDate, zonedTs } from './calendar.js';
 import { UNL_BY_ID, UNL_FINAL, UNL_MAX_LEVEL, unlXpFor, unlMissText } from '../public/js/unlocks.js';
 import { riskScore, riskParams, seriesOf } from './riskscore.js';
+import { realReturnPct, priceChangePct } from './kaufkraft.js';
 
 export const TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
 
@@ -487,6 +488,7 @@ export class Progress {
     // pausierte Rivalen tauchen nicht auf; aktive stehen mit Kennzeichen in den Ranglisten
     const active = [...g.players.values()].filter((p) => !p.banned && (!p.rival || p.rival.active));
     this.scores = new Map();
+    const cpi = g.macro?.cpi > 0 ? g.macro.cpi : 1;   // Preisindex (kaufkraft.js): reale Rendite seit Start des Depots
     const rows = active.map((p) => {
       // Saisonwertung nach latenter Steuer (game.rankEquity, tax.latent); Tag und Woche wie das Depot vor latenter Steuer
       const gross = g.equity(p);
@@ -495,7 +497,7 @@ export class Progress {
       const sc = this.#score(p, gross, eq);
       this.scores.set(p.id, sc);
       return {
-        id: p.id, name: p.name, equity: eq, returnPct: (eq / cfg.startCash - 1) * 100, scorePct: sc.scorePct, penaltyPct: sc.penaltyPct, trades: p.trades ?? 0,
+        id: p.id, name: p.name, equity: eq, returnPct: (eq / cfg.startCash - 1) * 100, realPct: realReturnPct((eq / cfg.startCash - 1) * 100, p.cpiStart, cpi), scorePct: sc.scorePct, penaltyPct: sc.penaltyPct, trades: p.trades ?? 0,
         ...(latent ? { grossEquity: gross, latentTax: Math.round(latent * 100) / 100 } : {}),
         dayPct: (gross / Math.max(1, this.dayBase(p).v) - 1) * 100,
         weekPct: (gross / Math.max(1, p.weekStartEquity ?? cfg.startCash) - 1) * 100,
@@ -527,6 +529,10 @@ export class Progress {
       day: top(ranked, 'dayPct'),
       week: top(ranked, 'weekPct'),
       sharpe: top(ranked.filter((r) => r.sharpe !== null), 'sharpe'),
+      // eigene Ansicht „Real“: nach realer Rendite (nach latenter Steuer, abzüglich Preisanstieg seit Start des Depots);
+      // Saisonplatz, Liga und Karriere bleiben bei der nominalen Wertung
+      real: top(ranked, 'realPct'),
+      prices: { seasonPct: Math.round(priceChangePct(g.season?.cpiStart > 0 ? g.season.cpiStart : cpi, cpi) * 1e4) / 1e4, cpi: Math.round(cpi * 1e6) / 1e6 },
       elo: active.filter((p) => p.battleStats.w + p.battleStats.l + p.battleStats.d > 0)
         .map((p) => ({ name: p.name, elo: Math.round(p.elo), ...p.battleStats, ...(p.rival ? { bot: true } : {}) })).sort((a, b) => b.elo - a.elo).slice(0, 50),
       hallOfFame: this.hallOfFame.slice(0, 20),

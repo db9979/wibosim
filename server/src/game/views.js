@@ -17,6 +17,7 @@ import { prefsOf as notifyPrefsOf } from '../notifyprefs.js';
 import { ACHIEVEMENTS } from '../achievements.js';
 import { cryptoView } from '../cryptocap.js';
 import { fmt } from '../util.js';
+import { kaufkraftView } from '../kaufkraft.js';
 import { DAY, OPEN_CALL_MS } from './consts.js';
 
 const EQ_HIST_SEND = 120;             // so viele Punkte Depotwert-Verlauf gehen mit dem Depot an den Client
@@ -86,6 +87,7 @@ export function portfolio(g, acc) {
     derivs: g.derivs.positions(acc), derivValue: m.derivValue ?? 0, tax: g.tax.view(acc),
     interest: g.interest?.view(acc) ?? null,   // Zinsen auf dem Verrechnungskonto (interest.js)
     crypto: cryptoView(g, acc),   // Krypto-Grenze (cryptocap.js): Anteil, Spielraum
+    kaufkraft: isMain ? kaufkraftView(g, acc, (eqAll / start - 1) * 100) : undefined,   // reale Rendite, Kaufkraftverlust des Bargelds (kaufkraft.js)
     // Depotwert-Verlauf (ein Punkt je Handelsschluss) für die Kurve im Depot – nur Hauptdepot, gekürzt und auf Euro gerundet
     eqHist: isMain ? (acc.eqHist ?? []).slice(-EQ_HIST_SEND).map((v) => Math.round(v)) : undefined,
   };

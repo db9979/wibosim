@@ -33,7 +33,7 @@ export const GLOSSARY = {
   'Fibonacci-Retracement': 'Fibonacci-Retracement: Linien bei 23,6 %, 38,2 %, 50 %, 61,8 % und 78,6 % einer Kursbewegung. Viele Anleger beobachten diese Marken für Rücksetzer – sie wirken nur, weil genug Leute auf sie achten.',
   Linienalarm: 'Linienalarm: Alarm an einer selbst gezeichneten waagerechten Linie oder Trendlinie im Kurschart. Kreuzt der Kurs die Linie in der gewählten Richtung, kommt einmalig eine Meldung; danach lässt er sich neu scharf stellen.',
   'Chance-Risiko-Verhältnis': 'Chance-Risiko-Verhältnis (CRV, R-Vielfaches): möglicher Gewinn bis zum Ziel geteilt durch den möglichen Verlust bis zum Stop. 1 : 3 heißt: dreimal so viel Chance wie Risiko; dann reicht auf Dauer eine Trefferquote von 25 %.',
-  Kaufkraft: 'Kaufkraft: Betrag, den du nach Abzug offener Orders und gebundener Sicherheiten noch für Käufe einsetzen kannst.',
+  Kaufkraft: 'Kaufkraft: im Depot der Betrag, den du nach Abzug offener Orders und gebundener Sicherheiten noch für Käufe einsetzen kannst. Allgemein, was man für sein Geld bekommt: Steigen die Preise, kauft Bargeld weniger.',
   Rendite: 'Rendite: Verzinsung einer Anleihe pro Jahr, wenn du sie zum aktuellen Kurs kaufst und bis zum Ende hältst. Steigt der Kurs, sinkt die Rendite – und umgekehrt.',
   Duration: 'Duration: Zinsempfindlichkeit einer Anleihe in Jahren. Faustregel: Steigt die Rendite um 1 Prozentpunkt, fällt der Kurs um etwa „Duration“ Prozent.',
   Kupon: 'Kupon: fester Zins einer Anleihe in % des Nennwerts pro Jahr. Hier wird er vierteljährlich ausgezahlt; bis dahin laufen Stückzinsen auf, die im Kurs enthalten sind.',
