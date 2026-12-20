@@ -20,6 +20,7 @@ import { growthPubHtml } from './firmgrowth.js';   // Wachstum über Saisons
 import { legacyPubHtml } from './firmlegacy.js';   // [Vermächtnis] Tradition und Chronik
 import { netPubHtml } from './firmnet.js';   // Liefernetz, Mentor, Wirtschaftsrat
 import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan
+import { texteHtml } from './firmtexte.js';   // Paket 4: freigegebene Texte des Vorstands
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'börsennotiert', closed: 'beendet' };
 const ADHOC_ST = { open: ['offen', ''], covered: ['gedeckt', 'up'], uncovered: ['nicht gedeckt', 'down'], void: ['gegenstandslos', ''] };
@@ -139,6 +140,7 @@ export function firmPubHtml(f, sym) {
     <div class="fpb-grid">${productsHtml(f)}${milesHtml(f)}${credHtml(f)}${holdersHtml(f)}${plusPubHtml(f, sec)}${legacyPubHtml(f, sec)}${netPubHtml(f, sec)}${growthPubHtml(f, sec)}</div>
     ${newsHtml(f, sym)}
     ${publicP1Html(f, sym)}
+    ${texteHtml(f, null, { max: 3, pub: true })}
     ${agmHtml(f, sym)}
   </article>`;
 }

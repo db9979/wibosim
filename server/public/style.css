@@ -10031,3 +10031,10 @@ body.rmh-on .toasts { bottom: calc(max(16px, var(--safe-b)) + var(--rmh-h, 140px
 }
 #v-gruender .fm-six { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; }
 #v-gruender .fm-six p { flex: 1 1 260px; margin: 0; }
+/* Paket 4: Texte des Vorstands (firmtexte.js) – kompakt, Rest hinter „mehr lesen“ */
+.ftx-list, ul.plain.ftx-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ftx-item { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 0; }
+.ftx-h { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; justify-content: space-between; }
+.ftx-item p { margin: 6px 0 0; overflow-wrap: anywhere; line-height: 1.45; }
+.ftx-more > summary { cursor: pointer; color: var(--accent, inherit); font-size: .9em; margin-top: 4px; }
+.ftx-qa + .ftx-qa, .ftx-more .ftx-qa { border-top: 1px dashed var(--line); margin-top: 6px; padding-top: 4px; }

@@ -18,6 +18,7 @@ import { anlassHtml, bankHtml, pickHtml, riskAct } from './firmrisk.js';   // Vo
 import { succSelectHtml, einkaufTabHtml, einkaufTileHtml } from './firmsc.js';   // Lieferkette: Nachfolger eines Produkts, Einkauf (Stufe 1)
 import { logistikTabHtml, logistikTileHtml, kapitalCardHtml } from './firmlog.js';   // Lieferkette Stufe 2: Lager und Logistik, Kapitalbindung
 import { vertriebTabHtml, vertriebTileHtml } from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb
+import { texteHtml } from './firmtexte.js';   // Paket 4: Texte des Vorstands (Personal, Lage & Krisen, Produkte)
 import { rolesCardHtml, b2bCardHtml, b2bTileHtml } from './firmroles.js';   // Lieferkette Stufe 4: Zuständigkeiten, Handel mit Spielerfirmen
 
 // Bereiche (Paket 2 „Sechs Bereiche“): Cockpit, Vorstand & Aufsicht, Geschäft, Personal, Finanzen, Wachstum & Berichte –
@@ -135,14 +136,14 @@ export function tabHtml(f, v) {
   if (tab === 'personal') {
     if (k === 'fuehrung') return `<div class="grid2">${rolesCardHtml(f)}${keysCardHtml(f, { cands: false })}</div>${payCardHtml(f)}${f.depth?.keysOn ? candsCardHtml(f) : ''}`;   // Bewerbungen in voller Breite (Vergleich nebeneinander)
     if (k === 'tarif') return plusTabHtml(f, 'tarif');
-    return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}</div>`;
+    return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}</div>${texteHtml(f, 'personal/belegschaft')}`;
   }
   if (tab !== 'geschaeft') return '';
   if (k === 'kunden') return `${clientsTabHtml(f)}${f.depth?.sc?.sl ? secHtml('vertrieb', 'Vertrieb', vertriebTabHtml(f)) : ''}${secHtml('marke', 'Marke und Investorentag', `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`)}`;   // Großkunden, Vertrieb (Lieferkette Stufe 3), Marke
   if (k === 'einkauf') return `${einkaufTabHtml(f)}${f.depth?.sc?.lg ? secHtml('logistik', 'Lager und Logistik', logistikTabHtml(f)) : ''}`;   // Lieferkette Stufe 1 und 2
-  if (k === 'lage') return `<div class="grid2">${anlassHtml(f)}${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
+  if (k === 'lage') return `<div class="grid2">${anlassHtml(f)}${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>${texteHtml(f, 'geschaeft/lage')}`;
   if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${b2bCardHtml(f)}${netPartnerHtml(f)}${competitionHtml(f)}</div>${secHtml('patente', 'Patente und Lizenzen', patentsTabHtml(f))}`;
-  return `${productsTabHtml(f)}${secHtml('projekte', 'Projekte', `<div class="grid2">${projectsHtml(f, cat)}${longProjHtml(f)}</div>`)}`;   // Produkte & Projekte
+  return `${productsTabHtml(f)}${texteHtml(f, 'geschaeft/produkte')}${secHtml('projekte', 'Projekte', `<div class="grid2">${projectsHtml(f, cat)}${longProjHtml(f)}</div>`)}`;   // Produkte & Projekte
 }
 /** Karten der Finanzierung aus der Steuerung (auch vor dem Freischalten: Ausschüttung und Nachschuss) */
 export function finCtlHtml(f, v) {

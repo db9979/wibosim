@@ -563,6 +563,14 @@ const GAME_SCHEMA = {
   firmCallDays:      [1, { group: 'Spielerfirmen: Patente, Kunden, Aktionäre', label: 'Frist für die Antworten (sonst „vorsichtig“)', unit: 'Handelstage', min: 1, max: 10 }],
   firmAiPressDraft:  [true, { group: 'Spielerfirmen: KI-Texte', label: 'Pressemitteilungen: Entwurf aus Stichworten oder Umformulieren auf Wunsch des Gründers (veröffentlicht wird erst nach dessen Klick)' }],
   firmAiUnion:       [true, { group: 'Spielerfirmen: KI-Texte', label: 'Tarifrunde: Erklärung der Gewerkschaft zur Forderung (Forderung und Wirkung bleiben fest)' }],
+  // Paket 4 „Firmentexte“ (firmtexte.js): ohne Spielwirkung; Vorlage immer, Sprachmodell formuliert nach (Zahlenprüfung)
+  firmAiJahr:        [true, { group: 'Spielerfirmen: KI-Texte', label: 'Brief an die Aktionäre zum Geschäftsjahr (mit dem vierten Quartal; notiert auch öffentlich)' }],
+  firmAiAusblick:    [true, { group: 'Spielerfirmen: KI-Texte', label: 'Quartalsausblick: Chancen und Risiken aus der Lage der Firma (vertraulich)' }],
+  firmAiPersonal:    [true, { group: 'Spielerfirmen: KI-Texte', label: 'Personalmeldungen: Einstellungswelle, Abbau, Zugang und Abgang im Vorstand, Tarifabschluss' }],
+  firmAiKrisenerkl:  [true, { group: 'Spielerfirmen: KI-Texte', label: 'Krisenerklärung des Vorstands (Krise, Liquiditätslücke, Rückruf)' }],
+  firmAiStart:       [true, { group: 'Spielerfirmen: KI-Texte', label: 'Pressetext zur Markteinführung eines Produkts' }],
+  firmAiAnalysten:   [true, { group: 'Spielerfirmen: KI-Texte', label: 'Telefonkonferenz: Fragen und Antworten mit den echten Quartalszahlen (Protokoll ohne Wirkung)' }],
+  firmAiHvRede:      [true, { group: 'Spielerfirmen: KI-Texte', label: 'Rede des Vorstands zur Hauptversammlung (notiert)' }],
   // Spielerfirmen: Strategie (firmplus.js) – Verantwortungs-Rating, Tochterfirmen, Ausland, Tarifrunde
   firmEsg:           [true, { group: 'Spielerfirmen: Strategie', label: 'Verantwortungs-Rating A–E (Energie, Belegschaft, Krisen; wirkt auf Förderung, Bewerber, Bevölkerung und Grünfonds)' }],
   firmEsgSpeed:      [0.35, { group: 'Spielerfirmen: Strategie', label: 'Verantwortungs-Rating: Annäherung an das Ziel je Quartal (Verzögerung – das Rating folgt den Taten)', unit: 'Anteil', min: 0.05, max: 1 }],

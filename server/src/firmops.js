@@ -493,6 +493,7 @@ export function openCrisis(F, pf, kind = null) {
   diagFirm(F, pf, 'krise');
   pf.lastCrisis = g.day;
   try { A.crisis(F, pf); } catch (e) { console.warn('[firma/ki]', e.message); }   // Lage ausformuliert (Vorlage, Modell nach)
+  F.txCrisis?.(pf);   // Paket 4: Erklärung des Vorstands (firmtexte.js, ohne Spielwirkung)
   F.tell(pf, `Krise: ${C.title} bei ${pf.name}`, `${pf.crisis.sc?.text ?? C.text}${pf.crisis.sc && pf.crisis.sc.factor !== 1 ? ` Eure Absicherung (Bestand, Zweitlieferant) verändert die Kosten auf ${Math.round(pf.crisis.sc.factor * 100)} % des Üblichen.` : ''} Der Vorstand muss bis Handelstag ${pf.crisis.due} entscheiden – sonst gilt automatisch „${C.options.find((o) => o.worst).label}“.`);
   if (C.pub) news(F, pf, `${pf.name}: ${C.title} – ${C.text}`, -0.15, { chronicle: 'warning', short: C.title });
   F.adminNote(`${pf.name}: Krise „${C.title}“ (Frist Handelstag ${pf.crisis.due})`, pf.id);
