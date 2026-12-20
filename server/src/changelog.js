@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.245.0', date: '2026-12-20', title: 'Spielerfirmen: Buchhaltung Stufe 5 als Standard, Wachstumshebel geeicht', items: [
+    { type: 'neu', text: 'Spielerfirmen rechnen jetzt standardmäßig mit Stufe 5 der Buchhaltung: Forderungen und Verbindlichkeiten mit Zahlungsziel, Liquidität mit Frist, Wachstum nur aus bezahlten Erweiterungen statt aus bloßen Schulden.' },
+    { type: 'besser', text: 'Wachstumshebel (Preis, Forschung, Ausrichtung, Erweiterung) wirken sofort, ihr Vorsprung schmilzt aber wie im echten Wettbewerb Quartal für Quartal ab. Über 4 Prozentpunkte zusätzliches Wachstum wirkt nur noch die Hälfte, die Kosten laufen voll.' },
+    { type: 'besser', text: 'Kosten der Hebel an ihren Wert angepasst: offensiv 7 % statt 5 % des Gewinns, Wachstum 3,5 % statt 3 %, Masse kostet jetzt Marge (in der Kostenzeile „Ausrichtung“).' },
+    { type: 'fix', text: 'Dauerhaft aggressive Hebel brachten bisher planbar mehr Firmenwert als ehrliches Wirtschaften (an jedem Berichtstag sprang das Wachstum wieder auf den vollen Hebelwert). Das ist behoben; in 32 Testläufen liegt die gierige Strategie jetzt gleichauf mit der ehrlichen.' },
+  ] },
   { version: '0.244.0', date: '2026-12-20', title: 'Texte: abwechslungsreicher, weniger Ersatztexte, weniger Ausfälle', items: [
     { type: 'besser', text: 'Coach-Tipps, „Warum bewegt sich der Markt?“ und der Saisonrückblick beginnen deutlich abwechslungsreicher; auch Texte vom Sprachmodell bekommen je Lage einen anderen Einstieg.' },
     { type: 'besser', text: 'Sprachmodell gerechter verteilt: Keine Textart darf mehr das ganze Stundenbudget belegen. Rivalen nutzen ihre Markteinschätzung weiter, wenn sich nichts geändert hat, und Nachrichten, die ohnehin zusammengefasst werden, fragen das Modell nicht mehr an. Dadurch kommen Politik, Presse und Firmen wieder öfter zum Zug.' },
