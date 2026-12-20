@@ -563,6 +563,14 @@ export function giOf(k) {
  * Sachanlagen zusätzlich (Bedarf, ohne eigenen Wachstumsbeitrag – die Nachfrage steckt schon im Plan)
  */
 export const CAP_K = 0.25, CAP_D = 0.05;
+/**
+ * Kreditrahmen der Bank für Erweiterungen (Abschnitt 19): Nettoschulden höchstens XS_BANK.lev × Jahres-EBITDA (das
+ * Ziel des Hebels „hoch“, zwischen Vorwarngrenze und Grenze der Kreditauflagen, firmrisk.COV), und die Note nach der
+ * Erweiterung darf nicht schlechter als BB− sein (stetige Note unter XS_BANK.n: gerundet höchstens die Vorwarnung der
+ * Auflagen, zwei Stufen Abstand zu ihrer Grenze B). Die Bank finanziert keine
+ * Erweiterung, mit der die Firma ihre eigenen Auflagen bräche.
+ */
+export const XS_BANK = { lev: 3.5, n: 12.5 };
 /** Zahlungsziele: Forderungen und Verbindlichkeiten laufen in so vielen Handelstagen auf ihren Zielbestand */
 export const PAY_TAU = 10;
 /**

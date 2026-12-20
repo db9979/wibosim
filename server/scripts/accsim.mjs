@@ -143,6 +143,8 @@ console.log(`  Hauptbuch je Firma: Ø ${(kb.reduce((a, x) => a + x, 0) / Math.ma
 console.log(`  Eröffnung: Nutzungsdauer roh ${firms.filter((x) => x.pf.acc).map((x) => x.pf.acc.open.lifeRaw ?? '–').join(', ')} Quartale (begrenzt 12–80)`);
 const ended = firms.filter((x) => x.pf.status === 'closed');
 if (ended.length) console.log(`  Beendet: ${ended.map((x) => { const r = rows.filter((y) => y.sym === x.pf.symbol).at(-1); return `${x.pf.symbol} (${x.pf.ended?.reason ?? '?'}, Tag ${x.pf.ended?.day ?? '?'}; zuletzt Kasse Schatten ${M(r?.cash?.[0]).trim()} / heute ${M(r?.cash?.[1]).trim()} Mio. €, Schulden heute ${M(r?.debt?.[1]).trim()} Mio. €)`; }).join(', ')}`);
+// Bankgespräche und Ende je Firma (Kreditauflagen, Abschnitt 19)
+for (const x of firms) if (x.pf.bank?.log?.length || x.pf.status === 'closed') console.log(`  Bank ${x.pf.symbol}: ${(x.pf.bank?.log ?? []).map((l) => `Tag ${l.day} ${l.what}`).join(' | ') || '–'} · Ende ${x.pf.ended?.reason ?? '–'}`);
 console.log(`  Fehler in Haken: ${firms.reduce((a, x) => a + (x.pf.acc?.err ?? 0), 0)} · Befunde der Invarianten: ${issues.length}`);
 for (const i of issues.slice(0, 10)) console.log(`    ${i}`);
 console.log(`  Tagestakt: Ø ${(dayMs / Math.max(1, days)).toFixed(2)} ms je Handelstag (${days} Tage, ${firms.length} Firmen)`);
