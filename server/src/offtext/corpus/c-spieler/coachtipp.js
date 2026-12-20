@@ -19,7 +19,20 @@ const TB = {
     'Genauer betrachtet:', 'Im Detail:', 'Zum Hinweis selbst:', 'Die Erklärung:', 'Damit du es einordnen kannst:', 'Ganz konkret:',
     'Zuerst die Fakten:', 'Aus deinem Depot:', 'So kommt der Hinweis zustande:', 'Warum ich darauf hinweise:', 'Mein Blick auf die Zahlen:',
     'Einmal ausführlich:', 'Die Lage in Zahlen:', 'Was ich sehe:',
+    // zusammengesetzte Einstiege: viele verschiedene erste Wörter, damit Hinweise vieler Spieler nicht gleich beginnen
+    '[Knapp|Nüchtern|Sachlich|Ganz kurz|In aller Kürze] [eingeordnet|zusammengefasst|gesagt|erklärt]:',
+    '[Vorweg|Zunächst|Als Erstes|Zu Beginn] [die Lage|der Befund|das Wesentliche|die Ausgangslage|der Stand|die nackten Zahlen]:',
+    '[Laut|Nach] [deiner Depotübersicht|deinen Depotdaten|der Depotansicht|deinem heutigen Stand]:',
+    '[Heute|Diesmal|Gerade|Aktuell|Im Moment] [fällt auf|sticht heraus|zeigt sich|ist wichtig]:',
+    '[Der Anlass|Der Grund] [für diesen Hinweis|für den Hinweis|für meine Nachricht]:',
+    '[In Kürze|Knapp|Kurz] [zum Hintergrund|zur Lage|zu den Zahlen|zum Anlass]:',
+    '[Was mir auffällt|Was mir aufgefallen ist|Was die Übersicht zeigt|Was deine Zahlen zeigen|Worauf ich hinaus will|Was dahinter steht]:',
+    '[Mit|Anhand] [deinen eigenen Zahlen|deiner Übersicht|deiner Depotansicht|deiner Bilanz] [erklärt|gezeigt|nachgerechnet]:',
+    '[Offen gesagt|Ehrlich gesagt|Unterm Strich|Auf den Punkt gebracht|Im Klartext|Ohne Umschweife]:',
+    '[Ein Blick|Mein Blick|Der genaue Blick] [auf die Übersicht|in dein Depot|auf deine Zahlen|in die Depotansicht]:',
   ],
+  // Einstieg der Erklärung: mit Auftakt (anfE) oder gleich mit dem ersten Satz – beides fest je Spieler, Tag und Hinweis
+  einE: [{ t: '<anfE> <sEin>', w: 3 }, { t: '<sEin>', w: 2 }],
   schrittE: [{ t: '<pruefe> <pT><wann>.', w: 2 }, '<pT> – [[das wäre|das ist] [ein guter nächster Prüfpunkt|ein lohnender Blick|der nächste Schritt|eine offene Frage]|[das wäre|das ist|so lautet] mein Vorschlag zum Nachsehen|[das wäre|das ist] ein Punkt zum Nachsehen][ für die nächsten Tage| für heute| vor der nächsten Order| bei nächster Gelegenheit| für die kommende Woche|].'],
 };
 
@@ -36,7 +49,7 @@ function tipp(id, o) {
     label: `Börsencoach: Hinweis – ${o.label}`, llm: 'coach', len: o.len ?? [120, 1400], felder: ['kurz'], titleMax: 120, fieldMax: { kurz: 320 },
     check: { facts: (d) => `${J(d)} WIBO-10`, forbid: FORBID },
     vars: o.vars ?? (() => ({})),
-    rules: { ...FR, ...TB, ...dichter(schmuck(o.rules, ['sEin'])) },
+    rules: { ...FR, ...TB, ...dichter(schmuck({ ...o.rules, text: o.rules.text.map((t) => t.replace('<anfE> <sEin>', '<einE>')) }, ['sEin'])) },
     beispiel: (i) => o.beispiel(dice(i, `tipp-${id}`), i),
   }];
 }
@@ -56,6 +69,9 @@ const ARTEN = [
         'Dein {label} auf {nameT} war so eingestellt: [?ab:Abgabe][?!ab:Erwerb] von {qtyT} Stück, [sobald|wenn] der Kurs [?ab:auf oder unter][?!ab:auf oder über] {triggerT} [geht|kommt|steht][?trailT: ({trailT})|].',
         '[Eingestellt war|Hinterlegt war|Die Vorgabe lautete]: [?ab:Abgabe][?!ab:Erwerb] von {qtyT} Stück {symbol}, [sobald|wenn] der Kurs [?ab:auf oder unter][?!ab:auf oder über] {triggerT} [geht|kommt|steht][?trailT: ({trailT})|] – so [lautete dein {label}|sah dein {label} aus|war dein {label} eingestellt].',
         '[Für|Bei] {nameT} [lag|wartete|stand] ein {label} über {qtyT} Stück mit Auslöser {triggerT}[?trailT: ({trailT})|][ – und genau dieser Preis wurde erreicht|; dieser Preis ist erreicht worden|].',
+        '[Gegriffen hat|Ausgelöst hat|Angesprungen ist] dein {label} auf {nameT}[?trailT: ({trailT})|] – [?ab:{qtyT} Stück sollten abgegeben werden][?!ab:{qtyT} Stück sollten gekauft werden], sobald der Kurs [?ab:auf oder unter][?!ab:auf oder über] {triggerT} geht.',
+        '[Sobald|Wenn] {symbol} [?ab:auf oder unter][?!ab:auf oder über] {triggerT} [geht|kommt], [?ab:gibt][?!ab:erwirbt] dein {label} {qtyT} Stück[?ab: ab][?trailT: ({trailT})|] – [und genau das ist jetzt passiert|und diese Schwelle ist erreicht|und so ist es gekommen].',
+        'Wie eingestellt, hat dein {label} auf {nameT} [ausgelöst|gegriffen] – [?ab:Abgabe][?!ab:Erwerb] von {qtyT} Stück ab {triggerT}[?trailT: ({trailT})|].',
       ],
       sTag: [
         '[Am Tag des Auslösens|An diesem Handelstag|Zum Zeitpunkt des Auslösens] [hatte {symbol}|zeigte {symbol}] [eine Bewegung von|eine Veränderung von] {fromPrevT}[ gegenüber dem Vortag| zum Vortagesschluss| verglichen mit {prevCloseT}].',
@@ -136,6 +152,9 @@ const ARTEN = [
         'Dein Depot besteht gerade nur aus Bargeld ({cashT})[ – noch keine einzige Position| – investiert ist noch nichts|, Positionen gibt es keine].',
         '[Noch liegt alles als Bargeld auf dem Konto|Investiert hast du noch nichts|Positionen gibt es noch keine]: {cashT}[ warten auf den ersten Einsatz| stehen bereit| sind frei].',
         '[Auf deinem Konto|In deinem Depot|Bei dir] [liegen|stehen] {cashT} [als reines Bargeld|komplett in bar|ohne jede Position][ – der Start ist noch offen|; die erste Order steht noch aus|].',
+        '[Bisher|Bis jetzt|Bis heute] [hast du noch keine Aktie gekauft|steckt noch kein Euro in einer Position|ist noch nichts investiert] – [deine|die] {cashT} [liegen als Bargeld bereit|sind noch frei|warten auf dem Konto].',
+        '{cashT} Bargeld und [keine einzige Position|noch keine Aktie|noch kein Wertpapier] – so [sieht dein Depot gerade aus|steht dein Depot im Moment|beginnt dein Spiel].',
+        '[Ganz am Anfang|Noch am Start] steht dein Depot[ mit {cashT} in bar| – {cashT} in bar, noch keine Position|: {cashT} Bargeld, sonst nichts].',
       ],
       sStreu: [
         '[Ein Depot aus einer einzigen Firma|Ein Depot mit nur einem Wert|Ein einzelner Wert] [hängt an jeder Meldung dieser Firma|schwankt mit jeder Nachricht voll mit|steht und fällt mit einer Firma][ – mehrere Branchen verteilen dieses Risiko| – mit mehreren Branchen verteilt es sich|; Streuung nimmt dem die Wucht].',
@@ -192,6 +211,10 @@ const ARTEN = [
         '{nameT} macht mit {wertT} [etwa|rund|gut] {anteilT} deines Depotwerts ({equityT}) aus[ – mehr als jede andere Position|].',
         '[Von deinen|Bei deinen|Gemessen an deinen] {equityT} Depotwert [entfallen|stecken|liegen] {wertT} in {nameT} – [etwa|rund|gut] {anteilT}.',
         '[Deine größte Position|Der schwerste Wert in deinem Depot|Ganz oben in deinem Depot] ist {nameT}: {wertT} [von|bei] {equityT}, [also|das sind|macht] {anteilT}.',
+        '[Rund|Etwa|Gut] {anteilT} deines Depots [stecken|liegen] in {nameT} – {wertT} von {equityT}.',
+        '[Auffällig|Unübersehbar|Besonders] groß ist der Anteil von {nameT}[ in deinem Depot|] – {wertT} [von|bei] {equityT}, [also|das sind] {anteilT}.',
+        '{wertT} von {equityT} [stecken|liegen] [allein|ganz allein] in {nameT} – [etwa|rund|gut] {anteilT}.',
+        '[Ein großer Teil|Ein schwerer Brocken|Ein dickes Stück] deines Depots [hängt an|steckt in|liegt bei] {nameT} – {wertT} von {equityT}, also {anteilT}.',
       ],
       sRechnung: [
         '[Ein Kursrutsch von 10 %|Ein Minus von 10 %|10 % Kursverlust] [kostet dich dann|bedeutet dann|wären dann] rund {zehnT}, also {depotT} deines gesamten Depots.',
@@ -232,6 +255,9 @@ const ARTEN = [
         'Deine Werte aus der Branche {branche} ({symboleT}) machen zusammen [etwa|rund|gut] {anteilT} deines Depots aus.',
         '[Zusammen|Gemeinsam|Addiert] [kommen|bringen es] {symboleT} aus der Branche {branche} auf [etwa|rund|gut] {anteilT} deines Depots.',
         '[Die Branche {branche}|{branche} als Branche|Eine einzige Branche, {branche},] [stellt|trägt|macht] mit {symboleT} [etwa|rund|gut] {anteilT} deines Depots[ aus|].',
+        '[Rund|Etwa|Gut] {anteilT} deines Depots [stecken in der Branche|hängen an der Branche|liegen in der Branche] {branche} – [verteilt auf|mit] {symboleT}.',
+        '[Klarer Schwerpunkt deines Depots|Der Schwerpunkt deines Depots] ist die Branche {branche} – {symboleT} [kommen|bringen es] zusammen auf [etwa|rund|gut] {anteilT}.',
+        '[Ein einziges Branchenthema|Eine Branche] [prägt|bestimmt|dominiert] dein Depot – {branche} mit {symboleT}, zusammen [etwa|rund|gut] {anteilT}.',
       ],
       sWarum: [
         '[Im Spiel bewegen|Hier bewegen|In Wiborien bewegen] [Parlamentsbeschlüsse, Zentralbank und Rohstoffpreise|Gesetze, Leitzins und Energiepreise|Parlament, Zentralbank und Ölpreis] [ganze Branchen auf einmal|oft eine ganze Branche gemeinsam|meist alle Werte einer Branche zugleich].',
@@ -268,6 +294,9 @@ const ARTEN = [
         '[In deinem Depot liegt|Dein Depot besteht aus|Investiert bist du in] {nT}[?n1: ({n1})|][ – jede Meldung zu [?eine:diesem Wert][?!eine:diesen Werten] schlägt voll durch|].',
         '[Mit|Bei] {nT}[?n1: ({n1})|] [hängt dein Ergebnis|steht und fällt dein Depot|entscheidet sich dein Depotverlauf] [[?eine:an einer einzigen Firma][?!eine:an sehr wenigen Firmen]|an einzelnen Meldungen|an wenigen Nachrichten].',
         '[Dein ganzes Depot ruht|Dein Ergebnis ruht|Alles ruht] [auf|bei] {nT}[?n1: ({n1})|][ – viel Gewicht auf wenig Schultern|; eine Meldung reicht für große Ausschläge|].',
+        '[Überschaubar|Schmal|Sehr schmal] ist dein Depot aufgestellt – {nT}[?n1: ({n1})|][, mehr nicht| und sonst nichts|].',
+        '[Eine sehr kleine Auswahl|Eine schmale Auswahl|Eine knappe Auswahl] [trägt|bestimmt] dein ganzes Depot – {nT}[?n1: ({n1})|].',
+        '[Gerade einmal|Nur|Lediglich] {nT}[?n1: ({n1})|] – so [schmal|knapp|übersichtlich] ist dein Depot [gestreut|aufgestellt|besetzt].',
       ],
       sVergleich: [
         '[Drei bis acht Werte|Eine Handvoll Werte|Fünf oder sechs Werte] aus [unterschiedlichen|verschiedenen] Branchen [schwanken|bewegen sich] [im Spiel |]deutlich ruhiger als [ein oder zwei|einzelne] Werte[ – das zeigt jede Saison| – Ausreißer gleichen sich aus|; die Ausschläge heben sich teils auf|].',
@@ -302,6 +331,13 @@ const ARTEN = [
         'Du hältst {nT} im Wert von {wertT} ({anteilT} deines Depots)[ – mit Hebel bis etwa {levT}|, der größte Hebel liegt bei etwa {levT}|].',
         '[In deinem Depot liegen|Bei dir stecken|Du besitzt] {nT}, zusammen {wertT}[ – {anteilT} deines Depots| oder {anteilT} des Depotwerts|, also {anteilT}].',
         '[{anteilT} deines Depots|Ein Anteil von {anteilT}|{wertT} deines Depots] [steckt|liegt|ruht] in {nT}[ – das ist der Hebelteil deines Depots|, Wert zusammen {wertT}|].',
+        '[Hebelprodukte|Gehebelte Papiere|Produkte mit Hebel] machen bei dir {anteilT} des Depots aus[ – {nT} im Wert von {wertT}|; Wert zusammen {wertT}].',
+        '[Ins Gewicht fallen|Deutlich sichtbar sind|Nicht zu übersehen sind] bei dir die Hebelpapiere – {nT} [mit|im Wert von] {wertT}, [also|das sind] {anteilT} des Depots.',
+        'Ein Teil deines Depots arbeitet mit Hebel – {wertT}, [also|das sind] {anteilT}[, verteilt auf {nT}|].',
+        '[Gehebelt|Mit Hebel unterwegs|Über Hebelpapiere angelegt] [sind|ist] bei dir {wertT} – [{anteilT} des Depots|ein Anteil von {anteilT}][ in {nT}|].',
+        '[Turbos und Optionsscheine|Scheine mit Hebel|Hebelscheine] [nehmen|belegen|füllen] {anteilT} deines Depots ein[ – {nT}, zusammen {wertT}|, insgesamt {wertT}|].',
+        '[Rund|Etwa|Gut] {wertT} [hast du in|stecken bei dir in|liegen bei dir in] {nT}[, das entspricht {anteilT} des Depots| – {anteilT} deines Depotwerts].',
+        '[Schaue ich auf|Mit Blick auf|Betrachtet man] deine Hebelpapiere: {nT}, [Wert zusammen|zusammen] {wertT}[, {anteilT} des Depots| – {anteilT} deines Depots].',
       ],
       sMechHebel: [
         '[Bei einem Hebelschein|Bei Turbos und Optionsscheinen|Bei Hebelprodukten] [bewegt sich der Schein stärker als der Basiswert|schlägt der Schein stärker aus als die Aktie darunter|zählt jeder Prozentpunkt des Basiswerts mehrfach][ – das ist ihr Zweck und ihr Risiko| – Chance und Risiko zugleich|; genau dafür sind sie gebaut|].',
@@ -356,6 +392,8 @@ const ARTEN = [
       sEin: [
         { if: 'shortsT', t: ['[Short-Positionen|Deine Shorts|Leerverkauft]: {shortsT}.', '[Leerverkauft hast du|Short bist du in|Deine Short-Positionen sind] {shortsT}.', '[Geliehen und abgegeben hast du|Auf fallende Kurse gesetzt hast du bei|Offen short stehst du in] {shortsT}.'] },
         { if: '!shortsT', t: ['[Eine Short-Position hast du gerade nicht|Leerverkauft hast du im Moment nichts|Shorts hast du derzeit keine], [doch deine Margin ist stark genutzt|aber deine Margin-Auslastung ist hoch|die Margin ist trotzdem deutlich ausgelastet].'] },
+        { if: 'shortsT', t: ['[Auf fallende Kurse|Auf sinkende Kurse] [setzt du gerade|setzt du im Moment|setzt du derzeit] mit {shortsT}.', '[Derzeit|Im Moment|Aktuell] [laufen|bestehen] bei dir Leerverkäufe in {shortsT}.', '{shortsT} – [so sehen|das sind] deine [offenen Leerverkäufe|Short-Positionen][ im Moment| derzeit|].'] },
+        { if: '!shortsT', t: ['[Auch ohne Short-Position|Ganz ohne Leerverkauf|Ohne offene Shorts] [ist deine Margin stark genutzt|ist deine Margin-Auslastung hoch|bleibt die Margin deutlich ausgelastet].', '[Deine Margin|Die Margin in deinem Depot|Dein Margin-Rahmen] ist [stark|deutlich|spürbar] [genutzt|ausgelastet] – [obwohl gerade keine Short-Position offen ist|auch ohne offene Short-Position|ganz ohne Leerverkauf].'] },
       ],
       sAuslastung: [
         '[Die Kennzahl, auf die es ankommt|Die wichtigste Zahl bei Shorts|Die Zahl für deinen Puffer], [ist die Margin-Auslastung|heißt Margin-Auslastung|ist deine Auslastung]: [bei dir {auslastungT}|aktuell {auslastungT}|gerade {auslastungT}][ – Warnstufe {kritT}| bei einer Warnstufe von {kritT}|].',
@@ -412,6 +450,12 @@ const ARTEN = [
         'Bisher hast du {feesT} Gebühren bei {tradesT} Trades bezahlt[?avgT:[, eine Order war im Schnitt {avgT} groß|; im Mittel {avgT} je Order]|].',
         '[In dieser Saison|Seit Saisonstart|Bis heute] [kamen|summierten sich|liefen] {feesT} Gebühren [bei|aus] {tradesT} Trades [zusammen|auf][?avgT:; [im Schnitt|durchschnittlich] war eine Order {avgT} groß|].',
         '[{tradesT} Trades|Deine {tradesT} Trades|Die bisher {tradesT} Trades] [haben dich {feesT} an Gebühren gekostet|kosteten dich {feesT} an Gebühren|schlugen mit {feesT} an Ordergebühren zu Buche][?avgT:[ bei rund {avgT} je Order|, im Schnitt {avgT} pro Order]|].',
+        '[An Ordergebühren|Allein an Gebühren] hast du bisher {feesT} gezahlt – [bei|für] {tradesT} Trades[?avgT:, im Schnitt {avgT} je Order|].',
+        '[Gebühren von {feesT}|Kosten von {feesT}] [haben sich|sind] [bei|über] {tradesT} Trades [angesammelt|aufgelaufen|zusammengekommen][?avgT: – eine Order war im Schnitt {avgT} groß|].',
+        '[Zusammengezählt|Unterm Strich|Addiert] [ergeben|machen] deine {tradesT} Trades {feesT} an Gebühren[?avgT:[ – im Schnitt {avgT} je Order|, bei rund {avgT} pro Order]|].',
+        '[Jeder Trade kostet|Jede Order kostet|Kein Auftrag ist] [etwas|Geld|umsonst][ – bei dir|; bei dir|: bei dir] [sind es bisher|summiert sich das auf|kommen so] {feesT} [für|aus|bei] {tradesT} Trades[?avgT: (im Schnitt {avgT} je Order)|].',
+        '{feesT} – [so viel|diese Summe|das] [hast du bisher an Gebühren gezahlt|ging bisher an Gebühren|haben dich die Gebühren bisher gekostet][, verteilt auf {tradesT} Trades| bei {tradesT} Trades].',
+        '[Wer viel handelt, zahlt viel|Häufiges Handeln hat seinen Preis|Viele Orders, viele Gebühren]: [bei dir|in deinem Fall] {feesT} für {tradesT} Trades[?avgT:, im Schnitt {avgT} je Order|].',
       ],
       sKlein: [
         '[Bei rund {avgT} je Order|Mit {avgT} pro Order|Bei Orders um {avgT}] [frisst das Fixentgelt allein schon {fixAnteilT}|macht das Fixentgelt schon {fixAnteilT} aus|kostet allein der Sockel {fixAnteilT}][ – bevor sich der Kurs überhaupt bewegt hat| – das muss der Kurs erst einmal wieder hereinholen|].',
@@ -461,6 +505,9 @@ const ARTEN = [
         '{ohneT} {n|num:hat:haben} keinen Stop-Loss und keinen Trailing-Stop.',
         '[Weder Stop-Loss noch Trailing-Stop|Keine Schutzorder|Keinen Stopp] {n|num:hat:haben} [bei dir|derzeit|im Moment]: {ohneT}.',
         '[Ohne jede Schutzorder|Ganz ohne Stopp|Ungeschützt] [{n|num:steht:stehen}|{n|num:läuft:laufen}] [bei dir|derzeit|im Moment] {ohneT}[ im Depot|].',
+        '[Kein Stop-Loss, kein Trailing-Stop|Ohne Stop-Loss und ohne Trailing-Stop|Keinerlei Stopp] – so {n|num:steht:stehen} {ohneT} [in deinem Depot|bei dir].',
+        '[Für|Bei] {ohneT} [fehlt eine Schutzorder|ist keine Schutzorder hinterlegt|liegt kein Stopp bereit].',
+        '[Noch nicht abgesichert|Bisher ungeschützt|Noch ohne Stopp] {n|num:ist:sind} {ohneT}.',
       ],
       sMechWie: [
         '[Ein Stopp|Ein Stop-Loss] [gibt die Position automatisch ab|handelt von selbst|wird von allein aktiv], [sobald|wenn] der Kurs [unter deinen Auslöser fällt|deinen Auslöser unterschreitet][ – auch nachts oder während du offline bist|, ohne dass du zusehen musst|].',
@@ -498,6 +545,9 @@ const ARTEN = [
         '{nameT}: {qtyT} Stück, Einstand {avgT}, jetzt {lastT} – {pnlT} Buchverlust.',
         '[Bei|Für] {nameT} [hältst du|stehen bei dir] {qtyT} Stück[, Einstand|; Einstand] {avgT}[, aktuell|, jetzt|, heute] {lastT} – [das sind|macht|ergibt] {pnlT} Buchverlust.',
         '[Dein Einstand bei {nameT}|Der Einstandspreis von {nameT}|Bei {nameT} der Einstand]: {avgT}[; heute|, aktuell|, jetzt] {lastT}[ – bei {qtyT} Stück sind das {pnlT}| – macht auf {qtyT} Stück {pnlT}].',
+        '[Im Minus|Unter Wasser|Deutlich im Minus] [liegt|steht|notiert] {nameT} – Einstand {avgT}, jetzt {lastT}, [auf|bei] {qtyT} Stück {pnlT}.',
+        '{pnlPctT} [seit dem Kauf|gegenüber deinem Einstand|zum Einstandspreis] – so steht es um {nameT}[ ({qtyT} Stück, {pnlT})| mit {qtyT} Stück und {pnlT}].',
+        '[Einen Buchverlust von {pnlT}|Ein Minus von {pnlT}] [zeigt|meldet] dein Depot bei {nameT} – {qtyT} Stück, Einstand {avgT}, [jetzt|aktuell|heute] {lastT}.',
       ],
       sEinstand: [
         '[Der Einstandspreis|Dein Einstand|Der alte Preis] [spielt für die weitere Entwicklung keine Rolle|hat auf den weiteren Verlauf keinen Einfluss|ist für die Zukunft der Aktie ohne Bedeutung][ – der Markt kennt ihn nicht|; dem Kurs ist er gleichgültig|].',
@@ -541,9 +591,12 @@ const ARTEN = [
       ],
       text: ['<anfE> <sEin>\n\n<sSchnitt> [~<sMuster>|<sStopp>] <schrittE>'],
       sEin: [
-        'Von {closedT} geschlossenen Trades waren {winT} im Plus[ – die Trefferquote| – das ist deine Trefferquote|; so weit die Quote|].',
-        '[Aus|Von] {closedT} [abgeschlossenen|geschlossenen|beendeten] Trades [endeten|lagen|waren] {winT} im Plus[ – für sich genommen kein schlechter Wert|; die Quote allein sagt aber wenig|].',
+        '[Von|Unter] {closedT} geschlossenen Trades waren {winT} im Plus[ – die Trefferquote| – das ist deine Trefferquote|; so weit die Quote|].',
+        '[Aus|Aus insgesamt] {closedT} [abgeschlossenen|geschlossenen|beendeten] Trades [endeten|lagen|waren] {winT} im Plus[ – für sich genommen kein schlechter Wert|; die Quote allein sagt aber wenig|].',
         '[Deine Trefferquote|Die Quote deiner Gewinner|Der Anteil deiner Gewinner] [liegt bei|beträgt|steht bei] {winT}[ aus {closedT} geschlossenen Trades|, gemessen an {closedT} Trades|].',
+        '{winT} [deiner|der] {closedT} geschlossenen Trades [endeten|lagen] im Plus[; die Quote allein sagt aber wenig| – für sich genommen kein schlechter Wert|].',
+        '[Mit Gewinn beendet|Im Plus geschlossen|Mit Gewinn abgeschlossen] [hast du|wurden] {winT} deiner {closedT} Trades.',
+        '[Ausgewertet habe ich|Nachgezählt habe ich|Ausgewertet sind] {closedT} geschlossene Trades[ – davon {winT} im Plus|; {winT} davon endeten im Plus].',
       ],
       sSchnitt: [
         '[Im Schnitt brachte ein Gewinner {avgWinT}, ein Verlierer kostete {avgLossT}|Gewinner brachten im Mittel {avgWinT}, Verlierer kosteten {avgLossT}|Durchschnittlicher Gewinn {avgWinT}, durchschnittlicher Verlust {avgLossT}][ – das Verhältnis ist das Problem| – da liegt der Haken|; genau hier hakt es|, und darin steckt die Schieflage|].',
@@ -585,9 +638,13 @@ const ARTEN = [
       kurz: ['Profit-Faktor {pfT}: Deine Gewinne sind deutlich größer als deine Verluste. Bleib bei deinem Vorgehen.', '[Mit einem Profit-Faktor von|Bei Profit-Faktor] {pfT} [übertreffen deine Gewinne die Verluste deutlich|sind deine Gewinne klar größer als die Verluste] – [bleib bei deinem Vorgehen|dein Vorgehen trägt].'],
       text: ['<anfE> <sEin>\n\n<sFaktor> [~<sMechBedeutung>|<sAcht>] <schrittE>'],
       sEin: [
-        'Von {closedT} geschlossenen Trades waren {winT} im Plus[ – ordentlich| – eine solide Quote|].',
-        '[Aus|Von] {closedT} [abgeschlossenen|geschlossenen|beendeten] Trades [endeten|lagen|waren] {winT} im Plus.',
+        '[Von|Unter] {closedT} geschlossenen Trades waren {winT} im Plus[ – ordentlich| – eine solide Quote|].',
+        '[Aus|Aus insgesamt] {closedT} [abgeschlossenen|geschlossenen|beendeten] Trades [endeten|lagen|waren] {winT} im Plus.',
         '[Deine Trefferquote|Die Quote deiner Gewinner|Der Anteil deiner Gewinner] [liegt bei|beträgt|steht bei] {winT}[ aus {closedT} geschlossenen Trades|, gemessen an {closedT} Trades|].',
+        '{winT} [deiner|der] {closedT} geschlossenen Trades [endeten|lagen] im Plus[ – ordentlich|].',
+        '[Mit Gewinn beendet|Im Plus geschlossen|Mit Gewinn abgeschlossen] [hast du|wurden] {winT} deiner {closedT} Trades.',
+        '[Ausgewertet habe ich|Nachgezählt habe ich|Ausgewertet sind] {closedT} geschlossene Trades[ – davon {winT} im Plus|; {winT} davon endeten im Plus].',
+        '[Über alle geschlossenen Trades|Bei allen abgeschlossenen Trades|Quer über deine Trades] liegt die Trefferquote bei {winT}[ ({closedT} Trades)| – gezählt sind {closedT} Trades].',
       ],
       sFaktor: [
         '[Die Summe der Gewinne ist|Deine Gewinne sind zusammen|Addiert sind deine Gewinne|Alle Gewinne zusammen sind] {pfT}-mal so groß wie [die Summe der Verluste|deine Verluste|das, was die Verlierer gekostet haben][ – ein klares Bild| – eindeutig|; das spricht für sich|].',
@@ -626,6 +683,8 @@ const ARTEN = [
         'Du hältst {cashT} Bargeld bei {equityT} Depotwert[ – {anteilT}|, also {anteilT}|].',
         '[Von|Bei] {equityT} Depotwert [liegen|sind|stecken] {cashT} [als Bargeld auf dem Konto|in Bargeld|unangelegt] – [etwa|rund|gut] {anteilT}.',
         '[Deine Bargeldquote|Der Bargeldanteil|Dein Cash-Anteil] [liegt bei|beträgt|steht bei] {anteilT}: {cashT} [von|bei] {equityT}[ Depotwert|].',
+        '[Größtenteils|Überwiegend|Zum großen Teil] [in bar|als Bargeld] [liegt|steckt] dein Depot – {cashT} von {equityT}, [also|das sind] {anteilT}.',
+        '[Ganze |Volle |]{anteilT} deines Depotwerts [liegen in bar|sind Bargeld] – {cashT} von {equityT}.',
       ],
       sMarkt: [
         '[Ob das gut oder schlecht ist|Ob sich das auszahlt|Wie gut das funktioniert], [hängt allein vom Markt ab|entscheidet der Markt|zeigt erst der Markt][: fällt er, liegst du vorn, steigt er, bleibst du zurück| – in fallenden Phasen hilft es, in steigenden bremst es].',
@@ -663,6 +722,9 @@ const ARTEN = [
       sEin: [
         '[Geprüft habe ich|Durchgesehen habe ich|Angeschaut habe ich] [~&Klumpenrisiko|Branchen|Gebühren|Hebelprodukte|Leerverkäufe|Stopps|Trefferquote] – [nirgends schlägt etwas aus|ohne Befund|alles im Rahmen][?nPosT: bei {nPosT} und {equityT} Depotwert|].',
         '[Bei|In deinem Depot mit|Mit] [?nPosT:{nPosT} und ]{equityT} Depotwert [finde ich|zeigt sich|sehe ich] [nichts Auffälliges|kein Warnsignal|keinen Grund zur Sorge][ in [~&Streuung|Gebühren|Hebel|Stopps]|].',
+        '[Alles im Rahmen|Kein Warnsignal|Nichts Auffälliges] – [so lautet mein Befund|das ist das Ergebnis meiner Prüfung][?nPosT: für {nPosT} und {equityT} Depotwert][?!nPosT: bei {equityT} Depotwert].',
+        '[Klumpenrisiko, Branchen, Gebühren, Hebel und Stopps|Streuung, Kosten, Hebel und Stopps|Branchen, Gebühren und Absicherung] [sind|wirken] [unauffällig|im grünen Bereich|ohne Befund][?nPosT: – bei {nPosT} und {equityT} Depotwert|].',
+        '[Ausgewogen|Unauffällig|Ruhig] [wirkt|ist] dein Depot[?nPosT: mit {nPosT} und {equityT}][?!nPosT: mit {equityT}][ – kein Punkt der Prüfung schlägt aus| – ich finde nichts, was hervorsticht|].',
       ],
       sGeprueft: [
         '[Kein Wert wiegt zu schwer|Keine Position dominiert|Kein Einzelwert sticht heraus], [die Gebühren sind maßvoll|die Kosten bleiben im Rahmen|die Gebühren fallen nicht aus dem Rahmen], [Hebel und Margin sind unauffällig|Hebel und Leerverkauf machen keinen Druck|Margin und Hebel bleiben ruhig].',

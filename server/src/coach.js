@@ -69,6 +69,9 @@ const tipArt = (id) => String(id ?? '').split('-')[0];
 /** Thema der Frage → Themen der Hinweise, deren Erklärung zur Antwort passt */
 const TIP_TOPIC = { stopp: ['stopp'], gebuehren: ['gebuehren'], hebel: ['hebel'], short: ['short'], margin: ['short'], klumpen: ['klumpen'], leistung: ['leistung'], bargeld: ['bargeld', 'start'] };
 const TIP_CACHE_MAX = 400;
+/** Offline-Hinweise: so viele Einträge einer Liste ausgeschrieben, der Rest als „und N weitere“ (Länge der Erklärung) */
+const LISTE_OFF = 4;
+export const kurzliste = (a) => liste(a.length > LISTE_OFF ? [...a.slice(0, LISTE_OFF), `${a.length - LISTE_OFF} weitere`] : a);
 
 /** Spielereingabe säubern: keine Steuerzeichen, keine spitzen Klammern, Länge begrenzt */
 export function cleanQuestion(s) {
@@ -427,7 +430,8 @@ export class Coach {
           'Der Leihzins läuft jeden Tag. Ein Stop-Buy (Kauf-Stopp) über dem aktuellen Kurs begrenzt den Verlust einer Short-Position.',
         ].filter(Boolean).join('\n\n'),
         off: {
-          shortsT: shorts.length ? liste(shorts.map((x) => `${x.symbol} (${eur(Math.abs(x.value))}, Leihzins ${pc((x.borrowRate ?? 0) * 100)} pro Jahr)`)) : null,
+          // höchstens LISTE_OFF Positionen ausgeschrieben (größte zuerst), sonst sprengt ein großes Depot die Länge der Erklärung
+          shortsT: shorts.length ? kurzliste([...shorts].sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).map((x) => `${x.symbol} (${eur(Math.abs(x.value))}, Leihzins ${pc((x.borrowRate ?? 0) * 100)} pro Jahr)`)) : null,
           auslastungT: pc(u * 100, 0), kritT: '80 %', zwangT: '100 %', recallsT: recalls.length ? recalls.map((r) => r.symbol).join(', ') : null,
         },
       });
@@ -463,7 +467,7 @@ export class Coach {
         title: `Ohne Stopp: ${naked.slice(0, 3).map((x) => x.symbol).join(', ')}`,
         text: `Große Positionen ohne Stop-Loss: Ein Kurssturz über Nacht oder nach einer Meldung trifft dich voll.`,
         detail: `${naked.map((x) => `${this.#stockName(x.symbol)} (${pc(x.share * 100, 0)} des Depots)`).join(', ')} ${naked.length === 1 ? 'hat' : 'haben'} keinen Stop-Loss und keinen Trailing-Stop. Ein Stopp verkauft automatisch, wenn der Kurs unter deinen Auslöser fällt. Setze ihn nicht zu eng: Liegt er innerhalb der normalen Tagesschwankung, löst er ständig aus. Ein Trailing-Stop zieht bei steigenden Kursen automatisch nach.`,
-        off: { n: naked.length, ohneT: liste(naked.map((x) => (x.name && x.name !== x.symbol ? `${x.name} (${x.symbol}, ${pc(x.share * 100, 0)} des Depots)` : `${x.symbol} (${pc(x.share * 100, 0)} des Depots)`))), symboleT: naked.slice(0, 3).map((x) => x.symbol).join(', '), erstT: naked[0].symbol },
+        off: { n: naked.length, ohneT: kurzliste([...naked].sort((a, b) => b.share - a.share).map((x) => (x.name && x.name !== x.symbol ? `${x.name} (${x.symbol}, ${pc(x.share * 100, 0)} des Depots)` : `${x.symbol} (${pc(x.share * 100, 0)} des Depots)`))), symboleT: naked.slice(0, 3).map((x) => x.symbol).join(', '), erstT: naked[0].symbol },
       });
     }
 

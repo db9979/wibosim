@@ -9,6 +9,12 @@
 //   danach geht genau eine Probeanfrage durch; die Sperrzeit verdoppelt sich bis zu einer Obergrenze.
 // - Vorrang: hoch (Spieler wartet, z. B. Hilfe-Chat) vor normal vor niedrig (Hintergrund-Texte).
 // - Budgets je Zweck und Stunde, kleiner Zwischenspeicher für gleiche Fragen.
+// - Faire Teilung (settings.news llmFair, llmFairShare, llmQueueShare, llmPerHourTotal): Das Modell schafft nur so viele
+//   Anfragen, wie es schafft – kein Zweck darf es allein belegen. Innerhalb desselben Vorrangs kommt der Zweck dran, der in
+//   dieser Stunde am wenigsten gestartet hat (statt der Reihe nach); ein Zweck hält höchstens llmQueueShare % der Plätze in
+//   der Warteschlange und – solange andere Zwecke warten – höchstens llmFairShare % der in dieser Stunde gestarteten
+//   Anfragen. Ist ein Gesamtbudget je Stunde gesetzt (llmPerHourTotal > 0), gilt der Anteil davon als feste Obergrenze je
+//   Zweck. Mehr Anfragen entstehen dadurch nie, die Anfragen werden nur anders verteilt.
 // - Das Modell entscheidet nie über Kurse, Aufträge oder Spielwerte – nur Texte und Einschätzungen.
 // - Werkstatt (optional, abwärtskompatibel): validate(obj, why) darf mit why('Grund: Detail') begründen, warum eine
 //   Antwort verworfen wird – die Gründe werden je Zweck gezählt (Ablehnungsstatistik). Module können je Zweck einen
@@ -31,6 +37,15 @@ import { textSlip } from './textcheck.js';
 
 const PRIO = { hoch: 0, normal: 1, niedrig: 2 };
 const HOUR = 3_600_000;
+/** faire Teilung: ab so vielen gestarteten Anfragen je Stunde gilt der Höchstanteil je Zweck (vorher ist jede Quote Zufall) */
+const FAIR_MIN = 8;
+const pct = (v, d) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.min(100, x) / 100 : d; };
+/** Höchstanteil eines Zwecks an den gestarteten Anfragen einer Stunde (llmFairShare, Prozent; Standard 25) */
+const fairShare = (c) => pct(c?.llmFairShare, 0.25);
+/** Höchstanteil eines Zwecks an den Plätzen der Warteschlange (llmQueueShare, Prozent; Standard 25) */
+const queueSharePct = (c) => pct(c?.llmQueueShare, 0.25);
+const shareCap = (c, total) => Math.max(1, Math.ceil(total * fairShare(c)));
+const queueShare = (c, qmax) => Math.max(2, Math.ceil(qmax * queueSharePct(c)));
 
 /** Text aus einer Modellantwort säubern: keine Tags, keine Links, keine Steuerzeichen, Länge begrenzt */
 export function cleanText(s, max = 600) {
@@ -98,6 +113,7 @@ export class LlmHub {
     this.seq = 0;
     this.breaker = { fails: 0, openUntil: 0, backoffSec: 0, probing: false, opened: 0, lastError: null };
     this.purposes = new Map();   // name → {label, perHour, used, hourStart, ok, failed, fallback, lastMs}
+    this.hourAll = { start: this.now(), n: 0 };   // gestartete Anfragen aller Zwecke in dieser Stunde (faire Teilung)
     this.cache = new Map();      // key → {at, ttl, val}
     this.totals = { ok: 0, failed: 0, dropped: 0, rejected: 0, cached: 0 };
     this.samplers = new Map();   // Zweck → () => Beispielanfrage {system, user, o, template} (Probelauf)
@@ -124,7 +140,7 @@ export class LlmHub {
   purpose(name, { label = name, perHour = 30, ownFallback = false } = {}) {
     const p = this.purposes.get(name);
     if (p) { p.label = label; p.perHour = perHour; p.ownFallback = ownFallback; return p; }
-    const np = { label, perHour, ownFallback, used: 0, hourStart: this.now(), ok: 0, failed: 0, fallback: 0, lastMs: 0, lastAt: 0, rejects: new Map() };
+    const np = { label, perHour, ownFallback, used: 0, started: 0, hourStart: this.now(), ok: 0, failed: 0, fallback: 0, lastMs: 0, lastAt: 0, rejects: new Map() };
     this.purposes.set(name, np);
     return np;
   }
@@ -141,7 +157,7 @@ export class LlmHub {
     const p = this.purposes.get(purpose);
     if (!p) return true;
     this.#roll(p);
-    return p.used < this.#limit(p);
+    return p.used < this.#limit(p) && !this.#overTotal(p);
   }
 
   /** Aufrufer musste auf die Vorlage ausweichen – nur für die Statistik */
@@ -206,17 +222,31 @@ export class LlmHub {
     }
     if (this.now() < this.breaker.openUntil) { this.totals.rejected++; return fail(); }
     this.#roll(p);
-    if (p.used >= this.#limit(p)) { this.totals.rejected++; return fail(); }
+    if (p.used >= this.#limit(p) || this.#overTotal(p)) { this.totals.rejected++; return fail(); }
     const c = this.cfg() ?? {};
     const qmax = Math.max(1, c.llmQueueMax ?? 40);
     const prio = PRIO[o.priority] ?? PRIO.normal;
+    // faire Teilung: ein Zweck belegt höchstens seinen Anteil der Warteschlange (Spieler warten: Vorrang hoch ist ausgenommen)
+    if (this.#fair(c) && prio !== PRIO.hoch && this.queue.filter((q) => q.p === p).length >= queueShare(c, qmax)) { this.totals.rejected++; this.totals.fairRejected = (this.totals.fairRejected ?? 0) + 1; return fail(); }
     if (this.queue.length >= qmax) {
-      // volle Schlange: die jüngste Anfrage mit dem niedrigsten Vorrang fliegt raus, wenn die neue wichtiger ist
+      // volle Schlange: die jüngste Anfrage mit dem niedrigsten Vorrang fliegt raus, wenn die neue wichtiger ist; bei faire
+      // Teilung trifft es bei gleichem Vorrang den Zweck mit den meisten wartenden Anfragen (auch für eine gleich wichtige
+      // neue Anfrage eines Zwecks, der deutlich weniger wartet)
+      const fair = this.#fair(c);
+      const cnt = new Map();
+      if (fair) for (const q of this.queue) cnt.set(q.p, (cnt.get(q.p) ?? 0) + 1);
+      const n = (q) => cnt.get(q.p) ?? 0;
+      const later = (a, b) => (fair && n(a) !== n(b) ? n(a) > n(b) : a.seq > b.seq);
       let worst = -1;
-      for (let i = 0; i < this.queue.length; i++) if (worst < 0 || this.queue[i].prio > this.queue[worst].prio || (this.queue[i].prio === this.queue[worst].prio && this.queue[i].seq > this.queue[worst].seq)) worst = i;
-      if (worst < 0 || this.queue[worst].prio <= prio) { this.totals.dropped++; return fail(); }
-      const [out] = this.queue.splice(worst, 1);
-      this.totals.dropped++; out.p.fallback++; out.resolve(null);
+      for (let i = 0; i < this.queue.length; i++) {
+        const q = this.queue[i], w = this.queue[worst];
+        if (worst < 0 || q.prio > w.prio || (q.prio === w.prio && later(q, w))) worst = i;
+      }
+      const w = this.queue[worst];
+      const evict = w && (w.prio > prio || (fair && w.prio === prio && w.p !== p && n(w) > (cnt.get(p) ?? 0) + 1));
+      if (!evict) { this.totals.dropped++; return fail(); }
+      this.queue.splice(worst, 1);
+      this.totals.dropped++; w.p.fallback++; w.resolve(null);
     }
     p.used++;
     return new Promise((resolve) => {
@@ -322,8 +352,9 @@ export class LlmHub {
     return {
       configured: !!this.backend, available: this.available, offline: this.offline,
       breaker: { open: now < this.breaker.openUntil, until: this.breaker.openUntil || null, fails: this.breaker.fails, opened: this.breaker.opened, lastError: this.breaker.lastError },
-      queue: this.queue.length, running: this.running, totals: { retried: 0, rescued: 0, ...this.totals, unusable: this.unusable ?? 0 }, lastUnusable: this.lastUnusable ?? null,
-      purposes: [...this.purposes].map(([name, p]) => { this.#roll(p); return { name, label: p.label, perHour: this.#limit(p), used: p.used, ok: p.ok, failed: p.failed, fallback: p.fallback, lastMs: p.lastMs, lastAt: p.lastAt || null, repaired: p.repaired ?? 0, retried: p.retried ?? 0, rescued: p.rescued ?? 0, rejects: this.rejects(name), probe: this.samplers.has(name) || this.lastReq.has(name), off: this.offStats?.(name) ?? null }; }),
+      queue: this.queue.length, running: this.running, totals: { retried: 0, rescued: 0, fairRejected: 0, ...this.totals, unusable: this.unusable ?? 0 }, lastUnusable: this.lastUnusable ?? null,
+      fair: this.fairStatus(),
+      purposes: [...this.purposes].map(([name, p]) => { this.#roll(p); return { name, label: p.label, perHour: this.#limit(p), used: p.used, started: p.started ?? 0, ok: p.ok, failed: p.failed, fallback: p.fallback, lastMs: p.lastMs, lastAt: p.lastAt || null, repaired: p.repaired ?? 0, retried: p.retried ?? 0, rescued: p.rescued ?? 0, rejects: this.rejects(name), probe: this.samplers.has(name) || this.lastReq.has(name), off: this.offStats?.(name) ?? null }; }),
     };
   }
 
@@ -418,7 +449,53 @@ export class LlmHub {
 
   // ---------------------------------------------------------------- intern
   #limit(p) { const v = typeof p.perHour === 'function' ? p.perHour() : p.perHour; return Math.max(0, Number(v) || 0); }
-  #roll(p) { if (this.now() - p.hourStart >= HOUR) { p.used = 0; p.hourStart = this.now(); } }
+  #roll(p) { if (this.now() - p.hourStart >= HOUR) { p.used = 0; p.started = 0; p.hourStart = this.now(); } }
+  #rollAll() { if (this.now() - this.hourAll.start >= HOUR) this.hourAll = { start: this.now(), n: 0 }; return this.hourAll; }
+  #fair(c = this.cfg() ?? {}) { return c.llmFair !== false; }
+  /** Gesamtbudget je Stunde (llmPerHourTotal > 0): erschöpft, oder der Zweck hat seinen festen Anteil davon schon? */
+  #overTotal(p) {
+    const c = this.cfg() ?? {};
+    const total = Math.max(0, Number(c.llmPerHourTotal) || 0);
+    if (!total) return false;
+    const all = this.#rollAll();
+    if (all.n >= total) return true;
+    return this.#fair(c) && (p.started ?? 0) >= shareCap(c, total);
+  }
+
+  /**
+   * Nächste Anfrage: höchster Vorrang zuerst; bei gleichem Vorrang (faire Teilung) der Zweck, der in dieser Stunde am
+   * wenigsten gestartet hat – ein Zweck über seinem Anteil (llmFairShare) nur, wenn sonst niemand wartet.
+   */
+  #next() {
+    const c = this.cfg() ?? {};
+    if (!this.#fair(c)) return this.queue.shift();
+    const top = this.queue[0].prio;   // Schlange ist nach Vorrang sortiert
+    const all = this.#rollAll().n;
+    const cap = shareCap(c, all);
+    let best = -1, bestOver = true, bestN = Infinity;
+    const seen = new Set();
+    for (let i = 0; i < this.queue.length && this.queue[i].prio === top; i++) {
+      const q = this.queue[i];
+      if (seen.has(q.p)) continue;   // je Zweck nur die älteste Anfrage
+      seen.add(q.p);
+      this.#roll(q.p);
+      const n = q.p.started ?? 0;
+      const over = all >= FAIR_MIN && n >= cap;
+      if (best < 0 || (bestOver && !over) || (over === bestOver && n < bestN)) { best = i; bestOver = over; bestN = n; }
+    }
+    return this.queue.splice(Math.max(0, best), 1)[0];
+  }
+
+  /** Faire Teilung für den Leitstand: Anteile der gestarteten Anfragen dieser Stunde je Zweck */
+  fairStatus() {
+    const c = this.cfg() ?? {};
+    const all = this.#rollAll().n;
+    const total = Math.max(0, Number(c.llmPerHourTotal) || 0);
+    return {
+      an: this.#fair(c), anteilMax: Math.round(fairShare(c) * 100), warteschlangeAnteilMax: Math.round(queueSharePct(c) * 100), gesamtJeStunde: total || null,
+      gestartetStunde: all, obergrenzeJeZweck: total ? shareCap(c, total) : null,
+    };
+  }
 
   #flush() { for (const q of this.queue.splice(0)) { q.p.fallback++; q.resolve(null); } }
 
@@ -431,10 +508,13 @@ export class LlmHub {
       if (now < this.breaker.openUntil) { this.#flush(); return; }
       // halb offen: nach der Sperre geht genau eine Probeanfrage durch
       if (this.breaker.probing && this.running > 0) return;
-      const job = this.queue.shift();
+      const job = this.#next();
       const maxWait = job.o.maxWaitMs ?? (job.prio === PRIO.hoch ? 30_000 : job.prio === PRIO.normal ? 120_000 : 600_000);
       if (now - job.at > maxWait) { this.totals.dropped++; job.p.fallback++; job.resolve(null); continue; }
       if (this.breaker.backoffSec > 0 && this.breaker.fails > 0) this.breaker.probing = true;
+      this.#roll(job.p);
+      job.p.started = (job.p.started ?? 0) + 1;
+      this.#rollAll().n++;
       this.running++;
       this.#run(job).finally(() => { this.running--; this.#pump(); });
     }

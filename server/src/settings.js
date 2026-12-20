@@ -698,6 +698,8 @@ const GAME_SCHEMA = {
   popLlm:          [true, { group: 'Bevölkerung', label: 'Sprachmodell: Wirkung von Spielervorlagen einschätzen, Bürgerstimmen formulieren – braucht die KI-Auswertung' }],
   popLlmPerHour:   [num('POP_LLM_PER_HOUR', 20), { group: 'Bevölkerung', label: 'Höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 500 }],
   rivalsLlmViewMin: [num('RIVALS_LLM_VIEW_MIN', 45), { group: 'Rivalen', label: 'Lagebild je Rivale neu einschätzen alle', unit: 'min', min: 5, max: 1440 }],
+  rivalsLlmViewReuse: [num('RIVALS_LLM_VIEW_REUSE', 4), { group: 'Rivalen', label: 'Lagebild ohne neue Lage (gleiche Meldungen, Kurse, Zinsen, Positionen) weiter nutzen, höchstens so viele Intervalle lang (0 oder 1 = immer neu fragen)', unit: '×', min: 0, max: 24 }],
+  rivalsLlmCommentMin: [num('RIVALS_LLM_COMMENT_MIN', 30), { group: 'Rivalen', label: 'Kommentar vom Sprachmodell je Rivale höchstens alle (sonst fester Spruch; 0 = ohne Pause)', unit: 'min', min: 0, max: 1440 }],
   // Leitstand (opsdesk.js): ohne Modell kommen Zusammenfassung und Entwürfe aus Vorlagen
   opsSummaryLlm:   [true, { group: 'KI-Funktionen', label: 'Admin: Tageszusammenfassung vom Sprachmodell formulieren lassen (sonst Kennzahlenliste)' }],
   opsAutoSummary:  [true, { group: 'KI-Funktionen', label: 'Admin: Tageszusammenfassung nach Handelsschluss automatisch vorbereiten' }],
@@ -908,6 +910,11 @@ const NEWS_SCHEMA = {
   offRatePlayers:    [true, { group: 'KI-Auswertung', label: 'Spieler dürfen Texte ohne Sprachmodell mit Daumen hoch/runter bewerten' }],
   llmMaxParallel:    [num('LLM_MAX_PARALLEL', 1), { group: 'KI-Auswertung', label: 'Gleichzeitige Anfragen ans Modell', min: 1, max: 8 }],
   llmQueueMax:       [num('LLM_QUEUE_MAX', 40), { group: 'KI-Auswertung', label: 'Warteschlange höchstens', unit: 'Anfragen', min: 1, max: 500 }],
+  // faire Teilung (llmhub.js): kein Zweck belegt das Modell allein – mehr Anfragen entstehen dadurch nicht
+  llmFair:           [process.env.LLM_FAIR !== 'off', { group: 'KI-Auswertung', label: 'Faire Teilung: bei gleichem Vorrang kommt der Zweck zuerst dran, der in dieser Stunde am wenigsten Anfragen hatte' }],
+  llmFairShare:      [num('LLM_FAIR_SHARE', 25), { group: 'KI-Auswertung', label: 'Faire Teilung: ein Zweck bekommt höchstens diesen Anteil der Anfragen einer Stunde, solange andere warten (bzw. vom Gesamtbudget)', unit: '%', min: 5, max: 100 }],
+  llmQueueShare:     [num('LLM_QUEUE_SHARE', 25), { group: 'KI-Auswertung', label: 'Faire Teilung: ein Zweck belegt höchstens diesen Anteil der Warteschlange (Anfragen, auf die Spieler warten, ausgenommen)', unit: '%', min: 5, max: 100 }],
+  llmPerHourTotal:   [num('LLM_PER_HOUR_TOTAL', 0), { group: 'KI-Auswertung', label: 'Gesamtbudget aller Zwecke je Stunde (0 = keins; jeder Zweck dann höchstens sein Anteil davon)', unit: 'Anfragen', min: 0, max: 20000 }],
   llmBreakerFails:   [num('LLM_BREAKER_FAILS', 3), { group: 'KI-Auswertung', label: 'Sicherung löst aus nach Fehlschlägen in Folge', min: 1, max: 20 }],
   llmBreakerSec:     [num('LLM_BREAKER_SEC', 60), { group: 'KI-Auswertung', label: 'Erste Sperrzeit nach Auslösen (verdoppelt sich bis 30 min)', unit: 's', min: 5, max: 1800 }],
   llmRetry:          [process.env.LLM_RETRY !== 'off', { group: 'KI-Auswertung', label: 'Nach einer Ablehnung durch die Prüfung einmal mit dem Grund als Hinweis neu fragen (gleiche Prüfung, zählt aufs Stundenbudget des Zwecks)' }],

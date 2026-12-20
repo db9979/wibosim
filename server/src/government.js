@@ -599,12 +599,12 @@ export class Government {
     const crisis = rp > 1.2;
     if (crisis !== b.crisis) {
       b.crisis = crisis;
-      const txt = crisis ? `Haushaltskrise: Risikoaufschlag für Wiborien-Anleihen steigt auf ${rp.toFixed(2)} Prozentpunkte` : 'Haushaltskrise überwunden – Risikoaufschläge sinken';
+      const txt = crisis ? `Haushaltskrise: Risikoaufschlag für Wiborien-Anleihen steigt auf ${rp.toFixed(2).replace('.', ',')} Prozentpunkte` : 'Haushaltskrise überwunden – Risikoaufschläge sinken';
       this.g.addNews({ id: `budget-${this.g.clock.now()}`, title: txt, source: 'Finanzministerium', real: false, sentiment: crisis ? -0.6 : 0.4, sectors: ['banks'], ts: this.g.clock.now() }, true);
     }
     if (before && before !== b.rating) {
       const up = RATINGS.findIndex(([, r]) => r === b.rating) < RATINGS.findIndex(([, r]) => r === before);
-      const txt = `Ratingagentur Meridian ${up ? 'hebt' : 'senkt'} die Bonität Wiboriens von ${before} auf ${b.rating} (Schulden ${b.debt.toFixed(1)} % des BIP, Defizit ${b.deficit.toFixed(1)} %)`;
+      const txt = `Ratingagentur Meridian ${up ? 'hebt' : 'senkt'} die Bonität Wiboriens von ${before} auf ${b.rating} (Schulden ${b.debt.toFixed(1).replace('.', ',')} % des BIP, Defizit ${b.deficit.toFixed(1).replace('.', ',')} %)`;
       this.g.addNews({ id: `rating-${this.g.clock.now()}`, title: txt, source: 'Ratingagentur Meridian', real: false, sentiment: up ? 0.3 : -0.4, sectors: ['banks'], ts: this.g.clock.now() }, false);
       for (const s of this.g.stocks.values()) if (s.kind === 'bond') this.g.econ.bumpVol(s, 2);
     }

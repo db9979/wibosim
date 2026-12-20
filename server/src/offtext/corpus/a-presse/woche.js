@@ -25,6 +25,23 @@ function ereignisBsp(d, n, topic) {
   }[topic];
 }
 
+/**
+ * Ereignissätze für den Artikel, höchstens max Zeichen (der erste immer): drei lange Sätze (je bis 400 Zeichen, z. B. mit
+ * Anlass eines Vorstandswechsels) sprengten mit Fortsetzung, Wochenbilanz und Einordnung die Höchstlänge – jeder Versuch
+ * scheiterte, der Artikel fiel auf die feste Vorlage zurück.
+ */
+export function saetzeBis(saetze, max) {
+  const out = [];
+  let n = 0;
+  for (const x of new Set(saetze ?? [])) {
+    const t = String(x ?? '').trim();
+    if (!t) continue;
+    if (out.length && n + t.length + 1 > max) continue;
+    out.push(t); n += t.length + 1;
+  }
+  return out.join(' ');
+}
+
 export const WOCHE = {
   // ==================================================================== Artikel zu einer Firmengeschichte
   /**
@@ -38,7 +55,7 @@ export const WOCHE = {
       const c = Number(d.chg);
       const pol = Math.sign(Number(d.pol) || 0);
       return { ...firmaVars(d.name), chgDa: Number.isFinite(c), auf: c >= 0.05, flach: Number.isFinite(c) && Math.abs(c) < 0.05, gut: pol > 0, schlecht: pol < 0, neutral: pol === 0, thema: THEMEN.includes(d.topic) ? d.topic : 'strategie',
-        fort: !!d.cont, gleich: !!d.cont && d.cont.prevTitle === d.title, wochen: d.cont?.weeks ?? 1, saetze: [...new Set(d.saetze ?? [])].join(' '),
+        fort: !!d.cont, gleich: !!d.cont && d.cont.prevTitle === d.title, wochen: d.cont?.weeks ?? 1, saetze: saetzeBis(d.saetze, d.cont ? 420 : 580),
         fx: { c: Number.isFinite(c) ? ap(c, 1) : '' } };
     },
     rules: {

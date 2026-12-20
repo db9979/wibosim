@@ -686,7 +686,9 @@ export class Economy {
     if (Math.abs(surprise) > 0.1) for (const s of g.stocks.values()) bumpVol(s, 1.8);
     m.sentiment = nudgeMood(m.sentiment, -surprise * 0.5);
     this.updateOutlook('Zinsentscheid');
-    const verb = decision === 0 ? `belässt den Leitzins bei ${m.rate.toFixed(2)} %` : `${decision > 0 ? 'erhöht' : 'senkt'} den Leitzins um ${Math.abs(decision * 100)} Bp. auf ${m.rate.toFixed(2)} %`;
+    // Meldungstext mit deutschem Dezimalkomma (Offline-Texte und Sprachmodell zitieren die Überschrift wörtlich)
+    const rateT = m.rate.toFixed(2).replace('.', ',');
+    const verb = decision === 0 ? `belässt den Leitzins bei ${rateT} %` : `${decision > 0 ? 'erhöht' : 'senkt'} den Leitzins um ${Math.abs(decision * 100)} Bp. auf ${rateT} %`;
     const exp = Math.abs(surprise) < 0.05 ? 'wie erwartet' : `Markt hatte ${expected >= 0 ? '+' : ''}${Math.round(expected * 100)} Bp. erwartet – ${surprise > 0 ? 'falkenhafte' : 'taubenhafte'} Überraschung`;
     const txt = `Zentralbank ${verb} (${exp}; Rat ${votes.map((v) => (v > 0 ? '+' : v < 0 ? '−' : '0')).join('')})`;
     this.lastDecision = { ts: Date.now(), decision, expected, votes, rate: m.rate };
@@ -748,7 +750,7 @@ export class Economy {
         g.credit?.onEarnings(s, ev, this.ctx());
         if (s.firm) g.firm?.onEarnings(s, ev);   // Spielerfirma (firm.js): Vorstandsentscheidungen, Prognose, Glaubwürdigkeit
         const st = ev.broke ? ` · Gewinnserie nach ${ev.broke.n} Quartalen gerissen` : streakText(s.fund) && ev.streak >= 3 ? ` · ${streakText(s.fund)}` : '';
-        const title = `${s.name}: Gewinn je Aktie ${fmt(q.eps)} € – Erwartung ${fmt(q.est)} € ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1)} %), Ausblick ${ev.guidance >= 0.01 ? 'angehoben' : ev.guidance <= -0.01 ? 'gesenkt' : 'bestätigt'}${ev.dividend > 0 ? ` · Dividende ${fmt(ev.dividend)} €` : ''}${st}`;
+        const title = `${s.name}: Gewinn je Aktie ${fmt(q.eps)} € – Erwartung ${fmt(q.est)} € ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1).replace('.', ',')} %), Ausblick ${ev.guidance >= 0.01 ? 'angehoben' : ev.guidance <= -0.01 ? 'gesenkt' : 'bestätigt'}${ev.dividend > 0 ? ` · Dividende ${fmt(ev.dividend)} €` : ''}${st}`;
         const earnNews = { id: `earn-${Date.now()}-${s.symbol}`, title, source: 'Unternehmensmeldung', real: false, sentiment: clamp(q.surprise * 4, -1, 1), sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() };
         earnNews0 = earnNews;
         // Auszug der Telefonkonferenz (mktai.js), nur Text – entfällt, wenn die Firma ihre eigene Konferenz hält (npccall.js)

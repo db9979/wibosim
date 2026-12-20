@@ -29,7 +29,7 @@ import { eroeffnung } from './messung.js';
 
 export const LIMITS = {
   kand: 800, kandProZweck: 40, eigen: 400, eigenProZweck: 60, aus: 2000, votes: 6000, voters: 3000, spuren: 6000,
-  proben: 8, probenZwecke: 80, evalTage: 7, evalHash: 80, evalOpen: 20, textLen: 600, rateMax: 20, rateMs: 3_600_000, byText: 600,
+  proben: 8, probenZwecke: 80, evalTage: 7, evalHash: 80, evalOpen: 20, evalSeen: 5000, textLen: 600, rateMax: 20, rateMs: 3_600_000, byText: 600,
   // Spuren im Spielstand (damit Texte von vor einem Neustart bewertbar bleiben): die letzten N Texte, Varianten-Tabelle begrenzt
   spurenSave: 300, spurenKeys: 4000, markBesuche: 3000, markText: 4000,
 };
@@ -101,6 +101,9 @@ export class Werkstatt {
     this.last = new Map();        // Modell-Zweck → {id, data, v, at} (letzter Offline-Text, für offCtx)
     this.lastData = new Map();    // Offline-Zweck → {data, v, at}
     this.byText = new Map();      // Offline-Text (Leerraum vereinheitlicht) → {id, data, v, at}: Paarung über die Vorlage einer Anfrage
+    // Zweck|fester Startwert: schon ausgewertet: Texte mit festem Startwert (Coach-Hinweise je Spieler, Tag und Hinweis)
+    // werden bei jedem Neuladen mit frischen Zahlen neu gerendert – dieselbe Fassung zählt in der Auswertung nur einmal
+    this.evalSeen = new Set();
     this.rate = new Map();        // Spieler → Zeitpunkte der Bewertungen
     this.override = null;         // Vorschau: {id, regel, t}
     this.job = null;              // laufende Varianz-Messung
@@ -249,7 +252,8 @@ export class Werkstatt {
   }
   observe(e) {
     const day = Number.isFinite(e.ctx?.day) ? e.ctx.day : this.day();
-    if (e.fail) { if (!e.ctx?.still) this.#evalNote(`off:${e.id}`, day, { fail: 1 }); return; }
+    // ctx.vorversuch: der Aufrufer versucht es danach mit anderen Daten noch einmal – erst dessen Scheitern ist ein Ausfall
+    if (e.fail) { if (!e.ctx?.still && !e.ctx?.vorversuch) this.#evalNote(`off:${e.id}`, day, { fail: 1 }); return; }
     this.lastV = e.v;
     if (!this.override) this.#spur(e.out.text, e.id, e.out.spur ?? []);
     if (e.ctx?.still) return;
@@ -261,6 +265,12 @@ export class Werkstatt {
       this.byText.delete(tk);
       this.byText.set(tk, { id: e.id, data: e.data, v: e.v, at: now, t: flat(e.out.text) });
       while (this.byText.size > LIMITS.byText) this.byText.delete(this.byText.keys().next().value);
+    }
+    if (e.ctx?.seed != null) {
+      const k = `${e.id}\u0001${e.ctx.seed}`;
+      if (this.evalSeen.has(k)) return;
+      this.evalSeen.add(k);
+      if (this.evalSeen.size > LIMITS.evalSeen) this.evalSeen.delete(this.evalSeen.values().next().value);
     }
     this.#evalText(`off:${e.id}`, e.out.text, day);
   }

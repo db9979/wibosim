@@ -575,3 +575,19 @@ test('Schattenmodus aus echten Modulen: Tagesnotiz, Urkunde, Turnierbericht, Vor
   assert.ok(!alle.some((x) => /keine Daten/.test(x.grund ?? '')), JSON.stringify(alle.filter((x) => x.grund).map((x) => [x.zweck, x.grund])));
   g.store.close();
 });
+
+test('Auswertung: Neuaufbau mit gleichem Seed (Coach-Tipp mit neuen Zahlen) zählt einmal; Vorversuch ist kein Ausfall', () => {
+  const { ot, w } = fresh();
+  const id = 'coachTipp.klumpen';
+  const def = REGISTRY.get(id).def;
+  // derselbe Tipp (gleicher Seed) wird bei jeder Aktualisierung neu gerendert – vorher zählte jede als eigener Text mit
+  // gleicher Eröffnung (95 % Wiederholung in der Statistik)
+  for (let i = 0; i < 5; i++) ot.render(id, def.beispiel(i), { day: 3, seed: 'p1|3|klumpen', memo: false });
+  for (let i = 0; i < 3; i++) ot.render(id, def.beispiel(i), { day: 3, seed: `p${i + 2}|3|klumpen`, memo: false });
+  const row = w.report(7).zwecke.find((x) => x.zweck === id);
+  assert.equal(row.texte, 4, 'je Seed ein Text');
+  w.observe({ id: ID, fail: true, ctx: { day: 3, vorversuch: true } });
+  assert.equal(w.report(7).zwecke.find((x) => x.zweck === ID), undefined, 'gescheiterter Vorversuch zählt nicht als Ausfall');
+  w.observe({ id: ID, fail: true, ctx: { day: 3 } });
+  assert.equal(w.report(7).zwecke.find((x) => x.zweck === ID).ausfall, 1);
+});

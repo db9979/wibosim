@@ -147,13 +147,15 @@ export class OffText {
         if (lp > 0) raw = `${raw} ${s.seq(compile(`[?${Math.min(100, Math.round(lp))}:<lernbar>]`, `${id}/+lernbar`))}`;
         out = { text: feinschliff(raw) };
         if (lesen) out.text = strichSchliff(doppelpunktSchliff(minusSchliff(out.text)));   // Lektorat (de.js): Minus, ein Doppelpunkt je Satz, ein Gedankenstrich je Satzteil
+        // Firmenname nur einmal (lange Texte: einmal je einmalAbstand Sätze), danach „die Firma“, „unser Haus“ …
+        if (def.einmal) out.text = einmalNennen(out.text, def.einmal(data), { wir: !!def.einmalWir, abstand: def.einmalAbstand ?? Infinity });
         if (def.rules?.titel) out.title = feinschliff(s.rule('titel'));
         for (const f of def.felder ?? []) out[f] = feinschliff(s.rule(f));
       } catch (e) {
         if (st) note(st, `Regelfehler: ${String(e.message).slice(0, 80)}`);
         continue;
       }
-      const chk = { lesen, min, max, forbid: def.check?.forbid, noDigits: def.check?.noDigits, real: def.check?.real, allow: def.check?.allow,
+      const chk = { lesen, min, max, forbid: def.check?.forbid, noDigits: def.check?.noDigits, real: def.check?.real, allow: erlaubtAus(def, data), zitat: zitatOf(def, data),
         facts: def.check?.facts === false ? null : def.check?.facts ? `${def.check.facts(data, s.v)} ${zahlenAus(s.v.fakten)} ${s.derived.join(' ')}` : null };
       let issue = textIssue(out.text, chk);
       if (!issue && out.title != null) issue = textIssue(out.title, { forbid: chk.forbid, real: chk.real, allow: chk.allow, max: def.titleMax ?? 160 });
@@ -224,6 +226,72 @@ function marotte(mem, kx, seed) {
 function faktenAus(reihen) {
   if (!reihen || typeof reihen !== 'object') return {};
   return Object.fromEntries(Object.entries(reihen).map(([k, r]) => [k, de.reihenFakten(r)]));
+}
+/**
+ * Firmenname höchstens einmal je Text: die erste Nennung bleibt („die Kranichfeld Technik AG“), jede weitere wird zu einer
+ * Wendung mit demselben Artikel – „die/der Firma“, „die/der Gesellschaft“ (Rechtsform AG, SE …) bzw. „das/des/dem
+ * Unternehmen(s)“ –, so bleibt der Fall richtig, auch wo Genitiv und Dativ gleich aussehen. Spricht der Vorstand (def.einmalWir),
+ * wird aus Nominativ/Akkusativ („die … AG“) auch „unser Haus“.
+ */
+export function einmalNennen(text, name, { wir = false, abstand = Infinity } = {}) {
+  const n = String(name ?? '').trim();
+  if (n.length < 4) return text;
+  const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const h = fnv(`einmal|${n}`);
+  const t0 = String(text);
+  let i = 0, last = -1;
+  // lange Texte (Brief, Rede): der volle Name darf nach mindestens `abstand` Sätzen wieder stehen (ein Absatz je Nennung)
+  const frei = (off) => {
+    if (last < 0) { last = off; return true; }
+    const n2 = (t0.slice(last, off).match(/[.!?](?=\s+\p{Lu})/gu) ?? []).length;
+    if (n2 >= abstand) { last = off; return true; }
+    return false;
+  };
+  if (/\b(?:AG|SE|GmbH|KGaA|Holding|Gruppe|Group|Genossenschaft|eG|Bank|Werft|Brauerei|Reederei|Kontor-AG)$/.test(n)) {
+    const ers = /\bAG$/.test(n) ? ['Firma', 'Gesellschaft', 'Aktiengesellschaft'] : ['Firma', 'Gesellschaft'];
+    return t0.replace(new RegExp(`\\b([Dd])(ie|er) ${esc}(?![\\p{L}\\d-])`, 'gu'), (m, d, e, off) => {
+      const k = i++;
+      if (frei(off)) return m;
+      // Nominativ und Akkusativ sehen gleich aus: im Mund des Vorstands „unser Haus“
+      if (wir && e === 'ie' && (h + k) % 2 === 0) return d === 'D' ? 'Unser Haus' : 'unser Haus';
+      return `${d}${e} ${ers[(h + k) % ers.length]}`;
+    });
+  }
+  if (/\bWerke$/.test(n)) return text;
+  return t0.replace(new RegExp(`\\b([Dd])(as|es|em) (Unternehmens?) ${esc}(?![\\p{L}\\d-])`, 'gu'), (m, d, e, u, off) => {
+    const k = i++;
+    if (frei(off)) return m;
+    if (wir && e === 'as' && (h + k) % 2 === 0) return d === 'D' ? 'Unser Haus' : 'unser Haus';
+    return `${d}${e} ${u}`;
+  });
+}
+
+/**
+ * Erlaubte Namen für die Prüfung auf die echte Welt: def.check.allow und die Börsenkürzel aus den Daten (Feld symbol/sym,
+ * „(PRAG)“, „PRAX-Aktien“). Kürzel neuer Firmen (Abspaltung, Börsengang) entstehen im Spiel aus dem Namen – „PRAG“ aus
+ * „Praxisverbund Medizintechnik AG“ ist kein Hinweis auf die Stadt.
+ */
+function erlaubtAus(def, data) {
+  const out = Array.isArray(def.check?.allow) ? [...def.check.allow] : [];
+  const seen = new Set();
+  const walk = (x, key, depth) => {
+    if (x == null || depth > 4 || seen.has(x)) return;
+    if (typeof x === 'string') {
+      if ((key === 'symbol' || key === 'sym') && /^[A-Z0-9]{2,6}$/.test(x)) out.push(x);
+      for (const m of x.matchAll(/\(([A-Z][A-Z0-9]{1,5})\)|\b([A-Z][A-Z0-9]{1,5})-Aktie/g)) out.push(m[1] ?? m[2]);
+      return;
+    }
+    if (typeof x !== 'object') return;
+    seen.add(x);
+    for (const [k, v] of Object.entries(x)) walk(v, k, depth + 1);
+  };
+  try { walk(data, '', 0); } catch { /* nur Komfort */ }
+  return out.length ? [...new Set(out)] : def.check?.allow;
+}
+/** Wörtlich zitierte Texte aus den Daten (def.check.zitat(daten) liefert eine Liste), für die Wortprüfung ausgeblendet */
+function zitatOf(def, data) {
+  if (typeof def.check?.zitat !== 'function') return null;
+  try { const z = def.check.zitat(data ?? {}); return Array.isArray(z) ? z.filter((x) => typeof x === 'string') : null; } catch { return null; }
 }
 /** Zahlen der Fakten als Text für die Zahlenprüfung */
 const zahlenAus = (f) => (f && Object.keys(f).length ? JSON.stringify(f).replace(/\./g, ',') + JSON.stringify(f) : '');

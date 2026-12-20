@@ -10,12 +10,35 @@ import { firmaN, branche, sektorName, sorgeN, REGION_ORT, beruf } from './branch
 import { dice, firmaMitBranche, personName, mio, sMio, quartal, vorQuartal } from './beispiele.js';
 import { ANALYSEHAEUSER } from './branchen.js';
 import { ADVICE } from './gemeinsam.js';
+import { fnv } from '../../engine.js';
 
 const facts = (d) => JSON.stringify(d);
 const de0 = (n) => Math.round(n).toLocaleString('de-DE');
 const pct1 = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /** wechselnde Wendung für die Firma in der Wir-Form */
 const WIR = ['unser Haus', 'die Firma', 'unser Unternehmen', '{f|nom}'];   // als Regel <wir>
+
+/**
+ * Geschäft einer Firma bleibt dasselbe: Arbeitsort/Geschäftsbereich, Kundschaft, Stolz, Stoff, Markt und Leute werden je Firma
+ * fest aus der Liste der Branche gewählt (Startwert: Firmenname) – eine Firma spricht nicht in einer Antwort vom
+ * Rechenzentrum, in der nächsten von der Platinenfertigung und dann vom Entwicklerbüro. n Einträge je Firma (Stoff, Markt:
+ * einer; Geschäftsbereich, Kundschaft, Stolz, Nutzen, Leute: zwei).
+ */
+export const FEST_N = { ort: 2, stoff: 1, markt: 1, kunden: 2, stolz: 2, nutzen: 2, leute: 2 };
+export function festFuer(list, name, key, n = FEST_N[key] ?? 1) {
+  const L = list ?? [];
+  if (L.length <= n) return L;
+  const s = fnv(`fest|${name}|${key}`);
+  const a = s % L.length;
+  const out = [L[a]];
+  if (n > 1) out.push(L[(a + 1 + (Math.floor(s / L.length) % (L.length - 1))) % L.length]);
+  return out;
+}
+/** Auswahl aus dem festen Teil der Branchenliste dieser Firma (siehe festFuer) */
+const fp = (h, d, list, key) => h.pick(festFuer(list, d.firma ?? '', key), key);
+
+/** Firmenname höchstens einmal je Text (Vorstand, Brief, Rede, Mitteilungen): def.einmal, umgesetzt in index.js (einmalNennen) */
+const einmal = (d) => d?.firma;
 
 // ==================================================================== Chancen und Risiken (Quartalsausblick)
 /** Satzteile je Chance bzw. Risiko: {n} ist die Zahl aus den Daten (schon formatiert) */
@@ -53,13 +76,14 @@ export const FIRMTEXTE = {
    * mitarbeiter („1.234“), standorte, produkte, koepfe, dividende („0,45 €“) | null}
    */
   firmaktionaersbrief: {
+    einmal, einmalWir: true, einmalAbstand: 3,   // langer Text: voller Name höchstens einmal je drei Sätze
     label: 'Brief an die Aktionäre (Geschäftsjahr)', len: [260, 1400],
     check: { facts, forbid: ADVICE },
     vars(d, h) {
       const b = branche(d.branche);
       const q = Math.max(1, Math.min(4, Number(d.quartale) || 4));
       return {
-        f: firmaN(d.firma), stolz: h.pick(b.stolz, 'stolz'), kunden: h.pick(b.kunden, 'kunden'), ort: h.pick(b.ort, 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')), sektor: sektorName(d.branche),
+        f: firmaN(d.firma), stolz: fp(h, d, b.stolz, 'stolz'), kunden: fp(h, d, b.kunden, 'kunden'), ort: fp(h, d, b.ort, 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')), sektor: sektorName(d.branche),
         notiert: !!d.notiert, voll: q === 4, teil: q < 4, q, verlust: !!d.verlust, gewinn: !d.verlust, bVerlust: !!d.bereinigtVerlust, bGewinn: !d.bereinigtVerlust,
         hatSonder: !!d.sonder, hatVor: !!d.umsatzVor, plus: !!d.umsatzPlus, minus: !d.umsatzPlus, hatDiv: !!d.dividende, hatProd: Number(d.produkte) > 0, hatKoepfe: Number(d.koepfe) > 0,
         standorte: Math.max(1, Number(d.standorte) || 1), produkte: Number(d.produkte) || 0, koepfe: Number(d.koepfe) || 0,
@@ -76,13 +100,13 @@ export const FIRMTEXTE = {
       anrede: [
         { if: 'notiert', t: [
           '[Liebe|Sehr geehrte] Aktionärinnen und Aktionäre {f|gen}, [das Geschäftsjahr {jahr} liegt hinter uns|wir blicken auf das Geschäftsjahr {jahr} zurück|hier ist unser Bericht über das Geschäftsjahr {jahr}][ – Zeit für eine ehrliche Bilanz| – mit allen Zahlen, wie sie berichtet wurden|].',
-          '[An alle, die an {f|dat} beteiligt sind|An unsere Anteilseignerinnen und Anteilseigner|An die Eigentümer {f|gen}]: [Das Geschäftsjahr {jahr} ist abgeschlossen|Der Vorstand legt Rechenschaft über das Geschäftsjahr {jahr} ab|So lief das Geschäftsjahr {jahr}].',
+          '[An alle, die an {f|dat} beteiligt sind|An unsere Anteilseignerinnen und Anteilseigner|An die Eigentümer {f|gen}]: [Das Geschäftsjahr {jahr} {f|gen} ist abgeschlossen|Der Vorstand legt Rechenschaft über das Geschäftsjahr {jahr} ab|So lief das Geschäftsjahr {jahr}].',
           '[Ein Jahr|Vier Quartale|Ein volles Geschäftsjahr|Das Jahr {jahr}] [in wenigen Absätzen|auf einer Seite|im Rückblick]: [Der Vorstand {f|gen} schreibt an seine Aktionärinnen und Aktionäre|So berichtet der Vorstand {f|gen} an die Aktionäre|Hier der Jahresbrief {f|gen}].',
         ] },
         { if: '!notiert', t: [
-          '[Liebe|Werte] Mitgründerinnen und Mitgründer, [das Geschäftsjahr {jahr} {f|gen} ist abgeschlossen|hier kommt unser Rückblick auf das Geschäftsjahr {jahr}|wir ziehen Bilanz über das Geschäftsjahr {jahr}][ – noch ohne Börse, aber mit klaren Zahlen| – geschrieben für die Gründergruppe|].',
-          '[An die Gründergruppe {f|gen}|An alle, die {f|akk} gegründet haben|Für euch in der Gründergruppe]: [So lief das Geschäftsjahr {jahr}|Das ist unser Jahresbrief zum Geschäftsjahr {jahr}|Das Geschäftsjahr {jahr} in Zahlen und Worten].',
-          '[Ein Jahr|Das Geschäftsjahr {jahr}|Unser Jahr {jahr}] [im Rückblick|in wenigen Absätzen|kurz zusammengefasst]: [Der Vorstand {f|gen} berichtet an die Gründergruppe|So sieht der Vorstand {f|gen} das Jahr|Hier der Jahresbrief für die Gründergruppe].',
+          '[Liebe|Werte] Mitgründerinnen und Mitgründer, [das Geschäftsjahr {jahr} {f|gen} ist abgeschlossen|hier kommt unser Rückblick auf das Geschäftsjahr {jahr}|wir ziehen Bilanz über das Geschäftsjahr {jahr} {f|gen}][ – noch ohne Börse, aber mit klaren Zahlen| – geschrieben für die Gründergruppe|].',
+          '[An die Gründergruppe {f|gen}|An alle, die {f|akk} gegründet haben|Für euch in der Gründergruppe {f|gen}]: [So lief das Geschäftsjahr {jahr}|Das ist unser Jahresbrief zum Geschäftsjahr {jahr}|Das Geschäftsjahr {jahr} in Zahlen und Worten].',
+          '[Ein Jahr|Das Geschäftsjahr {jahr}|Unser Jahr {jahr}] [im Rückblick|in wenigen Absätzen|kurz zusammengefasst]: [Der Vorstand {f|gen} berichtet an die Gründergruppe|So sieht der Vorstand {f|gen} das Jahr|Hier der Jahresbrief {f|gen} für die Gründergruppe].',
         ] },
       ],
       zeit: [{ if: 'voll', t: ['im Geschäftsjahr {jahr}', 'über das ganze Geschäftsjahr {jahr}', 'in den vier Quartalen des Jahres {jahr}'] }, { if: 'teil', t: ['in den ersten {q} Quartalen seit dem Start', 'im Geschäftsjahr {jahr} ({q} Quartale mit Bericht)', 'in den {q} berichteten Quartalen des Jahres {jahr}'] }],
@@ -131,11 +155,14 @@ export const FIRMTEXTE = {
       ausblick: [
         '[Für das neue Jahr|Für die kommenden Quartale|Nach vorn] [setzt {f|nom} weiter auf|konzentrieren wir uns auf|bleiben wir bei] {stolz}[ und auf die Arbeit für {kunden|akk}|, gerade in der Branche {sektor}| {ort}|]; [eine Prognose für den Kurs geben wir nicht|Versprechen zum Aktienkurs machen wir keine|Zahlen für das neue Jahr nennen wir erst mit den Berichten].',
         '[Wachsam bleiben wir bei {sorge|dat}|Im Blick behalten wir {sorge|akk}|Sorgen {sorge|num:macht:machen} uns {sorge|nom}][, doch <wir> ist [gut aufgestellt|vorbereitet|nicht unvorbereitet]|; dazu berichtet {f|nom} in jedem Quartal| – gerade für {kunden|akk} zählt das].',
-        '[Was das neue Jahr {f|dat} bringt|Wie das Geschäft {f|gen} weiterläuft|Wohin die Reise {f|gen} geht], [zeigen die nächsten Quartalsberichte|berichten wir Quartal für Quartal|lesen Sie in unseren Berichten][ – mit derselben Offenheit wie hier|; Kursprognosen gehören nicht dazu| – die Teams {ort} sind bereit].',
+        '[Was das neue Jahr {f|dat} bringt|Wie das Geschäft {f|gen} weiterläuft|Wohin die Reise {f|gen} geht], [zeigen die nächsten Quartalsberichte|berichten wir Quartal für Quartal|lesen Sie in unseren Berichten][ – mit derselben Offenheit wie hier|; Kursprognosen gehören nicht dazu| – die Teams {ort} sind bereit| – {stolz} bleibt dabei der Kern| – auch für {kunden|akk} ist das wichtig| – in der Branche {sektor} wie bisher|; Versprechen zum Kurs gehören nicht dazu, {stolz} schon].',
+        '[Im neuen Geschäftsjahr|Ab dem nächsten Quartal|In den kommenden Monaten] [zählt für {f|akk} vor allem|steht bei {f|dat} im Mittelpunkt|bleibt für {f|akk} entscheidend] {stolz}[ – mit Blick auf {kunden|akk}| – auch {ort}|]; [den Kurs der Aktie kommentieren wir nicht|eine Kursprognose gehört nicht in diesen Brief|über den Aktienkurs sprechen wir nicht].',
+        '[Unsere Aufgabe für das neue Jahr|Der Auftrag für die nächsten Quartale|Was jetzt zählt,] [ist klar|steht fest]: [{kunden} gut beliefern|das Geschäft {ort} stärken|in der Branche {sektor} bestehen][ und {sorge|akk} im Blick behalten| – Zahlen dazu folgen mit jedem Bericht|]; [Kursversprechen machen wir keine|Prognosen zum Kurs gibt es nicht].',
       ],
       dank: [
         '[Danke an alle {ort}|Unser Dank gilt allen {ort}|Ein Dank geht an die Teams {ort}][ und an Sie, die <leser>, für Ihr Vertrauen in {f|akk}| – ohne sie stünden hier andere Zahlen {f|gen}| – sie haben {f|akk} durch das Jahr getragen].',
         '[Wir danken {kunden|datpl} und allen Mitarbeitenden|Herzlichen Dank an {kunden|akk} und an alle Mitarbeitenden|Unser Dank gilt {kunden|datpl} und der Belegschaft] {f|gen}[ für ein Jahr mit viel Einsatz|; Sie, die <leser>, begleiten uns dabei| – auch {ort} wurde viel geleistet].',
+        '[Zum Schluss ein Dank|Am Ende steht ein Dank|Bleibt ein Dank]: [an die Teams {ort}|an alle Mitarbeitenden|an die Belegschaft {f|gen}][ – und an {kunden|akk}, die uns die Treue gehalten haben| – und an Sie, die <leser>| – sie stehen für {stolz}| – {sorge} {sorge|num:hat:haben} ihnen viel abverlangt].',
       ],
     },
     beispiel(i) {
@@ -157,13 +184,14 @@ export const FIRMTEXTE = {
    * sonder (mit Vorzeichen) | null, chancen: [{k, n}], risiken: [{k, n}]} – k siehe CHANCE/RISIKO oben
    */
   firmausblick: {
+    einmal, einmalWir: true, einmalAbstand: 3,   // langer Text: voller Name höchstens einmal je drei Sätze
     label: 'Quartalsausblick: Chancen und Risiken', len: [180, 1000],
     check: { facts, forbid: ADVICE },
     vars(d, h) {
       const b = branche(d.branche);
       const ch = teile(d.chancen, CHANCE, h, 'ch'), ri = teile(d.risiken, RISIKO, h, 'ri');
-      return { f: firmaN(d.firma), stolz: h.pick(b.stolz, 'stolz'), ch, ri, hatCh: ch.length > 0, keinCh: !ch.length, hatRi: ri.length > 0, keinRi: !ri.length, mehrRi: ri.length > 1, mehrCh: ch.length > 1, hatSonder: !!d.sonder,
-        kunden: h.pick(b.kunden, 'kunden'), ort: h.pick(b.ort, 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')), sektor: sektorName(d.branche) };
+      return { f: firmaN(d.firma), stolz: fp(h, d, b.stolz, 'stolz'), ch, ri, hatCh: ch.length > 0, keinCh: !ch.length, hatRi: ri.length > 0, keinRi: !ri.length, mehrRi: ri.length > 1, mehrCh: ch.length > 1, hatSonder: !!d.sonder,
+        kunden: fp(h, d, b.kunden, 'kunden'), ort: fp(h, d, b.ort, 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')), sektor: sektorName(d.branche) };
     },
     rules: {
       text: [
@@ -239,12 +267,13 @@ export const FIRMTEXTE = {
    * Vorzeichen), name, rolle (Titel, z. B. „Finanzvorstand“), abschluss („3,2“), forderung („5,0“)}
    */
   firmpersonalmeldung: {
+    einmal,
     label: 'Personalmeldung', len: [100, 600],
     check: { facts, forbid: ADVICE },
     vars(d, h) {
       const b = branche(d.branche);
       const art = ['aufbau', 'abbau', 'zugang', 'abgang', 'tarif'].includes(d.art) ? d.art : 'aufbau';
-      return { a: art, voll: d.abschluss != null && d.abschluss === d.forderung, teil: !(d.abschluss != null && d.abschluss === d.forderung), f: firmaN(d.firma), ort: h.pick(b.ort, 'ort'), kunden: h.pick(b.kunden, 'kunden'), wer: beruf(h.pick(b.leute, 'leute')), sektor: sektorName(d.branche), stolz: h.pick(b.stolz, 'stolz'), sorge: sorgeN(h.pick(b.sorge, 'sorge')) };
+      return { a: art, voll: d.abschluss != null && d.abschluss === d.forderung, teil: !(d.abschluss != null && d.abschluss === d.forderung), f: firmaN(d.firma), ort: fp(h, d, b.ort, 'ort'), kunden: fp(h, d, b.kunden, 'kunden'), wer: beruf(fp(h, d, b.leute, 'leute')), sektor: sektorName(d.branche), stolz: fp(h, d, b.stolz, 'stolz'), sorge: sorgeN(h.pick(b.sorge, 'sorge')) };
     },
     rules: {
       text: ['<kopf_{a}> <mitte_{a}> [?60:<schluss_{a}>]', '<kopf_{a}> <schluss_{a}>', '<kopf_{a}> <mitte_{a}>'],
@@ -330,12 +359,13 @@ export const FIRMTEXTE = {
    * titel, region (Schlüssel) | null, luecke („2,4 Mio. €“, nur Liquidität), frist (Handelstag, nur Liquidität)}
    */
   firmkrisenerklaerung: {
+    einmal,
     label: 'Erklärung des Vorstands zu einer Krise', len: [120, 700],
     check: { facts, forbid: ADVICE },
     vars(d, h) {
       const b = branche(d.branche);
       const known = ['rueckruf', 'datenleck', 'streik', 'grosskunde', 'abwerbung', 'lieferengpass', 'tarif', 'liquiditaet'];
-      return { k: known.includes(d.art) ? d.art : 'sonst', f: firmaN(d.firma), wo: REGION_ORT[d.region] ?? null, hatWo: !!REGION_ORT[d.region], kunden: h.pick(b.kunden, 'kunden'), ort: h.pick(b.ort, 'ort'), stoff: h.pick(b.stoff, 'stoff'), wer: beruf(h.pick(b.leute, 'leute')), sektor: sektorName(d.branche), titel: d.titel ?? 'Krise' };
+      return { k: known.includes(d.art) ? d.art : 'sonst', f: firmaN(d.firma), wo: REGION_ORT[d.region] ?? null, hatWo: !!REGION_ORT[d.region], kunden: fp(h, d, b.kunden, 'kunden'), ort: fp(h, d, b.ort, 'ort'), stoff: fp(h, d, b.stoff, 'stoff'), wer: beruf(fp(h, d, b.leute, 'leute')), sektor: sektorName(d.branche), titel: d.titel ?? 'Krise' };
     },
     rules: {
       text: ['<auftakt> <lage_{k}> <tun_{k}> <schluss>', '<lage_{k}> <tun_{k}> [?hatWo:<standort>] <schluss>', '<auftakt> <lage_{k}> <tun_{k}>', '<lage_{k}> [?hatWo:<standort>] <tun_{k}>'],
@@ -431,12 +461,13 @@ export const FIRMTEXTE = {
   // ==================================================================== 5. Produktstart
   /** Daten: {firma, branche, produkt, gross, klasse: einstieg|mitte|premium | null, nr (Zahl der Einführungen), aktiv (Produkte am Markt)} */
   firmproduktstart: {
+    einmal,
     label: 'Pressetext zur Markteinführung', len: [120, 620],
     check: { facts, forbid: ADVICE },
     vars(d, h) {
       const b = branche(d.branche);
       const kl = ['einstieg', 'mitte', 'premium'].includes(d.klasse) ? d.klasse : 'keine';
-      return { f: firmaN(d.firma), kl, gross: !!d.gross, klein: !d.gross, kunden: h.pick(b.kunden, 'kunden'), nutzen: h.pick(b.nutzen ?? ['erleichtert die tägliche Arbeit'], 'nutzen'), ort: h.pick(b.ort, 'ort'), stolz: h.pick(b.stolz, 'stolz'), markt: h.pick(b.markt ?? ['Markt'], 'markt'), sektor: sektorName(d.branche),
+      return { f: firmaN(d.firma), kl, gross: !!d.gross, klein: !d.gross, kunden: fp(h, d, b.kunden, 'kunden'), nutzen: fp(h, d, b.nutzen ?? ['erleichtert die tägliche Arbeit'], 'nutzen'), ort: fp(h, d, b.ort, 'ort'), stolz: fp(h, d, b.stolz, 'stolz'), markt: fp(h, d, b.markt ?? ['Markt'], 'markt'), sektor: sektorName(d.branche),
         erst: Number(d.nr) <= 1, nr: Math.max(1, Number(d.nr) || 1), mehr: Number(d.nr) > 1, aktiv: Math.max(1, Number(d.aktiv) || 1), viele: Number(d.aktiv) > 1 };
     },
     rules: {
@@ -491,7 +522,7 @@ export const FIRMTEXTE = {
       frage_zahlen: [
         { if: 'unter', t: ['[Bereinigt|Je Aktie bereinigt] [lagen Sie|kamen Sie] mit {eps} € unter dem Konsens von {konsens} € – [was hat gefehlt|woran lag es|was ist im Quartal {quartal} schiefgelaufen], und ist das einmalig?', 'Der Gewinn je Aktie (bereinigt) von {eps} € blieb unter den erwarteten {konsens} € – [welcher Teil davon wiederholt sich|wo setzen Sie an|was ändern Sie]?'] },
         { if: 'ueber', t: ['[Bereinigt|Je Aktie bereinigt] [lagen Sie|kamen Sie] mit {eps} € über dem Konsens von {konsens} € – [was hat getragen|woher kam der Rückenwind|was lief im Quartal {quartal} besser als gedacht], und ist das wiederholbar?', 'Der Gewinn je Aktie (bereinigt) von {eps} € übertraf die erwarteten {konsens} € – [wie viel davon ist nachhaltig|was war der Treiber|bleibt das so]?'] },
-        { if: 'auf', t: ['Mit {eps} € bereinigt je Aktie [trafen Sie|lagen Sie genau auf] den Konsens von {konsens} € – [wo sehen Sie im nächsten Quartal Bewegung|was müsste passieren, damit Sie darüber liegen|wie stabil ist dieses Niveau]?'] },
+        { if: 'auf', t: ['Mit {eps} € bereinigt je Aktie [trafen Sie den Konsens|lagen Sie genau auf dem Konsens|landeten Sie genau beim Konsens] von {konsens} € – [wo sehen Sie im nächsten Quartal Bewegung|was müsste passieren, damit Sie darüber liegen|wie stabil ist dieses Niveau]?'] },
       ],
       frage_umsatz: [
         { if: 'hatVor & plus', t: ['Der Umsatz laut Bericht stieg von {umsatzVor} auf {umsatz} – [woher kommt das Wachstum|welche Kunden stehen dahinter|wie viel davon kommt aus neuen Produkten]?', '[Sie melden|Im Bericht stehen] {umsatz} Umsatz nach {umsatzVor} im Vorquartal – [hält dieses Tempo|was treibt den Zuwachs|wie belastbar ist das]?'] },
@@ -509,14 +540,16 @@ export const FIRMTEXTE = {
   },
   /** Antwort des Vorstands auf eine Frage (dieselben Daten wie firmanalystenfragen) */
   'firmanalystenfragen.antwort': {
+    einmal, einmalWir: true,
     llm: 'firmanalystenfragen', label: 'Telefonkonferenz: Antwort des Vorstands (mit Zahlen)', len: [50, 360],
     check: { facts, forbid: ADVICE },
-    vars(d, h) { const b = branche(d.branche); return { t: THEMEN.includes(d.thema) ? d.thema : 'zahlen', f: firmaN(d.firma), ueber: d.lage === 'ueber', unter: d.lage === 'unter', auf: d.lage === 'auf', hatVor: !!d.umsatzVor, plus: !!d.umsatzPlus, mehr: !!d.mehr, kunden: h.pick(b.kunden, 'kunden'), ort: h.pick(b.ort, 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')) }; },
+    vars(d, h) { const b = branche(d.branche); return { t: THEMEN.includes(d.thema) ? d.thema : 'zahlen', f: firmaN(d.firma), ueber: d.lage === 'ueber', unter: d.lage === 'unter', auf: d.lage === 'auf', hatVor: !!d.umsatzVor, plus: !!d.umsatzPlus, mehr: !!d.mehr, kunden: fp(h, d, b.kunden, 'kunden'), ort: fp(h, d, b.ort, 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')) }; },
     rules: {
       text: ['<antw_{t}> [?50:<nach>]', '<antw_{t}> <nach>', '<antw_{t}>'],
       nach: [
         '[Eine Prognose für den Kurs {f|gen} gibt der Vorstand nicht|Zum Kurs {f|gen} äußert sich der Vorstand nicht|Kursaussagen macht {f|nom} keine][ – die Zahlen stehen im Bericht| – entscheidend ist das Grundgeschäft| – es zählt der Betrieb].',
         '[Die Einzelheiten stehen im Quartalsbericht {f|gen}|Alles Weitere zeigt der nächste Bericht {f|gen}|Mehr dazu legt {f|nom} mit den nächsten Zahlen vor][ – auch zu den Kunden| – samt dem Stand der Projekte|].',
+        '[Für {kunden|akk} ändert sich dadurch nichts|Das Geschäft {ort} läuft weiter wie geplant|Im Blick behalten wir {sorge|akk}][ – Kursaussagen machen wir keine| – die Zahlen dazu folgen im nächsten Bericht|; mehr sagen wir zum Kurs nicht].',
       ],
       antw_zahlen: [
         { if: 'unter', t: [
@@ -577,13 +610,14 @@ export const FIRMTEXTE = {
    * verlust, bereinigt (mit Vorzeichen), mitarbeiter, punkte: [Titel der Tagesordnung], dividende („0,50 €“) | null}
    */
   firmhvrede: {
+    einmal, einmalWir: true, einmalAbstand: 3,   // langer Text: voller Name höchstens einmal je drei Sätze
     label: 'Rede des Vorstands zur Hauptversammlung', len: [220, 1200],
     check: { facts, forbid: ADVICE },
     vars(d, h) {
       const b = branche(d.branche);
       const pk = (d.punkte ?? []).map(String).filter(Boolean).slice(0, 5);
-      return { f: firmaN(d.firma), pk, hatPk: pk.length > 0, voll: Number(d.quartale) >= 4, teil: Number(d.quartale) < 4, q: Math.max(1, Number(d.quartale) || 1), verlust: !!d.verlust, gewinn: !d.verlust, hatDiv: !!d.dividende,
-        stolz: h.pick(b.stolz, 'stolz'), kunden: h.pick(b.kunden, 'kunden'), ort: h.pick(b.ort, 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')), sektor: sektorName(d.branche) };
+      return { f: firmaN(d.firma), pk, hatPk: pk.length > 0, einPk: pk.length === 1, mehrPk: pk.length > 1, pkAkk: pk.length === 1 ? 'den Punkt' : 'die Punkte', pkZu: pk.length === 1 ? 'zum Punkt' : 'zu den Punkten', pkBei: pk.length === 1 ? 'beim Punkt' : 'bei den Punkten', voll: Number(d.quartale) >= 4, teil: Number(d.quartale) < 4, q: Math.max(1, Number(d.quartale) || 1), verlust: !!d.verlust, gewinn: !d.verlust, hatDiv: !!d.dividende,
+        stolz: fp(h, d, b.stolz, 'stolz'), kunden: fp(h, d, b.kunden, 'kunden'), ort: fp(h, d, b.ort, 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')), sektor: sektorName(d.branche) };
     },
     rules: {
       text: [
@@ -615,20 +649,21 @@ export const FIRMTEXTE = {
       leute: [
         '[Hinter diesen Zahlen stehen|Möglich gemacht haben das|Das verdanken wir] {mitarbeiter} Mitarbeitende[ {ort}| an den Standorten {f|gen}|][ – ihnen gilt mein erster Dank| – sie stehen für {stolz}|].',
         '[Die Belegschaft {f|gen}|Das Team {f|gen}] [zählt {mitarbeiter} Menschen|umfasst {mitarbeiter} Köpfe laut Buchhaltung], die jeden Tag für {kunden|akk} arbeiten[ – {ort} wie in der Verwaltung|; dafür danke ich ihnen von Herzen|].',
-        '[Ob {ort} oder in der Verwaltung|Jeden Tag {ort}|Für {kunden|akk}]: [{mitarbeiter} Mitarbeitende tragen {f|akk}|{mitarbeiter} Mitarbeitende geben jeden Tag ihr Bestes][ – mein Dank gilt jeder und jedem Einzelnen| – das ist {stolz}|].',
+        '[Ob {ort} oder in der Verwaltung|Jeden Tag {ort}|Für {kunden|akk}]: [{mitarbeiter} Mitarbeitende tragen {f|akk}|{mitarbeiter} Mitarbeitende geben jeden Tag ihr Bestes][ – mein Dank gilt jeder und jedem Einzelnen| – sie stehen für {stolz}|].',
         '[Mein Dank gilt|Ein großer Dank geht an|Danken möchte ich] den {mitarbeiter} Mitarbeitenden {f|gen}[ – besonders {ort}| – sie stehen für {stolz}|].',
       ],
       tagesordnung: [
         { if: 'hatPk', t: [
-          '[Heute entscheiden Sie über die Punkte|Auf der Tagesordnung stehen die Punkte|Zur Abstimmung stehen heute die Punkte] {pk|liste}[?hatDiv:; die vorgeschlagene Sonderdividende beträgt {dividende} je Aktie][ – die Spitze {f|gen} wirbt um Ihre Zustimmung| – jede Stimme zählt|].',
-          '[Ich bitte Sie um Ihr Votum zu den Punkten|Der Vorstand legt Ihnen die Punkte vor:|Ihre Stimme braucht {f|nom} für die Punkte] {pk|liste}[?hatDiv: (Sonderdividende {dividende} je Aktie)][; die Unterlagen {f|gen} liegen Ihnen vor| – {f|nom} legt alles offen|].',
-          '[Abgestimmt wird heute über die Punkte|Ihr Votum erbitten wir zu den Punkten|Entscheiden werden Sie über die Punkte] {pk|liste}[?hatDiv: – vorgeschlagen ist eine Sonderdividende von {dividende} je Aktie][; der Aufsichtsrat {f|gen} unterstützt die Vorschläge|].',
+          '[Heute entscheiden Sie über {pkAkk}|Zur Abstimmung stellen wir heute {pkAkk}|Auf der Tagesordnung finden Sie {pkAkk}] {pk|liste}[?hatDiv:; die vorgeschlagene Sonderdividende beträgt {dividende} je Aktie][ – die Spitze {f|gen} wirbt um Ihre Zustimmung| – jede Stimme zählt, auch für die Teams {ort}| – es geht um die Zukunft {f|gen} in der Branche {sektor}| – auch die Teams {ort} schauen auf Ihr Votum| – für {kunden|akk} ändert das nichts an unserem Anspruch].',
+          '[Ich bitte Sie um Ihr Votum {pkZu}|Ihre Stimme braucht {f|nom} für {pkAkk}|Um Ihre Zustimmung bitten wir {pkBei}] {pk|liste}[?hatDiv: (Sonderdividende {dividende} je Aktie)][; die Unterlagen {f|gen} liegen Ihnen vor| – {f|nom} legt alles offen| – damit {f|nom} bei {stolz} bleiben kann| – im Sinne von {kunden|datpl} und Belegschaft| – {sorge} gehört in die Aussprache].',
+          '[Abgestimmt wird heute über {pkAkk}|Ihr Votum erbitten wir {pkZu}|Entscheiden werden Sie über {pkAkk}] {pk|liste}[?hatDiv: – vorgeschlagen ist eine Sonderdividende von {dividende} je Aktie][; der Aufsichtsrat {f|gen} unterstützt die Vorschläge| – das Geschäft {ort} geht derweil weiter| – {sorge} gehört zur Aussprache dazu| – {stolz} soll das Ergebnis bleiben].',
+          '[Bevor Sie abstimmen|Vor der Abstimmung|Für die Abstimmung] [noch ein Wort zur Tagesordnung|ein Blick auf die Tagesordnung]: Es geht um {pkAkk} {pk|liste}[?hatDiv:, die Sonderdividende liegt bei {dividende} je Aktie][ – der Vorstand {f|gen} steht dahinter| – Fragen dazu beantworte ich gern| – im Interesse von {kunden|datpl} und Belegschaft| – mit Blick auf {sorge|akk}].',
         ] },
         { if: '!hatPk', t: ['[Die Tagesordnung {f|gen} ist kurz|Heute geht es vor allem um die Entlastung des Vorstands {f|gen}|Viel steht heute bei {f|dat} nicht zur Abstimmung][ – umso mehr Zeit für Ihre Fragen|].'] },
       ],
       schluss: [
         '[Für die Zukunft|Für die kommenden Quartale|Nach vorn] [setzt {f|nom} auf|bleibt {f|nom} bei|konzentriert sich {f|nom} auf] {stolz}[; wachsam bleiben wir bei {sorge|dat}| – eine Prognose für den Kurs gebe ich nicht|].',
-        '[Ich danke Ihnen für Ihr Vertrauen|Danke, dass Sie {f|dat} die Treue halten|Vielen Dank für Ihre Aufmerksamkeit][ und freue mich auf Ihre Fragen| – jetzt haben Sie das Wort|].',
+        '[Ich danke Ihnen für Ihr Vertrauen|Danke, dass Sie {f|dat} die Treue halten|Ich danke Ihnen für Ihre Aufmerksamkeit|Danke, dass Sie heute gekommen sind] – [{stolz} bleibt unser Maßstab|im nächsten Jahr berichten wir wieder, auch über {sorge|akk}|für {kunden|akk} arbeiten wir weiter|in der Branche {sektor} bleiben wir wachsam]; [jetzt haben Sie das Wort|nun freue ich mich auf Ihre Fragen|ich beantworte gern Ihre Fragen].',
         '[Im Blick behält {f|nom} {sorge|akk}|Sorgen {sorge|num:macht:machen} uns {sorge|nom}|Eine Herausforderung {sorge|num:bleibt:bleiben} {sorge|nom}][, doch <wir> ist vorbereitet|; dazu berichten wir in jedem Quartal|] – [und nun freue ich mich auf Ihre Fragen|jetzt sind Sie am Wort].',
         '[{kunden} vertrauen {f|dat}|Auf {kunden|akk} richtet {f|nom} alles aus|Für {kunden|akk} arbeitet {f|nom} weiter][ – und Sie, liebe Aktionärinnen und Aktionäre, haben jetzt das Wort| – nun beantworte ich gern Ihre Fragen].',
       ],

@@ -226,3 +226,55 @@ test('Offline-Texte: marktAnalyse und marktWarum aus echten Analysedaten, ohne E
     }
   }
 });
+
+test('Offline-Texte: Meldung mit „Kursziel“ oder „kauft“ im Titel ist ein Zitat, kein Ausfall', () => {
+  const a = fake({ change: -4.2, explained: 0.35, level: 'gelb' });
+  Object.assign(a, { day: 12, phase: 'continuous', contrib: [{ symbol: 'NRDW', name: 'Nordwerft', change: -9, contrib: -2.1, share: 0.5 }], stocks: [], reds: [], conc: [], cfg: { explainedPct: 50 } });
+  a.drivers[0].top = 'Moorland Analytics hebt Kursziel für Nordwerft – Großaktionär kauft zu';
+  for (const [aud, id] of [['admin', 'marktAnalyse'], ['spieler', 'marktWarum']]) {
+    const d = MW.textData(a, aud);
+    assert.match(d.grundMeldung, /Kursziel/);
+    let n = 0;
+    for (let i = 0; i < 30; i++) { const r = offRender(null, id, d, { memo: false, seed: `z${i}` }); assert.ok(r?.text, `${id}: kein Ausfall`); if (r.text.includes('Kursziel')) n++; }
+    assert.ok(n > 0, `${id}: die Meldung wird zitiert`);
+  }
+});
+
+test('Sprachmodell-Texte: Einstieg je Lage vorgegeben, übliche erste Wörter verboten – Stub-Modell unter 30 % gleiche Eröffnung', async () => {
+  const { eroeffnung } = await import('./offtext/messung.js');
+  const { REGISTRY } = await import('./offtext/index.js');
+  // Stub-Modell: hält sich an die Vorgabe – je Vorgabe ein eigenes Anfangswort, danach das erste passende Datum (Name des
+  // stärksten Werts, Anlass); ohne Vorgabe begann es wie das echte Modell fast immer mit „Die Ampel steht …“ / „Der WIBO-10 …“
+  const WORT = new Map([...MW.MW_EINSTIEGE.spieler, ...MW.MW_EINSTIEGE.admin].map((h, i) => [h, `Vorgabe${String.fromCharCode(65 + i)}`]));
+  const stub = (d, h) => (h ? `${WORT.get(h)} ${d.werte?.[0]?.name ?? d.grund ?? 'Markt'} bewegt den Markt.` : `Die Ampel steht auf ${d.ampel}.`);
+  for (const [aud, id] of [['spieler', 'marktWarum'], ['admin', 'marktAnalyse']]) {
+    const def = REGISTRY.get(id).def;
+    const opens = []; let rep = 0; const hints = new Map(); const alt = []; let repAlt = 0;
+    for (let i = 0; i < 500; i++) {
+      const d = { ...def.beispiel(i), tag: Math.floor(i / 6), phase: ['pre', 'continuous', 'close'][i % 3] };
+      const h = MW.mwEinstieg(d, aud);
+      assert.equal(MW.mwEinstieg(d, aud), h, 'gleiche Lage, gleiche Vorgabe');
+      hints.set(h, (hints.get(h) ?? 0) + 1);
+      const o = eroeffnung(stub(d, h));
+      if (opens.slice(-20).includes(o)) rep++;
+      opens.push(o);
+      const o0 = eroeffnung(stub(d, null));
+      if (alt.slice(-20).includes(o0)) repAlt++;
+      alt.push(o0);
+    }
+    assert.equal(hints.size, MW.MW_EINSTIEGE[aud].length, 'alle Vorgaben kommen vor');
+    assert.ok(Math.max(...hints.values()) / 500 < 0.3, `keine Vorgabe über 30 %: ${JSON.stringify([...hints.values()])}`);
+    // Fenster 20 wie die Textstatistik (eroeffnungWdh): vorher fast immer gleich, mit Vorgabe deutlich unter 30 %
+    assert.ok(repAlt / 500 > 0.9, `${id} ohne Vorgabe: ${repAlt / 500}`);
+    assert.ok(rep / 500 < 0.3, `${id} mit Vorgabe: ${rep / 500}`);
+  }
+  // Prompt (über den Probelauf der Werkstatt): Vorgabe, Verbot, keine Ampel-Pflicht am Anfang
+  const { g } = setup();
+  for (const k of ['marktAnalyse', 'marktWarum']) {
+    const s = g.llm.samplers.get(k)?.();
+    assert.ok(s?.system, k);
+    assert.match(s.system, /Einstieg: Beginne den ersten Satz mit /);
+    assert.match(s.system, /Beginne nicht mit „Der WIBO-10“/);
+    assert.ok(!/Beginne mit der Ampel/.test(s.system));
+  }
+});

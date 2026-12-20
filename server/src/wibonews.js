@@ -526,7 +526,7 @@ export class WiboNews {
     try {
       if (n?.real && !n.quiet && this.cfg.wiboNewsLlm !== false && this.g?.llm?.canAsk?.(PURPOSE)) {
         const c = classify(n.title, { ...(n.analysis ?? {}), sentiment: n.sentiment, sectors: n.sectors });
-        if (c.kind === 'wirtschaft') {
+        if (c.kind === 'wirtschaft' && !this.#wasted(n, c)) {
           const v = ruleVersion(c, n.title, { avail: this.avail(), closed: this.closed() });
           const t = await this.ask(n.title, c, v);
           if (t) n.wiboDraft = t;
@@ -534,6 +534,20 @@ export class WiboNews {
       }
     } catch { /* Vorlage */ }
     if (this.g.queueNews) this.g.queueNews(n); else this.g.addNews(n);
+  }
+
+  /**
+   * Wäre eine Schlagzeile des Modells ohnehin verloren? Die Meldung wird mit einer früheren Lage zusammengefasst (Nachtrag
+   * statt eigener Meldung) oder fällt unter die Meldungsgrenze je Stunde (nur Meldungen mit deutlicher Wirkung erscheinen) –
+   * dann keine Anfrage. Dieselben Regeln wie in convert, nur gelesen (nichts wird gemerkt).
+   */
+  #wasted(n, c) {
+    const now = this.now();
+    const key = caseKey(c.cs);
+    if (key && this.mem.related(key, now)?.mode === 'merge') { this.stats.gespart = (this.stats.gespart ?? 0) + 1; return true; }
+    const a = { ...(n.analysis ?? {}), sentiment: n.sentiment, sectors: n.sectors };
+    if (this.#overHourCap(now) && (n.quiet || effectOf({ ...a, sentiment: n.sentiment }) < 2 * EFFECT_MIN)) { this.stats.gespart = (this.stats.gespart ?? 0) + 1; return true; }
+    return false;
   }
 
   /** Anfrage ans Sprachmodell: geprüfte Schlagzeile oder null */

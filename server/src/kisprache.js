@@ -71,17 +71,42 @@ export function strongEnglish(t) {
  * („8.157“), Versionsnummern („0.105.0“, „Version 1.2“), Uhrzeiten („9.30 Uhr“) und Daten („05.03.“).
  */
 export function decimalPoint(t) {
+  for (const m of decimalPoints(t)) return m[0];
+  return null;
+}
+
+/**
+ * Produktname mit Versionsnummer („Quellgrund 4.0“, „Tannenzweig 3.1“): Markenname (großgeschrieben) direkt davor, danach
+ * keine Einheit – das ist ein Name, kein Dezimalpunkt. „Inflation 2.5 %“ oder „Defizit 2.1 Prozent“ bleiben Fehler.
+ */
+const versionsName = (before, after) => /(?:^|[\s„"(])\p{Lu}[\p{L}-]{2,}\s$/u.test(before)
+  && !/^\s*(?:%|‰|Prozent|Prozentpunkt|Punkt|Pkt|€|Euro|Mio|Mrd|Millionen|Milliarden|Tsd|Grad|Stunden|Tage|Wochen|Jahre|Monate|Minuten|Sekunden|x\b|×|-?fach)/u.test(after);
+
+/** alle Dezimalpunkte im Text (Treffer wie decimalPoint, ohne Tausenderpunkte, Versionen, Uhrzeiten, Daten, Produktnamen) */
+function* decimalPoints(t) {
+  const s = String(t);
   const re = /(?<![\p{L}\d.,:\/\-])(\d{1,3})\.(\d{1,2})(?!\d|\.\d|\s*(?:Uhr|h\b))/gu;
-  for (const m of String(t).matchAll(re)) {
-    const before = String(t).slice(Math.max(0, m.index - 12), m.index);
+  for (const m of s.matchAll(re)) {
+    const before = s.slice(Math.max(0, m.index - 12), m.index);
     if (/(?:Version|Stand|Kapitel|Abschnitt|Nr\.|Nummer|Paragraf|§|iOS|Android|macOS|Windows|Chrome|Firefox|Safari|Node)\s*$/i.test(before)) continue;
     const a = Number(m[1]), b = Number(m[2]);
     // Datum „05.03.“, „30.11.–6.12.“, „5.3.2027“: Punkt dahinter – nur am Satzende („bei 1.5.“, „1.5. Danach …“) zählt es
-    const after = String(t).slice(m.index + m[0].length);
+    const after = s.slice(m.index + m[0].length);
     if (a >= 1 && a <= 31 && b >= 1 && b <= 12 && /^\.(?!\s+\p{Lu}|\s*$)/u.test(after)) continue;
-    return m[0];
+    if (versionsName(s.slice(Math.max(0, m.index - 40), m.index), after)) continue;
+    yield m;
   }
-  return null;
+}
+
+/**
+ * Dezimalpunkte in Dezimalkommas umschreiben („Schulden 62.0 % des BIP“ wird „62,0 %“) – für Texte aus älteren Spielständen
+ * oder fremden Quellen, die wörtlich in Offline-Texte oder Prompts gehen. Alles, was decimalPoint nicht anstreicht, bleibt.
+ */
+export function dezimalKomma(t) {
+  const s = String(t ?? '');
+  let out = '', at = 0;
+  for (const m of decimalPoints(s)) { out += `${s.slice(at, m.index)}${m[1]},${m[2]}`; at = m.index + m[0].length; }
+  return out + s.slice(at);
 }
 
 /** englische Treffer zählen: klein geschrieben oder nur der erste Buchstabe groß; Versalien (Abkürzungen) zählen nicht */

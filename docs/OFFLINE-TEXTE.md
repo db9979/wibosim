@@ -215,8 +215,16 @@ Speichergrenzen: höchstens 8000 Auswahlstellen, Satzlisten je Zweck begrenzt. D
 **Qualität.** Jeder Text läuft durch `check.js`: Länge (`len`), keine offenen Platzhalter (`{ } < > [ ]`, `undefined`,
 `NaN`), keine doppelten Wörter, saubere Zeichensetzung, `kiIssue` aus kicheck.js (keine echten Firmen/Personen/Parteien,
 keine Zahlwörter wie „drei Prozent“, keine englischen Wörter), `languageIssueDeep`, `textSlip`; dazu je Zweck
-`check.facts` (Zahlen nur aus den Daten), `check.forbid` (z. B. keine Kursaussagen in Politiktexten), `check.noDigits`.
-Ein Versuch mit Befund wird verworfen.
+`check.facts` (Zahlen nur aus den Daten), `check.forbid` (z. B. keine Kursaussagen in Politiktexten), `check.noDigits`,
+`check.zitat(daten)` (Liste wörtlich übernommener Texte aus den Daten – Meldungstitel, Erfolgsbeschreibung, Konzernmeldung –,
+die für die Wortprüfung ausgeblendet werden: „hebt Kursziel“ oder „Kaufe dein erstes Hebelprodukt“ im Zitat ist kein
+verbotenes Wort des Bestands). Ein Versuch mit Befund wird verworfen. Versucht ein Aufrufer es nach einem Fehlschlag mit
+anderen Daten noch einmal (z. B. ohne Meldung), gibt er dem ersten Versuch `ctx.vorversuch: true` mit: die Werkstatt zählt
+erst das Scheitern des letzten Versuchs als Ausfall. Neu gerenderte Texte mit gleichem `ctx.seed` (Coach-Tipp mit neuen
+Zahlen) zählen in der Auswertung nur einmal.
+`def.einmal(daten)` (Firmentexte, Gebiet D) nennt den Firmennamen nur einmal, danach „die Firma“, „die Gesellschaft“, „das
+Unternehmen“ bzw. im Mund des Vorstands (`einmalWir`) auch „unser Haus“; lange Texte (`einmalAbstand`) einmal je so viele
+Sätze. Geschäftsbereich und Kundschaft wählt firmtexte.js je Firma fest (`festFuer`, Startwert Firmenname).
 
 **Zählung.** `g.offtext.stats(modellZweck)` → `{ n, wiederholt, aehnlich, quote, fehlschlag, neuversuche }`,
 `g.offtext.diag()` je Offline-Zweck mit Prüfgründen.

@@ -9,6 +9,8 @@ const MINUS = '−';
 const de = (x, d = 1) => Number(x ?? 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const sg = (x, d = 1, u = ' %') => `${x > 0 ? '+' : x < 0 ? MINUS : '±'}${de(Math.abs(x), d)}${u}`;
 const J = (x) => JSON.stringify(x);
+/** wörtlich zitierte Texte der Marktdaten (Meldungstitel, Ursache eines Einzelwerts, Szenario) – für check.zitat */
+export const zitateMarkt = (d) => [d?.grundMeldung, d?.wert?.ursache, d?.szenario];
 
 /** Hauptgrund als Nominalgruppe (nom, dat) und Numerus, aus Gruppe, Szenario und Meldung */
 export function grundFormen(gruppe, szenario = '', meldung = '') {
@@ -247,7 +249,9 @@ export const MARKTANALYSE = {
    */
   marktAnalyse: {
     label: 'Marktanalyse: Einschätzung für die Spielleitung', len: [80, 900],
-    check: { facts: (d, v) => J({ ...d, ...(v ?? {}) }), forbid: [...ADVICE, /\bhttps?:/i] },
+    // Meldungstitel und Ursachen stehen wörtlich im Text („… hebt Kursziel …“, „Großaktionär kauft zu“): Wortlaut der Quelle,
+    // keine Empfehlung des Bestands – sonst scheiterte jeder Versuch und der Text fiel auf die feste Vorlage zurück
+    check: { facts: (d, v) => J({ ...d, ...(v ?? {}) }), forbid: [...ADVICE, /\bhttps?:/i], zitat: zitateMarkt },
     vars: (d) => { const v = marktVars(d); v.konzMehr = (d.konz ?? 0) > 1; return v; },
     rules: RULES,
     beispiel(i) { return marktBeispiel(dice(i, 'mw')); },
