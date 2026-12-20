@@ -41,6 +41,7 @@ export function createActions({ game, guard }) {
   READ_ONLY.add('popAskLast');     // letztes Ergebnis von „Frag das Volk“ (popvoice.js)
   for (const a of EXP_READ) READ_ONLY.add(a);   // Saisonziele, eigene Leserbriefe (experience.js)
   READ_ONLY.add('myTrades');       // eigene Trades im Kurschart (tradeoverlay.js)
+  READ_ONLY.add('drawings');       // Zeichnungen im Kurschart (chartdrawings.js)
   READ_ONLY.add('unlView');        // Freischaltungen (unlocks.js)
   READ_ONLY.add('net');            // Delta-Takt/Sichtbarkeit (Team Netz)
   READ_ONLY.add('portrait');       // Firmenporträt (portrait.js)
@@ -146,6 +147,9 @@ export function createActions({ game, guard }) {
     alertEdit: (p, m) => game.after.editAlert(need(p), { id: m.id, price: m.price, note: m.note, pct: m.pct, dir: m.dir }),
     myTrades: (p, m) => ({ trades: myTrades(game, need(p), m.symbol) }),   // eigene Käufe/Verkäufe eines Werts für den Kurschart (tradeoverlay.js)
     alertDel: (p, m) => game.after.delAlert(need(p), m.id),
+    // Zeichnungen im Kurschart samt Linienalarmen (chartdrawings.js): lesen bzw. die Liste eines Werts ersetzen
+    drawings: (p, m) => game.draw.get(need(p), m.symbol),
+    drawingsSave: (p, m) => game.draw.save(need(p), m.symbol, m.drawings),
     population: () => ({ population: game.pop.view() }),
     geo: () => ({ geo: geoView(game) }),   // Karte von Wiborien (geo.js), nur lesen
     analyses: (p, m) => ({ analyses: game.analyses.view(m.symbol ? String(m.symbol) : null, p) }),

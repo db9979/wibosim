@@ -1009,5 +1009,7 @@ for (const [area, why] of Object.entries({
   'modul:bundle': 'Sammelmeldungen (bundle.js): Puffer für wenige Minuten nur im Speicher, nicht gespeichert – die Meldungen selbst stehen im Posteingang',
   'table:rm_forms': `${P}ausgefüllte reMarkable-Formulare je Spieler (Kreuze, Vorschläge); Zahlen in der reMarkable-Karte der Verwaltung`,
   'table:rm_diary': `${P}handschriftliche Tagebuchseiten der Spieler (Striche als Bild)`,
+  'table:chart_drawings': `${P}Chart-Zeichnungen und Linienalarme je Spieler und Wert (Hilfslinien, ohne Balancing-Wert)`,
+  'modul:draw': `${P}scharfe Linienalarme der Chart-Zeichnungen nur im Speicher (aus table:chart_drawings geladen)`,
   'core:repairs': 'nur Zeitstempel erledigter einmaliger Reparaturen (game/persist.js), ohne Spiel- oder Balancing-Wert',
 })) excludeDiagnose(area, why);

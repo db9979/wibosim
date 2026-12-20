@@ -455,6 +455,7 @@ export class Game {
     this.bat.tick();
     this.predict.tick();
     this.after.tick(dt);
+    try { this.draw?.tick(); } catch (e) { console.warn('[linienalarm]', e.message); }
     this.clubs.tick();
     this.tour.tick();
     this.evt.tick();

@@ -42,7 +42,7 @@ export const FEATURE_GROUPS = [
   ['Handel', ['order', 'cancel', 'cancelAll', 'tender', 'squeezeOut', 'ipoSubscribe', 'watch', 'alertAdd', 'alertEdit', 'alertDel', 'plan']],
   ['Hebelprodukte', ['derivs', 'derivQuote', 'derivOrder']],
   ['Information', ['company', 'chart', 'candles', 'calendar', 'briefing', 'indexDetail', 'curve', 'chronicle', 'formerList', 'population', 'regulator', 'ipoList',
-    'marketWhy', 'mktDoc', 'mktDocs', 'npcPress', 'npcPressList', 'npcCall', 'npcCallAsk', 'npcDesk', 'myTrades', 'geo', 'portrait', 'termExample']],
+    'marketWhy', 'mktDoc', 'mktDocs', 'npcPress', 'npcPressList', 'npcCall', 'npcCallAsk', 'npcDesk', 'myTrades', 'drawings', 'drawingsSave', 'geo', 'portrait', 'termExample']],
   ['Zeitung', ['paper']],
   ['Politik', ['parliament', 'vote', 'propose', 'cosign', 'withdrawBill', 'government', 'partyFound', 'partyJoin', 'partyLeave', 'electionVote', 'noConfidenceVote', 'lobby', 'agmList', 'agmVote', 'agmProxy', 'agmCounter', 'agmPact',
     'campaignLaunch', 'campaignPledge', 'popAsk', 'partyProgram', 'citizenAnswer']],

@@ -369,6 +369,7 @@ export class Splits {
       if (e && Number.isFinite(e.px)) { e.px = P(e.px); dirty = true; }
       if (dirty) g.markDirty(p);
     }
+    try { g.draw?.scale(sym, P); } catch (e) { console.warn('[zeichnungen]', e.message); }   // Zeichnungen im Kurschart (chartdrawings.js)
     for (const a of g.analyses?.state?.list ?? []) {
       if (a.symbol !== sym || a.status !== 'open') continue;
       a.start = P(a.start);

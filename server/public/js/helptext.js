@@ -97,6 +97,27 @@ export const CARD_HELP = {
     effect: 'Wer nichts verpasst, holt mehr heraus: Stimmen bei Gesetzen und Hauptversammlungen bewegen Kurse, Tipps und Aufgaben bringen Punkte und Erfahrung, und eine Margin-Warnung rechtzeitig zu sehen, erspart eine Zwangseindeckung.',
     tip: 'Schau morgens und nach Börsenschluss kurz vorbei. Mit dem Morgenbriefing per E-Mail (Profil → Benachrichtigungen) bekommst du dieselbe Liste in dein Postfach.',
   },
+  chartwerkzeuge: {
+    match: [], title: 'Werkzeuge im Kurschart', chapter: 'kurse', terms: ['Fibonacci-Retracement', 'Linienalarm', 'RSI', 'MACD', 'Stochastik', 'ATR', 'Orderbuch-Schieflage'],
+    what: 'Über dem Chart findest du „Zeichnen“ (Trendlinie, waagerechte Linie, Zone, Fibonacci), „Indikatoren“ (Durchschnitte, Bollinger-Bänder und die Unterfenster RSI, MACD, Stochastik, ATR), den Chance-Risiko-Planer und den Rückblick.',
+    how: ['Zeichnen: Werkzeug wählen, dann im Chart vom ersten zum zweiten Punkt ziehen oder zwei Punkte antippen. In der Nähe von Hoch, Tief, Eröffnung oder Schluss einer Kerze rastet der Punkt ein.', 'Antippen oder Anklicken wählt eine Zeichnung aus: Dann kannst du sie verschieben, an den Ankerpunkten ändern, die Farbe wechseln oder sie löschen (am Computer auch mit Entf).', 'Waagerechte Linien und Trendlinien können einen Linienalarm tragen: Kreuzt der Kurs die Linie in der gewählten Richtung, bekommst du einmalig eine Meldung – wie beim Kursalarm über Posteingang, Hinweis oder Push nach deinen Einstellungen. Eine Trendlinie rechnet der Server mit der Zeit weiter; das Schild an der Preisachse zeigt, wo sie gerade liegt.', 'Zeichnungen werden je Wert gespeichert (angemeldet auf dem Server, sonst nur in diesem Browser): höchstens 30 je Wert, 40 Werte und 10 aktive Linienalarme.'],
+    effect: 'Zeichnungen und Indikatoren ändern nichts am Markt und lösen keine Orders aus. Sie helfen, Marken zu erkennen, an denen viele Spieler und Bots reagieren könnten.',
+    tip: 'Weniger ist mehr: zwei, drei wichtige Linien und ein Unterfenster reichen meist. Indikatoren beschreiben die Vergangenheit – sie sind keine Anlageberatung.',
+  },
+  crv: {
+    match: [], title: 'Chance-Risiko-Planer', chapter: 'handeln', terms: ['Chance-Risiko-Verhältnis', 'Stop-Loss', 'Take-Profit', 'Bracket'],
+    what: 'Plant einen Trade, bevor du ihn eingehst: Einstieg, Stop (wo du falsch liegst) und Ziel. Daraus ergeben sich das Chance-Risiko-Verhältnis (R-Vielfaches) und eine Stückzahl, bei der du am Stop höchstens den gewählten Anteil deines Depots verlierst.',
+    how: ['„Planer“ über dem Chart öffnet die Zonen: rot zwischen Einstieg und Stop, grün zwischen Einstieg und Ziel. Ziehe die Linien im Chart oder tippe die Kurse ein.', 'Liegt der Stop unter dem Einstieg, ist es ein Kauf; liegt er darüber, eine Wette auf fallende Kurse.', '„Risiko (% Depot)“ ist dein Budget für diesen Trade; Gebühren für Ein- und Ausstieg sind grob eingerechnet, Kaufkraft und Grenzen für Wetten auf fallende Kurse begrenzen die Stückzahl.', '„Als Order vorbereiten“ füllt das Orderticket mit einer Limit-Order zum Einstieg und hängt Stop und Ziel als Bracket an. Abgeschickt wird erst, wenn du selbst auf den Knopf drückst.'],
+    effect: 'Ein Verhältnis von 1 : 2 heißt: Am Ziel gewinnst du doppelt so viel, wie du am Stop verlierst. Dann reicht auf Dauer eine Trefferquote von etwa 34 %, damit sich die Trades tragen (ohne Gebühren).',
+    tip: 'Den Stop dorthin legen, wo deine Idee nicht mehr stimmt – nicht dorthin, wo der Verlust gerade noch erträglich ist. Die Stückzahl folgt daraus.',
+  },
+  rueckblick: {
+    match: [], title: 'Rückblick (Übungsmodus)', chapter: 'kurse', terms: ['Chance-Risiko-Verhältnis', 'Leerverkauf'],
+    what: 'Spielt die Kerzen des gewählten Zeitraums Schritt für Schritt ab und blendet die folgenden aus – so übst du, Charts zu lesen, ohne das Ergebnis schon zu kennen.',
+    how: ['„Rückblick“ über dem Chart friert die Kerzen ein und springt an eine frühere Stelle. Mit „Abspielen“, „+1“, „−1“, dem Tempo und dem Schieberegler bewegst du dich durch die Zeit.', '„Kauf hier“ und „Leerverkauf hier“ markieren einen gedachten Einstieg zum Schlusskurs der aktuellen Kerze, „Glattstellen“ beendet offene Übungstrades. Das Ergebnis siehst du beim Weiterspielen.', 'Mit „×“ oder einem anderen Wert bzw. Zeitraum endet der Rückblick.'],
+    effect: 'Übungstrades sind nur gedacht: keine Order, kein Einfluss auf Depot, Rangliste, Aufgaben oder Steuern. Sie werden nicht gespeichert.',
+    tip: 'Notiere vor jedem Schritt, was du erwartest – erst dann weiterspielen. So merkst du, welche Muster dir wirklich helfen.',
+  },
   plan: {
     match: ['Dein Plan'], title: 'Dein Plan für den nächsten Handelstag', chapter: 'feierabend', terms: ['Kursalarm', 'Watchlist', 'Auktion'],
     what: 'Deine Vorbereitung für die nächste Eröffnung: offene Orders, Kursalarme, Watchlist mit Abendkursen und Indikationen, der nächste Termin deiner Werte und dein Wochenrückblick. „In der Agenda zeigen“ filtert den Ereigniskalender auf deine Werte.',

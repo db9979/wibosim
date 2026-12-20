@@ -55,6 +55,7 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       g.clubs.dropPlayer(p.id);   // Fondsanteile zurücknehmen, solange das Konto noch existiert
       g.firm?.dropPlayer(p.id);   // Spielerfirma: vor dem Börsengang auflösen, sonst Anteile in den Streubesitz
       g.gov.dropPlayer(p.id); g.pol.dropPlayer(p.id); g.corp.dropPlayer(p.id);
+      g.draw?.dropPlayer(p.id);   // Zeichnungen und Linienalarme im Kurschart
       g.players.delete(p.id); g.deletedPlayers.add(p.id); g.orderClientIds.delete(p.id);
       for (const q of g.players.values()) if (q.follows?.includes(p.id)) { q.follows = q.follows.filter((x) => x !== p.id); g.markDirty(q); }
       break;

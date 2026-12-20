@@ -135,6 +135,7 @@ export function adjustConds(g, s, f, title, text) {
 
 /** Kursalarme anpassen (Faktor f) bzw. auf einen anderen Wert umstellen (to, Faktor f) */
 export function adjustAlerts(g, sym, f, text, to = null) {
+  try { g.draw?.scale(sym, (x) => x * f); } catch (e) { console.warn('[zeichnungen]', e.message); }   // Zeichnungen im Kurschart (chartdrawings.js)
   for (const p of g.players.values()) {
     if (!p.alerts?.some((a) => a.symbol === sym)) continue;
     for (const a of p.alerts) if (a.symbol === sym) { if (a.price) a.price = r2(a.price * f); if (to) a.symbol = to; }   // Prozent-Alarme ohne €-Marke
