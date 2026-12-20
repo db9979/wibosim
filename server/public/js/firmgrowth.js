@@ -20,7 +20,7 @@ export function growthTileHtml(f) {
   const x = f.growth;
   if (!x?.on) return '';
   const run = x.long?.list?.length ?? 0;
-  return `<button type="button" class="firm-tile" data-act="firmTab" data-tab="strategie/wachstum"><small>Wachstum</small><b>${esc(x.label)}</b><span>${x.index?.member ? 'im WIBO-10' : run ? `${int(run)} Langzeitprojekt${run === 1 ? '' : 'e'}` : x.theme?.fitNow ? 'passt zum Saisonthema' : 'Stufe der Firma'}</span></button>`;
+  return `<button type="button" class="firm-tile" data-act="firmTab" data-tab="berichte/wachstum"><small>Wachstum</small><b>${esc(x.label)}</b><span>${x.index?.member ? 'im WIBO-10' : run ? `${int(run)} Langzeitprojekt${run === 1 ? '' : 'e'}` : x.theme?.fitNow ? 'passt zum Saisonthema' : 'Stufe der Firma'}</span></button>`;
 }
 
 // ================================================================ Bereich Strategie → Wachstum
@@ -84,7 +84,7 @@ export function longProjHtml(f) {
     ${f.isFounder && y.status === 'laeuft' ? `<button type="button" class="btn small ghost" data-act="fgrStop" data-id="${esc(y.id)}" data-name="${esc(y.name)}" data-spent="${esc(mio(y.spent))}">Abbrechen</button>` : ''}</div>`;
   const done = L.done.length ? `<h3 class="h4">Abgeschlossen</h3><ul class="small firm-dec">${L.done.map((y) => `<li>${esc(y.name)}: ${esc(ST[y.status] ?? y.status)}${y.eff ? ` – ${esc(y.eff)}` : ''}${y.endDay != null ? ` (${esc(dayLbl(y.endDay, { year: false }))})` : ''}</li>`).join('')}</ul>` : '';
   return card('fgrLongTl', `Langzeitprojekte <span class="muted small">${int(L.list.length)} von ${int(L.max)}</span>`, `${L.list.map(item).join('') || '<p class="muted small">Gerade läuft kein Langzeitprojekt.</p>'}${done}
-    <p class="small"><button type="button" class="linkish" data-act="firmTab" data-tab="strategie/wachstum">Neues Langzeitprojekt unter Strategie → Wachstum</button></p>`);
+    <p class="small"><button type="button" class="linkish" data-act="firmTab" data-tab="berichte/wachstum">Neues Langzeitprojekt im Reiter „Wachstum“</button></p>`);
 }
 
 // ================================================================ Öffentliches Firmenporträt

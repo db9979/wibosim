@@ -117,7 +117,7 @@ test('Verantwortungs-Rating: Umbau über das Budget, einmal je Quartal, Ertrag s
     day(g, 1);
     assert.equal(pf.esg.exposed, 1, 'aufgedeckt');
     assert.ok(pf.esg.cred < cred0 && (pf.rep ?? 60) < rep0 && !pf.esg.claim);
-    assert.ok(F.view(p).firm.info.recent.some((x) => /Greenwashing/.test(x.title) && x.area === 'strategie/verantwortung'));
+    assert.ok(F.view(p).firm.info.recent.some((x) => /Greenwashing/.test(x.title) && x.area === 'vorstand/verantwortung'));
     // Krisenreaktion: schlechteste Antwort kostet Punkte
     const pen0 = pf.esg.pen;
     g.firm.crisis(p, { option: 'bestreiten' });
@@ -191,7 +191,7 @@ test('Tarifrunde: Forderung aus Inflation, Stimmung und Gewinn; Abschluss wirkt 
     pf.labor.next = g.day + 1;
     day(g, 1);
     assert.ok(pf.labor.round, 'Runde offen');
-    assert.ok(F.view(p).firm.info.todo.some((x) => x.area === 'strategie/tarif'));
+    assert.ok(F.view(p).firm.info.todo.some((x) => x.area === 'personal/tarif'));
     assert.ok(pf.labor.round.story?.text, 'Erklärung der Gewerkschaft (Vorlage)');
     const c0 = s.fund.consensus, mood0 = pf.staff.mood;
     LAB.act(F, p, { choice: 'annehmen' });

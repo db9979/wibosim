@@ -123,7 +123,7 @@ export function todo(F, pf, add) {
   const cur = pf.call?.cur;
   if (CALL.on(F) && cur && !cur.done) {
     const n = cur.qs.filter((q) => !cur.answers[q.id]).length;
-    if (n) add(`call-${cur.id}`, 'hint', `Telefonkonferenz ${cur.label} beantworten`, `${n} Analystenfrage${n === 1 ? '' : 'n'} offen – ohne Antwort gilt „vorsichtig“.`, cur.due, 'kapitalmarkt');
+    if (n) add(`call-${cur.id}`, 'hint', `Telefonkonferenz ${cur.label} beantworten`, `${n} Analystenfrage${n === 1 ? '' : 'n'} offen – ohne Antwort gilt „vorsichtig“.`, cur.due, 'vorstand/kapitalmarkt');
   }
   for (const c of (CL.on(F) ? pf.clients?.list ?? [] : []).filter((y) => y.renew)) add(`client-${c.id}`, 'hint', `Vertrag mit ${c.name} verlängern`, 'Halten, Rabatt oder Zusatzleistung – ohne Entscheidung gilt „halten“.', c.renew.due, 'geschaeft/kunden');
   for (const o of IP.on(F) ? pf.ip?.offers ?? [] : []) add(`ipoffer-${o.id}`, 'hint', `Patentangebot von ${o.fromName}`, o.kind === 'license' ? 'Lizenz annehmen oder ablehnen.' : 'Kauf annehmen oder ablehnen.', o.due, 'geschaeft/patente');
@@ -138,7 +138,7 @@ registerTodo('firmpaket1', (g, p, ctx) => {
   const left = (due) => Math.max(0, due - g.day);
   const cur = pf.call?.cur;
   if (CALL.on(F) && cur && !cur.done && cur.qs.some((q) => !cur.answers[q.id])) {
-    out.push({ id: `firm-call-${cur.id}`, group: 'today', icon: 'alarm', title: `${pf.name}: Telefonkonferenz ${cur.label} beantworten`, detail: 'Drei Analystenfragen – ohne Antwort gilt „vorsichtig“.', deadline: ctx.dayStart(left(cur.due)), target: { ...target, area: 'kapitalmarkt' } });
+    out.push({ id: `firm-call-${cur.id}`, group: 'today', icon: 'alarm', title: `${pf.name}: Telefonkonferenz ${cur.label} beantworten`, detail: 'Drei Analystenfragen – ohne Antwort gilt „vorsichtig“.', deadline: ctx.dayStart(left(cur.due)), target: { ...target, area: 'vorstand/kapitalmarkt' } });
   }
   const revQ = pf.clients?.list?.some((y) => y.renew) ? revenueOf(F.stockOf(pf)).q : 0;
   for (const c of (CL.on(F) ? pf.clients?.list ?? [] : []).filter((y) => y.renew)) {

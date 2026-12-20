@@ -20,7 +20,7 @@ export function areaNote(f, area) {
   const r = f?.depth?.sc?.roles?.areas?.find((x) => x.id === area);
   const who = r?.pid ? `${esc(r.name)} (Mitgründer)` : 'der Gründer (Vorstand)';
   if (canArea(f, area)) return r?.pid ? `<p class="note small">Zuständig für ${esc(LABEL[area])}: <b>${who}</b>${f.isFounder ? ' – ihr als Vorstand könnt weiter eingreifen.' : ' – das bist du.'}</p>` : '';
-  return `<p class="note small">Hier entscheidet ${who}${r ? '' : '; Mitgründer sehen alles mit'}. ${r && !r.pid ? 'Der Vorstand kann einem Mitgründer die Zuständigkeit geben (Bereich Team).' : ''}</p>`;
+  return `<p class="note small">Hier entscheidet ${who}${r ? '' : '; Mitgründer sehen alles mit'}. ${r && !r.pid ? 'Der Vorstand kann einem Mitgründer die Zuständigkeit geben (Personal, Reiter „Führung“).' : ''}</p>`;
 }
 
 // ================================================================ Zuständigkeiten (Bereich Team)

@@ -181,7 +181,7 @@ export function fillStarters(F, pf, s) {
   pf.startFill = 1;
   const capital = Object.values(pf.holders ?? {}).reduce((a, h) => a + (Number(h?.paid) || 0), 0);
   const out = starters(F, pf, s, { capital, fill: true });
-  if (out.length) F.tell?.(pf, `${out.length === 1 ? 'Ein Startprodukt' : `${out.length} Startprodukte`} für ${pf.name}`, `Wie neue Firmen hat ${pf.name} jetzt ${out.map((x) => x.name).join(' und ')} am Markt. Sie bilden das Stammgeschäft ab, das im Gewinnniveau schon steckt: ohne eigenes Zutun bleibt es gleich; Relaunch, Preisklasse und Nachfolger sind sofort möglich (Reiter „Produkte“).`);
+  if (out.length) F.tell?.(pf, `${out.length === 1 ? 'Ein Startprodukt' : `${out.length} Startprodukte`} für ${pf.name}`, `Wie neue Firmen hat ${pf.name} jetzt ${out.map((x) => x.name).join(' und ')} am Markt. Sie bilden das Stammgeschäft ab, das im Gewinnniveau schon steckt: ohne eigenes Zutun bleibt es gleich; Relaunch, Preisklasse und Nachfolger sind sofort möglich (Reiter „Produkte & Projekte“).`);
   return out;
 }
 /**

@@ -1,5 +1,6 @@
-// Meine Firma: Überblick und Kommunikation – Terminkalender „Als Nächstes“, Gründer-Coach und Zwischenstand auf der
-// Übersicht, Gewinnbrücke als Wasserfall im Reiter „Berichte“, Pressemitteilungen im Reiter „Marke“ und der öffentliche
+// Meine Firma: Überblick und Kommunikation – Terminkalender „Als Nächstes“ im Cockpit, Gründer-Coach und Zwischenstand
+// unter „Note & Verlauf“, Gewinnbrücke als Wasserfall unter „Berichte“, „Kasse im Quartal“ unter Finanzen, Pressemitteilungen
+// bei „Marke“ (Kunden & Vertrieb) und der öffentliche
 // Teil (grobe Gewinnbrücke, Pressemitteilungen mit Meldeknopf) in der Unternehmensansicht. Die Zahlen rechnet der Server
 // (src/firminfo.js); hier nur Darstellung und Formulare.
 import { S } from './state.js';
@@ -28,7 +29,7 @@ export function overviewInfoHtml(f) {
   return `<div class="grid2 fi-grid">${calendarHtml(x)}${coachHtml(x)}</div>${monthlyHtml(f)}`;
 }
 
-const CAL_AREA = { crisis: 'geschaeft/lage', tender: 'geschaeft/lage', project: 'geschaeft/projekte', hedge: 'geld', subsidy: 'geld', bond: 'geld', agm: 'vorstand', window: 'vorstand', ipo: 'vorstand', board: 'geschaeft/partner', report: 'berichte', supply: 'geschaeft/partner', iday: 'geschaeft/marke' };
+const CAL_AREA = { crisis: 'geschaeft/lage', tender: 'geschaeft/lage', project: 'geschaeft/projekte', hedge: 'finanzen/finanzierung', subsidy: 'finanzen/finanzierung', bond: 'finanzen/finanzierung', agm: 'vorstand/hv', window: 'vorstand/kapitalmarkt', ipo: 'vorstand/sitzung', board: 'vorstand/aufsicht', report: 'berichte/quartale', supply: 'geschaeft/partner', iday: 'geschaeft/marke' };   // Paket 2: Pfade der sechs Bereiche (alte Schlüssel gehen weiter über die Aliase)
 export function calendarHtml(x, max = 6) {
   const list = x.cal ?? [];
   if (!list.length) return card('Als Nächstes', emptyArt('calendar', 'Gerade stehen keine Fristen an.', { size: 'sm' }), ' id="firmCalCard"');
@@ -118,7 +119,7 @@ export function waterfallHtml(b, { coarse = false } = {}) {
   </div>`;
 }
 
-/** Reiter „Berichte“ */
+/** Unterreiter „Berichte“ (Wachstum & Berichte): Gewinnbrücke, Vorstandsbrief, Buchungen, Veränderung */
 export function reportsHtml(f) {
   const list = f.info?.bridge ?? [];
   if (!list.length) return `<div class="grid2">${card('Gewinnbrücke', emptyArt('chart', 'Die erste Gewinnbrücke entsteht mit den nächsten Quartalszahlen: Ergebnis des Vorquartals, dann jede Ursache als Balken, am Ende das neue Ergebnis.', { size: 'sm' }), ' id="firmBridgeCard"')}</div>`;
@@ -140,17 +141,26 @@ export function reportsHtml(f) {
     : '<p class="muted small">Buchungen der Steuerung in diesem Quartal (absolut) – sie wiederholen sich nicht von selbst.</p>'}`, ' id="firmSpecialCard"') : ''}
     ${card(`Veränderung gegenüber ${esc(b.prevLabel)}`, `<ol class="fi-big">${big.slice(0, 6).map((r) => `<li><span>${esc(r.label)}</span><b class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</b></li>`).join('') || '<li class="muted">Keine Veränderung.</li>'}</ol>
       <p class="muted small">Ein Plus kann auch heißen, dass eine Belastung des Vorquartals weggefallen ist. Öffentlich sehen Mitspieler nur Grundgeschäft und Sondereffekte.</p>`, ' id="firmChangeCard"')}
-    ${b.cash ? cashFlowHtml(b) : ''}</div>`;
+    ${b.cash ? `<p class="small muted fi-cashlink" id="firmCashLink">Woher die Kasse im Quartal ${esc(b.label)} kommt und wohin sie ging: <button type="button" class="linkish" data-act="firmGo" data-area="finanzen/kasse">Finanzen, Kasse im Quartal</button></p>` : ''}</div>`;
+}
+/** „Kasse im Quartal“ für Finanzen → Kasse & Liquidität: dasselbe Quartal wie die Gewinnbrücke (Auswahl gemeinsam) */
+export function cashQuarterHtml(f) {
+  const list = (f.info?.bridge ?? []).filter((x) => x.cash);
+  if (!list.length) return '';
+  const all = f.info.bridge;
+  if (bridgeIdx >= all.length || !all[bridgeIdx]?.cash) bridgeIdx = all.indexOf(list[0]);
+  const pick = list.length > 1 ? `<div class="fi-bq" role="group" aria-label="Quartal wählen">${list.map((x) => { const i = all.indexOf(x); return `<button type="button" class="${i === bridgeIdx ? 'on' : ''}" aria-pressed="${i === bridgeIdx}" data-act="firmBridgeQ" data-i="${i}">${esc(x.label)}</button>`; }).join('')}</div>` : '';
+  return cashFlowHtml(all[bridgeIdx], pick);
 }
 const BR_LBL = { projekte: 'Projekte', produkte: 'Produkte', energie: 'Energie und Dollar', absicherung: 'Absicherungen', personal: 'Löhne und Personal', standorte: 'Standorte', krisen: 'Krisen', marke: 'Marke und Werbung', foerderung: 'Förderung', staat: 'Staatsaufträge', preiskampf: 'Preiskampf', partner: 'Lieferverträge und Joint Ventures', zinsen: 'Zinsen und Anleihen', fuehrung: 'Führungskräfte', zukauf: 'Zukäufe', patente: 'Patente und Lizenzen', kunden: 'Großkunden', verantwortung: 'Nachhaltiger Umbau und Ruf', ausland: 'Auslandsmärkte und Wechselkurse', toechter: 'Tochterfirmen', tarif: 'Tarifrunde und Fluktuation', einkauf: 'Einkauf und Lieferanten', logistik: 'Lager, Logistik und Kapitalbindung', vertrieb: 'Vertrieb, Rabatte und Zahlungsziele', sonst: 'Sonstiges' };   // letzte vier: Paket Strategie
 /** Geldfluss der Kasse im Quartal (aus den gemerkten Bewegungen; Rest = Kredite, Investitionen, Abschreibungen) */
-export function cashFlowHtml(b) {
+export function cashFlowHtml(b, pick = '') {
   const c = b.cash;
   const tail = Number.isFinite(c.credit)
     ? [{ label: c.credit >= 0 ? 'Kreditaufnahme (Verschuldungsziel)' : 'Tilgung von Krediten (Verschuldungsziel)', v: c.credit }, { label: 'Investitionen und übrige Bilanzbewegungen', v: c.invest }]
     : [{ label: 'Kredite und Investitionen (Verschuldungsziel)', v: c.rest }];
   const rows = [{ label: LBL.adj, v: c.op }, ...c.rows.map((r) => ({ label: r.label, v: r.v })), ...tail].filter((r) => Math.abs(r.v) >= 1);
-  return card(`Kasse im Quartal <span class="muted small">${esc(b.label)}</span>`, `<dl class="fi-cash"><div class="tot"><dt>Kasse vorher</dt><dd class="num">${mio(c.from)}</dd></div>
+  return card(`Kasse im Quartal <span class="muted small">${esc(b.label)}</span>`, `${pick}<dl class="fi-cash"><div class="tot"><dt>Kasse vorher</dt><dd class="num">${mio(c.from)}</dd></div>
     ${rows.map((r) => `<div><dt>${esc(r.label)}</dt><dd class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</dd></div>`).join('')}
     <div class="tot"><dt>Kasse nachher</dt><dd class="num">${mio(c.to)}</dd></div></dl>
     ${c.ledger ? '<p class="muted small">Aus dem Hauptbuch: jede Zahlung des Quartals nach Ursache, bis zum Abschluss mit den Quartalszahlen. Kredite nimmt die Firma nach dem Verschuldungsziel auf oder tilgt sie; was sie aufnimmt, investiert der Autopilot in Anlagen oder hält es als Kasse.</p>' : '<p class="muted small">Die Kasse folgt dem Gewinn, den Buchungen der Steuerung, Einlagen und Ausschüttungen. Den Rest steuert die Verschuldung aus der Vorstandssitzung: Die Firma nimmt Kredite auf oder tilgt und investiert. Abschreibungen mindern den Gewinn, kosten aber kein Geld – sie sind bei den Investitionen gegengerechnet.</p>'}`, ' id="firmCashCard"');

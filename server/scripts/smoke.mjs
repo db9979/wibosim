@@ -620,16 +620,43 @@ try {
       await openFirm(fp);
       if (!await fp.waitForSelector('#firmKpis .td-kpi', { timeout: 10_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Kopf der Firmenseite (#firmKpis) fehlt`);
       else {
-        const areas = ['uebersicht', 'vorstand', 'geschaeft/projekte', 'geschaeft/lage', 'team', 'geld', 'berichte'];
-        for (const ar of areas) {
-          await fp.evaluate((ar) => { const b = document.createElement('button'); b.dataset.act = 'firmGo'; b.dataset.area = ar; b.hidden = true; document.body.append(b); b.click(); b.remove(); }, ar);
+        // Paket 2: alle sechs Bereiche und ihre Unterreiter aus der Leiste, je ohne Querscrollen; Seitenlängen ins Protokoll
+        const goFirm = async (ar, act = 'firmGo') => {
+          await fp.evaluate(([ar, act]) => { const b = document.createElement('button'); b.dataset.act = act; if (act === 'firmGo') b.dataset.area = ar; else b.dataset.tab = ar; b.hidden = true; document.body.append(b); b.click(); b.remove(); }, [ar, act]);
           await fp.waitForTimeout(400);
           await fp.evaluate(() => document.querySelectorAll('.modal-bg, .tour, #splash, .cel-wrap').forEach((m) => m.remove()));
+        };
+        const here = () => fp.evaluate(() => { const p = document.querySelector('#v-gruender .firm-page'); return p ? `${p.dataset.area}${p.dataset.sub ? `/${p.dataset.sub}` : ''}` : ''; });
+        const areas = [];
+        const navAreas = await fp.$$eval('#firmNav .firm-tabs [data-tab]', (xs) => xs.map((x) => x.dataset.tab));
+        if (navAreas.length < 4 || navAreas.length > 6) errors.push(`[${where}] Bereichsleiste: ${navAreas.length} Bereiche (erwartet 4–6): ${navAreas.join(', ')}`);
+        for (const t of navAreas) {
+          await goFirm(t, 'firmTab');
+          const subs = await fp.$$eval('#firmNav .firm-subtabs [data-tab]', (xs) => xs.map((x) => x.dataset.tab));
+          if (await fp.evaluate(() => { const s = document.querySelector('#firmNav .firm-subtabs'); return !!s && !/(auto|scroll)/.test(getComputedStyle(s).overflowX); })) errors.push(`[${where}/${t}] Unterreiter-Leiste ist nicht wischbar`);
+          areas.push(...(subs.length ? subs : [t]));
+        }
+        const heights = [];
+        for (const ar of areas) {
+          await goFirm(ar);
           fmCheck(ar, await fmGeo(fp));
+          if (await here() !== ar) errors.push(`[${where}] Bereich ${ar} öffnet ${await here()}`);
+          heights.push(`${ar} ${await fp.evaluate(() => document.documentElement.scrollHeight)}`);
           if (ar === 'uebersicht' && !await fp.evaluate(() => !!document.querySelector('#firmNext'))) errors.push(`[${where}] nächste Entscheidung (#firmNext) fehlt`);
         }
+        // alte Adressen (Posteingang, Lesezeichen): führen in den neuen Bereich, die Adresszeile zeigt den neuen Pfad
+        for (const [old, want] of [['geld', 'finanzen/kasse'], ['team', 'personal/belegschaft'], ['kapitalmarkt', 'vorstand/kapitalmarkt'], ['strategie/tarif', 'personal/tarif'], ['geschaeft/marke', 'geschaeft/kunden'], ['chronik', 'berichte/chronik'], ['berichte', 'berichte/quartale']]) {
+          await goFirm(old);
+          // Startup ohne Strategie-Paket bzw. ohne Börsengang: unsichtbare Reiter fallen auf den Einstieg zurück
+          const got = await here();
+          const ok = got === want || got.split('/')[0] === want.split('/')[0] || (!navAreas.includes(want.split('/')[0]) && got === 'uebersicht');
+          if (!ok) errors.push(`[${where}] alte Adresse ${old} öffnet ${got} (erwartet ${want})`);
+          const h = await fp.evaluate(() => location.hash);
+          if (/#gruender\/(geld|team|kapitalmarkt|strategie|chronik)\b/.test(h)) errors.push(`[${where}] Adresse nicht umgeschrieben: ${h}`);
+        }
+        log(`${dk}: Seitenlängen Meine Firma (px): ${heights.join(' · ')}`);
         if (a.shots) await fp.screenshot({ path: path.join(a.shots, `${dk}-firma.png`) }).catch(() => {});
-        log(`${dk}: Meine Firma – Gründung und ${areas.length} Bereiche ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+        log(`${dk}: Meine Firma – Gründung, ${navAreas.length} Bereiche und ${areas.length} Unterreiter ohne Querscrollen, alte Adressen leiten weiter${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       }
       await fctx.close();
     }

@@ -451,22 +451,26 @@ export function areaOf(title) {
   const t = String(title ?? '');
   if (/Krise|Frist verpasst|Folgen:|Ausschreibung|Zuschlag|Staatsauftrag/.test(t)) return 'geschaeft/lage';
   // [Paket Strategie] vor „Streik“ (Team)
-  if (/Tarifrunde|Tarifabschluss|Warnstreik|Schlichtung|Gewerkschaft/.test(t)) return 'strategie/tarif';
-  if (/Verantwortungs-Rating|Greenwashing|Boykott|Nachhaltig/.test(t)) return 'strategie/verantwortung';
-  if (/Markteintritt|Rückzug aus|Zölle in|Währungsabsicherung/.test(t)) return 'strategie/ausland';
-  if (/Tochter|Abspaltung|Teilbörsengang|Restanteil/.test(t)) return 'strategie/toechter';
+  if (/Tarifrunde|Tarifabschluss|Warnstreik|Schlichtung|Gewerkschaft/.test(t)) return 'personal/tarif';
+  if (/Verantwortungs-Rating|Greenwashing|Boykott|Nachhaltig/.test(t)) return 'vorstand/verantwortung';
+  if (/Markteintritt|Rückzug aus|Zölle in|Währungsabsicherung/.test(t)) return 'berichte/ausland';
+  if (/Tochter|Abspaltung|Teilbörsengang|Restanteil/.test(t)) return 'toechter';   // Alias: Wachstum & Berichte, Abschnitt Töchter
   // Paket 1 (vor „Vertrag“/„Partner“, „Hauptversammlung“)
   if (/Patent|Lizenz/.test(t)) return 'geschaeft/patente';
   if (/Großkunde|Vertrag läuft aus|Vertrag verlängert|Klumpenrisiko/.test(t)) return 'geschaeft/kunden';
-  if (/Telefonkonferenz|Aktionärsantrag/.test(t)) return 'kapitalmarkt';
+  if (/Aktionärsantrag/.test(t)) return 'vorstand/hv';
+  if (/Telefonkonferenz/.test(t)) return 'vorstand/kapitalmarkt';
   if (/Projekt|Joint Venture/.test(t)) return 'geschaeft/projekte';
   if (/Liefervertrag|Vorschlag|Preiskampf|Partner/.test(t)) return 'geschaeft/partner';
   if (/Investorentag|Marke/.test(t)) return 'geschaeft/marke';
-  if (/Streik|Abwerb|Führungskraft|Standort/.test(t)) return 'team';
-  if (/Absicherung|Förderung|Rückforderung|Nachschuss|Anleihe|Kaufangebot/.test(t)) return 'geld';
+  if (/Abwerb|Führungskraft/.test(t)) return 'personal/fuehrung';
+  if (/Streik|Standort/.test(t)) return 'personal/belegschaft';
+  if (/Absicherung|Förderung|Rückforderung|Nachschuss|Anleihe|Kaufangebot/.test(t)) return 'finanzen/finanzierung';
   if (/Quartalszahlen/.test(t)) return 'berichte';
-  if (/Hauptversammlung|Ad-hoc|Börsenaufsicht|Insider|Hochrechnung|Handelsfenster|Eigengeschäft/.test(t)) return 'kapitalmarkt';
-  if (/Aufsichtsrat|Börsengang|Börse|Vorstand|Übernahme|Budget/.test(t)) return 'vorstand';
+  if (/Hauptversammlung/.test(t)) return 'vorstand/hv';
+  if (/Ad-hoc|Börsenaufsicht|Insider|Hochrechnung|Handelsfenster|Eigengeschäft/.test(t)) return 'vorstand/kapitalmarkt';
+  if (/Aufsichtsrat/.test(t)) return 'vorstand/aufsicht';
+  if (/Börsengang|Börse|Vorstand|Übernahme|Budget/.test(t)) return 'vorstand';
   return null;
 }
 export function noteRecent(F, pf, title, text) {
@@ -490,27 +494,27 @@ export function todo(F, pf, s, p = null) {
   const listed = pf.status === 'listed';
   // Buchhaltung Stufe 5 (firmacc.js liq5): drohende Zahlungsunfähigkeit mit Frist, knappe Liquidität als Hinweis
   const lq = pf.acc?.p5?.liq;
-  if (lq?.case && !lq.case.dead) add('liq', 'warn', 'Zahlungsunfähigkeit droht', 'Die Kreditlinie ist überzogen – bis zur Frist umschulden, Anlagen verkaufen oder Geld beschaffen, sonst ist die Firma zahlungsunfähig.', lq.case.due, 'geld');
-  else if (lq?.state === 'knapp') add('liq-knapp', 'hint', 'Liquidität knapp', 'Kasse und freie Kreditlinie reichen nur noch kurz – weniger investieren, Dividende senken oder Geld nachschießen.', null, 'geld');
+  if (lq?.case && !lq.case.dead) add('liq', 'warn', 'Zahlungsunfähigkeit droht', 'Die Kreditlinie ist überzogen – bis zur Frist umschulden, Anlagen verkaufen oder Geld beschaffen, sonst ist die Firma zahlungsunfähig.', lq.case.due, 'finanzen/kasse');
+  else if (lq?.state === 'knapp') add('liq-knapp', 'hint', 'Liquidität knapp', 'Kasse und freie Kreditlinie reichen nur noch kurz – weniger investieren, Dividende senken oder Geld nachschießen.', null, 'finanzen/kasse');
   if (pf.crisis) {
     const C0 = R.CRISES[pf.crisis.kind];
     add(`crisis-${pf.crisis.id}`, 'warn', `Krise: ${C0?.title ?? 'Krise'}`, `Ohne Entscheidung gilt „${C0?.options?.find((o) => o.worst)?.label ?? 'die schlechteste Reaktion'}“.`, pf.crisis.due, 'geschaeft/lage');
   }
   if (listed) {
     const pend = G.insidePending(pf);
-    if (pend.length) add('inside', 'warn', 'Insiderinformation veröffentlichen', `${pend.length} unveröffentlichte Insiderinformation${pend.length === 1 ? '' : 'en'} – Eigengeschäfte sind gesperrt, bis eine passende Ad-hoc-Meldung erscheint.`, f.nextEarningsDay, 'kapitalmarkt');
+    if (pend.length) add('inside', 'warn', 'Insiderinformation veröffentlichen', `${pend.length} unveröffentlichte Insiderinformation${pend.length === 1 ? '' : 'en'} – Eigengeschäfte sind gesperrt, bis eine passende Ad-hoc-Meldung erscheint.`, f.nextEarningsDay, 'vorstand/kapitalmarkt');
     const warned = (pf.adhoc ?? []).some((a) => a.report === pf.reports && a.claim < 0);
-    if (pf.preDay != null && (pf.proj ?? 0) <= M.LATE_WARN && !warned) add('duty', 'warn', 'Gewinnwarnung fällig', 'Die Hochrechnung liegt deutlich unter der Erwartung – ohne Ad-hoc-Meldung vor den Zahlen meldet sich die Börsenaufsicht.', f.nextEarningsDay, 'kapitalmarkt');
+    if (pf.preDay != null && (pf.proj ?? 0) <= M.LATE_WARN && !warned) add('duty', 'warn', 'Gewinnwarnung fällig', 'Die Hochrechnung liegt deutlich unter der Erwartung – ohne Ad-hoc-Meldung vor den Zahlen meldet sich die Börsenaufsicht.', f.nextEarningsDay, 'vorstand/kapitalmarkt');
     const agm = g.agm?.open?.find((m) => m.symbol === pf.symbol);
-    if (agm && p && !agm.votes?.[p.id]) add('agm-vote', 'hint', 'Hauptversammlung: abstimmen', 'Die Abstimmung läuft bis zum Ende des Abendhandels.', g.day, 'kapitalmarkt', false);
-    else if (!agm && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n && !pf.agmPlan) add('agm-plan', 'hint', 'Anträge für die Hauptversammlung', `Die Hauptversammlung ist für Handelstag ${pf.agmDue} angesetzt – bis dahin kann der Vorstand Anträge stellen.`, pf.agmDue, 'kapitalmarkt');
+    if (agm && p && !agm.votes?.[p.id]) add('agm-vote', 'hint', 'Hauptversammlung: abstimmen', 'Die Abstimmung läuft bis zum Ende des Abendhandels.', g.day, 'vorstand/hv', false);
+    else if (!agm && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n && !pf.agmPlan) add('agm-plan', 'hint', 'Anträge für die Hauptversammlung', `Die Hauptversammlung ist für Handelstag ${pf.agmDue} angesetzt – bis dahin kann der Vorstand Anträge stellen.`, pf.agmDue, 'vorstand/hv');
     let deal = null, isOffer = false;
     try { const r = G.dealFor(F, pf); deal = r.o ?? r.d; isOffer = !!r.o; } catch { deal = null; }
     if (deal && pf.offerRec?.id !== deal.id) add(`offer-${deal.id}`, 'warn', isOffer ? 'Übernahmeangebot: Empfehlung abgeben' : 'Fusionsangebot: Empfehlung abgeben', 'Der Vorstand empfiehlt den Aktionären Annahme oder Ablehnung.', deal.endDay ?? deal.voteDay, 'vorstand');
   }
   if (F.boardOpen(pf)) add('board', 'hint', 'Vorstandssitzung offen', 'Strategie für das neue Quartal festlegen (oder unverändert bestätigen).', f.nextEarningsDay, 'vorstand');
-  if (pf.buyIn) add('buyin', 'warn', `Kaufangebot von ${pf.buyIn.fromName ?? pf.buyIn.name ?? 'einer Firma'}`, 'Annehmen oder ablehnen.', pf.buyIn.due, 'geld');
-  for (const k of (pf.keys ?? []).filter((x) => x.poach)) add(`poach-${k.id}`, 'warn', `Abwerbeversuch: ${k.name ?? 'Führungskraft'}`, 'Halten (Gehalt erhöhen) oder gehen lassen.', k.poach?.due, 'team');
+  if (pf.buyIn) add('buyin', 'warn', `Kaufangebot von ${pf.buyIn.fromName ?? pf.buyIn.name ?? 'einer Firma'}`, 'Annehmen oder ablehnen.', pf.buyIn.due, 'finanzen/finanzierung');
+  for (const k of (pf.keys ?? []).filter((x) => x.poach)) add(`poach-${k.id}`, 'warn', `Abwerbeversuch: ${k.name ?? 'Führungskraft'}`, 'Halten (Gehalt erhöhen) oder gehen lassen.', k.poach?.due, 'personal/fuehrung');
   for (const x of pf.jvIn ?? []) add(`jv-${x.id}`, 'hint', `Vorschlag von ${x.fromName}`, x.kind === 'jv' ? 'Joint Venture annehmen oder ablehnen.' : 'Liefervertrag annehmen oder ablehnen.', x.day + 5, 'geschaeft/partner');
   if (pf.boardReq && p && pf.boardReq.seats?.includes(p.id) && pf.boardReq.votes?.[p.id] == null) add('boardreq', 'hint', `Aufsichtsrat: ${R.BOARD_ITEMS[pf.boardReq.kind] ?? 'Antrag'}`, 'Zustimmen oder ablehnen – ohne Mehrheit dagegen gilt der Antrag als genehmigt.', pf.boardReq.due, 'geschaeft/partner', false);
   if (pf.iday && !pf.iday.report) {
@@ -529,7 +533,7 @@ export function todo(F, pf, s, p = null) {
   if (C.on(F) && (pf.projects?.length ?? 0) === 0 && !pf.crisis) add('proj', 'idea', 'Kein Projekt in Arbeit', `Ohne Projekte entstehen keine neuen Produkte.${pf.firstProj ? ' Das erste Projekt läuft mit Startbonus: jede Stufe ein Viertel kürzer.' : ''}`, null, 'geschaeft/projekte');
   // neue Gründung: die Startprodukte sind schon am Markt (bis zum ersten Quartalsbericht)
   const starts = (pf.products ?? []).filter((x) => x.plan).length;
-  if (C.on(F) && starts && (pf.reports ?? 0) === 0) add('start', 'hint', `${starts} Startprodukte am Markt`, 'Euer Stammgeschäft läuft schon: Relaunch, Preisklasse und Nachfolgeprojekte sind sofort möglich (Reiter „Produkte“).', null, 'geschaeft/produkte');
+  if (C.on(F) && starts && (pf.reports ?? 0) === 0) add('start', 'hint', `${starts} Startprodukte am Markt`, 'Euer Stammgeschäft läuft schon: Relaunch, Preisklasse und Nachfolgeprojekte sind sofort möglich (Reiter „Produkte & Projekte“).', null, 'geschaeft/produkte');
   EXT.todo(F, pf, add);   // [Paket Strategie] Tarifrunde, Währungen, Töchter
   P1.todo(F, pf, add);   // Paket 1: Telefonkonferenz, Vertragsverlängerungen, Patentangebote und -klagen
   return out.sort((a, b) => TODO_RANK[a.level] - TODO_RANK[b.level] || (a.due ?? Infinity) - (b.due ?? Infinity));
@@ -861,14 +865,14 @@ registerTodo('firmdue', (g, p, ctx) => {
   }
   if (pf.subsidy && !X.condOk(pf, pf.subsidy.id)) {
     out.push({ id: `firm-subsidy-${pf.subsidy.id}`, group: 'today', icon: 'alarm', title: `${pf.name}: Förderauflage verletzt`,
-      detail: `${R.SUBSIDIES[pf.subsidy.id]?.cond ?? ''} – sonst Rückforderung beim nächsten Quartalsbericht.`, deadline: ctx.dayStart(Math.max(0, s.fund.nextEarningsDay - g.day)), target: { ...target, area: 'geld' } });
+      detail: `${R.SUBSIDIES[pf.subsidy.id]?.cond ?? ''} – sonst Rückforderung beim nächsten Quartalsbericht.`, deadline: ctx.dayStart(Math.max(0, s.fund.nextEarningsDay - g.day)), target: { ...target, area: 'finanzen/finanzierung' } });
   }
   for (const h of pf.hedges ?? []) {
-    if (h.due - g.day <= 1) out.push({ id: `firm-hedge-${h.id}`, group: 'watch', icon: 'timer', title: `${pf.name}: Absicherung ${R.HEDGE[h.inst]?.label ?? h.inst} wird fällig`, detail: 'Abrechnung zum dann gültigen Preis.', target: { ...target, area: 'geld' } });
+    if (h.due - g.day <= 1) out.push({ id: `firm-hedge-${h.id}`, group: 'watch', icon: 'timer', title: `${pf.name}: Absicherung ${R.HEDGE[h.inst]?.label ?? h.inst} wird fällig`, detail: 'Abrechnung zum dann gültigen Preis.', target: { ...target, area: 'finanzen/finanzierung' } });
   }
   if (pf.owner === p.id && pf.status === 'listed' && !F.windowWhy(pf)) {
     const left = pf.lastReportDay + (F.cfg.firmWindowDays ?? 5) - g.day;
-    if (left <= 1) out.push({ id: `firm-window-${pf.reports}`, group: 'watch', icon: 'briefcase', title: `${pf.name}: Handelsfenster schließt ${left <= 0 ? 'heute' : 'morgen'}`, detail: 'Eigengeschäfte nur bis dahin oder bis zur Vorstandssitzung.', target: { ...target, area: 'kapitalmarkt' } });
+    if (left <= 1) out.push({ id: `firm-window-${pf.reports}`, group: 'watch', icon: 'briefcase', title: `${pf.name}: Handelsfenster schließt ${left <= 0 ? 'heute' : 'morgen'}`, detail: 'Eigengeschäfte nur bis dahin oder bis zur Vorstandssitzung.', target: { ...target, area: 'vorstand/kapitalmarkt' } });
   }
   return out;
 });
