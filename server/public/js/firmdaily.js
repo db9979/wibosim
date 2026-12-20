@@ -87,12 +87,14 @@ function compareHtml(d) {
     <p class="small muted">Plan: die Erwartung des Vorstands zu Quartalsbeginn, gleichmäßig auf die Tage verteilt.${pv?.perDay?.o != null ? ` Vorquartal ${esc(pv.label)}: bereinigt ${mio(pv.perDay.o)} je Tag${pv.perDay.u != null ? `, ${esc(d.kindLabel)} ${mio(pv.perDay.u)} je Tag` : ''}.` : ''}${q.cons != null ? ` Erwartung der Analysten fürs ganze Quartal: ${mio(q.cons)} (mit eurer Prognose).` : ''}</p>`
     : '<p class="small muted">Der Plan steht ab dem ersten vollen Quartal mit Tageszahlen.</p>';
   const b = d.bench, r = d.ratios;
+  // Paket 6: innerhalb von etwa einem Fünftel (mindestens 0,5 € je 100 €) gilt ein Posten als „wie die Branche“
+  const vsB = (o, s) => (Number.isFinite(o) && Number.isFinite(s) ? ` · ${Math.abs(o - s) <= Math.max(0.005, Math.abs(s) * 0.2) ? 'wie die Branche' : o > s ? 'über der Branche' : 'unter der Branche'}` : '');
   const eu = (x) => (Number.isFinite(x) ? `${num(x * 100, 1)} €` : '–');
   const benchT = b && r ? `<h4 class="small">Je 100 € ${esc(d.kindLabel)}: ihr heute gegen die Branche <span class="muted">(${esc(d.sectorName)}, Mittel von ${int(b.n)} ${b.n === 1 ? 'Firma' : 'Firmen'})</span></h4>
     <dl class="fi-cash fd-list">${[['Gewinn nach Steuern', 'net', true], ['Betriebskosten', 'opex', false], ['Abschreibungen', 'da', false], ['Zinsen', 'zins', false]].map(([l, k, hi]) => {
       const o = r[k], s = b[k];
       const good = Number.isFinite(o) && Number.isFinite(s) ? (hi ? o >= s : o <= s) : null;
-      return `<div><dt>${esc(l)}</dt><dd class="num"><span class="${good == null ? '' : good ? 'up' : 'down'}">${eu(o)}</span> <small class="muted">Branche ${eu(s)}</small></dd></div>`;
+      return `<div><dt>${esc(l)}</dt><dd class="num"><span class="${good == null ? '' : good ? 'up' : 'down'}">${eu(o)}</span> <small class="muted">Branche ${eu(s)}${vsB(o, s)}</small></dd></div>`;
     }).join('')}</dl>
     <p class="small muted">Branche: Computerfirmen derselben Branche mit ihrem letzten Quartal, gleiches Bilanzmodell. Eure Personalkosten stehen in der GuV (Zeile Personal); die Computerfirmen führen sie nicht getrennt, darum fehlt hier der Vergleich.</p>` : '';
   return `${planT}${benchT}`;

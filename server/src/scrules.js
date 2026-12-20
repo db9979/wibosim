@@ -56,7 +56,7 @@ export const xOf = (parts) => clamp(parts, X_MIN, X_MAX);
  * Verbindlichkeit in Tagen (null = keine Vorräte); transport: übliche Wege (Stufe 2).
  */
 export const SECTOR_SC = {
-  industry: { loop: 'voll', inputs: { stahl: 0.45, teile: 0.3, chips: 0.15, chemie: 0.1 }, small: ['Baugruppe', 'Baugruppen', 6500], large: ['Maschine', 'Maschinen', 85000], matK: 0.55, logK: 0.06, pipe: 0.35, days: [75, 55, 40], transport: ['schiene'] },
+  industry: { loop: 'voll', inputs: { stahl: 0.45, teile: 0.3, chips: 0.15, chemie: 0.1 }, small: ['Maschine', 'Maschinen', 42000], large: ['Fertigungsanlage', 'Fertigungsanlagen', 650000], matK: 0.55, logK: 0.06, pipe: 0.35, days: [75, 55, 40], transport: ['schiene'] },
   auto: { loop: 'voll', inputs: { teile: 0.3, zellen: 0.25, stahl: 0.25, chips: 0.2 }, small: ['Umbausatz', 'Umbausätze', 4500], large: ['Fahrzeug', 'Fahrzeuge', 34000], matK: 0.6, logK: 0.05, pipe: 0.2, days: [45, 30, 45], transport: ['schiene'] },
   consumer: { loop: 'voll', inputs: { agrar: 0.4, papier: 0.25, chemie: 0.2, teile: 0.15 }, small: ['Packung', 'Packungen', 4.2], large: ['Packung', 'Packungen', 4.2], matK: 0.5, logK: 0.08, pipe: 0.1, days: [35, 12, 40], transport: ['strasse'] },
   pharma: { loop: 'voll', inputs: { wirkstoff: 0.55, chemie: 0.25, papier: 0.2 }, small: ['Packung', 'Packungen', 38], large: ['Klinikpackung', 'Klinikpackungen', 380], matK: 0.3, logK: 0.03, pipe: 0.2, days: [120, 60, 50], transport: ['strasse'] },

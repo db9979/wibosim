@@ -48,8 +48,8 @@ export const ACHIEVEMENTS = {
   firm_dividend: { icon: 'dividend', title: 'Erste Ausschüttung', desc: 'Deine Firma zahlt ihre erste Dividende an die Aktionäre', group: 'firm' },
   firm_mid:      { icon: 'chart-up', title: 'Aufsteiger',          desc: 'Deine Firma steigt in den WIBO-Mid auf', group: 'firm' },
   firm_top:      { icon: 'crown', title: 'Unternehmer der Saison', desc: 'Platz 1 der Unternehmer-Rangliste am Saisonende – mit Eintrag in der Ruhmeshalle', group: 'firm' },
-  mentor_ipo:    { icon: 'cap', title: 'Mentor',               desc: 'Ein Startup, das du als Mentor begleitet hast, geht an die Börse', group: 'firm' },
-  mentee_ipo:    { icon: 'rocket', title: 'Gut beraten',       desc: 'Bring dein Startup mit Mentor an die Börse', group: 'firm' },
+  mentor_ipo:    { icon: 'cap', title: 'Mentor',               desc: 'Eine Firma, die du als Mentor begleitet hast, geht an die Börse', group: 'firm' },
+  mentee_ipo:    { icon: 'rocket', title: 'Gut beraten',       desc: 'Bring deine Firma mit Mentor an die Börse', group: 'firm' },
   onboarding:    { icon: 'cap', title: 'Gut gestartet',        desc: 'Schließe alle Aufgaben des geführten Einstiegs in deinen ersten Handelstagen ab' },
   boersenprofi:  { icon: 'crown', title: 'Börsenprofi',          desc: 'Erreiche Stufe 10 – alle Freischaltungen geschafft' },
   // ---- Sonderereignisse (specialevents.js): Sonderturniere am Wochenende, Saisonfinale-Woche

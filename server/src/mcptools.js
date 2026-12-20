@@ -460,11 +460,11 @@ export const TOOLS = [
   },
   {
     name: 'list_player_firms', title: 'Spielerfirmen',
-    description: 'Von Spielern gegründete Firmen (nur lesen): Name, Kürzel, Branche, Stand (Startup, Zeichnung, an der Börse), Gründer. Mit symbol die öffentlichen Angaben einer Gründerfirma: Gründergruppe, Haltefrist, Strategie, Glaubwürdigkeit des Vorstands, gemeldete Eigengeschäfte (Directors\' Dealings), Ad-hoc-Meldungen, Hinweise der Börsenaufsicht, Lobbyregister, letzte Hauptversammlung, Analysten mit Kursziel und Platz in der Unternehmer-Rangliste; dazu Projekte, öffentliche Krisen, Belegschaft, Standorte, Marke, Förderung, Staatsauftrag, Lieferverträge, Aufsichtsrat, Anleihen und Investorentag, grobe Gewinnbrücke (Grundgeschäft und Sondereffekte) und Pressemitteilungen.',
+    description: 'Von Spielern gegründete Firmen (nur lesen): Name, Kürzel, Branche, Stand (nicht notiert, Zeichnung, an der Börse), Gründer. Mit symbol die öffentlichen Angaben einer Gründerfirma: Gründergruppe, Haltefrist, Strategie, Glaubwürdigkeit des Vorstands, gemeldete Eigengeschäfte (Directors\' Dealings), Ad-hoc-Meldungen, Hinweise der Börsenaufsicht, Lobbyregister, letzte Hauptversammlung, Analysten mit Kursziel und Platz in der Unternehmer-Rangliste; dazu Projekte, öffentliche Krisen, Belegschaft, Standorte, Marke, Förderung, Staatsauftrag, Lieferverträge, Aufsichtsrat, Anleihen und Investorentag, grobe Gewinnbrücke (Grundgeschäft und Sondereffekte) und Pressemitteilungen.',
     inputSchema: obj({ symbol: { ...S.symbol, description: 'Kürzel einer Spielerfirma für die Detailangaben (optional)' } }),
     annotations: RO,
     run({ game, p }, a) {
-      const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
+      const STATUS = { startup: 'nicht notiert', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
       const ADHOC_ST = { open: 'offen', covered: 'gedeckt', uncovered: 'nicht gedeckt', void: 'gegenstandslos' };
       if (a.symbol) {
         const info = game.firm.publicInfo(sym(a.symbol), p ?? null);

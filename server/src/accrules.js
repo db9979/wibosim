@@ -7,7 +7,7 @@
 // Erträge negative Salden; jede Buchung summiert sich zu 0, darum auch alle Salden zusammen. Für Anzeige und Berichte
 // rechnet val() in die übliche Darstellung um (alle Posten positiv auf ihrer Seite).
 import { SECTOR_SC } from './scrules.js';
-import { ENERGY, REGIONS } from './firmrules.js';
+import { ENERGY, REGIONS, COST_BASE } from './firmrules.js';
 
 /** Version des Hauptbuchs (pf.acc.v) */
 export const ACC_V = 1;
@@ -129,36 +129,96 @@ export const ANL_KINDS = {
   projekt: { label: 'Langzeitprojekt', life: 40 },
   erweiterung: { label: 'Erweiterungsinvestitionen', life: 40 },
 };
-/** Aufteilung der Sachanlagen einer Gründung (bzw. des Bestands bei der Umstellung) auf Anlagenarten je Branche */
-const SPLIT_DEFAULT = { werk: 0.55, lager: 0.25, ausstattung: 0.2 };
+/**
+ * Aufteilung der Sachanlagen einer Gründung (bzw. des Bestands bei der Umstellung) auf Anlagenarten je Branche. Seit
+ * Paket 6 mit mehr Maschinen und Ausstattung in der Industrie (kürzere Nutzungsdauer): So liegen Sachanlagen und
+ * Abschreibungen je Umsatz zugleich in realen Bändern (Maschinenbau etwa 25 % bzw. 3 bis 4 %).
+ */
+const SPLIT_DEFAULT = { werk: 0.4, lager: 0.15, ausstattung: 0.45 };
 const SPLIT = {
   tech: { werk: 0.3, ausstattung: 0.7 }, media: { werk: 0.3, ausstattung: 0.7 }, banks: { werk: 0.5, ausstattung: 0.5 },
   health: { werk: 0.6, ausstattung: 0.4 }, logistics: { werk: 0.3, lager: 0.3, fuhrpark: 0.4 }, realestate: { werk: 0.9, ausstattung: 0.1 },
   telecom: { werk: 0.5, ausstattung: 0.5 }, utilities: { werk: 0.8, ausstattung: 0.2 }, energy: { werk: 0.75, ausstattung: 0.25 },
+  industry: { werk: 0.35, lager: 0.15, ausstattung: 0.5 }, auto: { werk: 0.4, lager: 0.1, ausstattung: 0.5 },
+  consumer: { werk: 0.35, lager: 0.25, ausstattung: 0.4 }, pharma: { werk: 0.45, lager: 0.15, ausstattung: 0.4 },
+  materials: { werk: 0.45, lager: 0.2, ausstattung: 0.35 }, defense: { werk: 0.4, lager: 0.15, ausstattung: 0.45 },
 };
 export function anlSplit(sector) { return SPLIT[sector] ?? SPLIT_DEFAULT; }
-/** Gründungsinvestition: Anteile der Einlage (Kasse wie bisher 60 %, Anlagen mindestens 20 %, Kasse mindestens 20 %) */
+/** mittlere Nutzungsdauer (Quartale) der Anlagen einer Branche nach ihrer Aufteilung (Ersatzinvestitionen, Paket 6) */
+export function lifeOfSplit(sector) {
+  const r = Object.entries(anlSplit(sector)).reduce((t, [k, sh]) => t + sh / (ANL_KINDS[k]?.life ?? 40), 0);
+  return r > 0 ? Math.max(LIFE_MIN, Math.min(LIFE_MAX, Math.round(1 / r))) : 40;
+}
+/** Gründungsinvestition bis Paket 6: Anteile der Einlage (Kasse 60 %, Anlagen mindestens 20 %, Kasse mindestens 20 %) */
 export const FOUND_CASH = 0.6, FOUND_AV_MIN = 0.2, FOUND_CASH_MIN = 0.2;
 /**
- * Gründungsinvestition aus der Einlage C und dem Umlaufvermögen netto nwc der Lieferkette (Vorräte + Forderungen −
- * Verbindlichkeiten): Anlagen = C × (1 − 60 %) − nwc, mindestens 20 % der Einlage, höchstens so viel, dass 20 % Kasse
- * bleiben. So frisst das Umlaufvermögen die Anlagen nicht mehr auf (Abschnitt 13, offene Punkte 3 und 4).
+ * Gründung als Übernahme eines Mittelständlers (Paket 6). Die Gründer kaufen mit der Wiborischen Gründerbank ein
+ * bestehendes Unternehmen; der Kaufpreis ist die Einlage (Eigenkapital). Übernommen werden Sachanlagen in der Größe der
+ * Branche (avK × Jahresumsatz, Mitte des Bandes), das Umlaufvermögen der Lieferkette (nwc) und eine Mindestkasse
+ * (cashMin Tage der laufenden Kosten). Was der Kaufpreis darüber hinaus bezahlt, ist Geschäfts- oder Firmenwert (Ertragskraft,
+ * Kundschaft, Belegschaft): nicht planmäßig abgeschrieben, keine Wirkung auf die GuV. Reicht die Einlage nicht für die
+ * Sachanlagen der Branche (anlagenintensive Branchen), werden es entsprechend weniger, und es gibt keinen Firmenwert.
+ * o = { eq, nwc, U (Jahresumsatz), C (Jahreskosten vor Abschreibungen), sector }. Gibt { av, gw, cash, cashMin } zurück.
+ * Mit einer Zahl als erstem Argument die frühere Regel (Anlagen = Rest der Einlage), für ältere Aufrufe und Tests.
  */
-export function foundingInvest(C, nwc = 0) {
-  const c = Math.max(0, Number(C) || 0), w = Number.isFinite(nwc) ? nwc : 0;
-  const hi = Math.max(0, c * (1 - FOUND_CASH_MIN) - w);
-  const av = Math.min(hi, Math.max(FOUND_AV_MIN * c, c * (1 - FOUND_CASH) - w));
-  return { av: Math.max(0, av), cash: c - w - Math.max(0, av) };
+export function foundingInvest(o, nwcOld = 0) {
+  if (typeof o !== 'object' || o === null) {
+    const c = Math.max(0, Number(o) || 0), w = Number.isFinite(nwcOld) ? nwcOld : 0;
+    const hi = Math.max(0, c * (1 - FOUND_CASH_MIN) - w);
+    const av = Math.min(hi, Math.max(FOUND_AV_MIN * c, c * (1 - FOUND_CASH) - w));
+    return { av: Math.max(0, av), cash: c - w - Math.max(0, av), gw: 0 };
+  }
+  const eq = Math.max(0, Number(o.eq) || 0), w = Number.isFinite(o.nwc) ? o.nwc : 0;
+  const br = BRANCH[o.sector] ?? BRANCH.industry;
+  const U = Math.max(0, Number(o.U) || 0), C = Math.max(0, Number(o.C) || 0);
+  const cashMin = (br.cashMin * C) / 365;
+  const room = Math.max(0, eq - w - cashMin);
+  const av = Math.min(room, mid(br.avK) * U);
+  const gw = Math.max(0, room - av);
+  return { av, gw, cash: eq - w - av - gw, cashMin };
+}
+/** oberer Rand der Anlagenintensität (Sachanlagen je Jahresumsatz) der Branche */
+export const avHiOf = (sector) => (BRANCH[sector] ?? BRANCH.industry).avK[1];
+/** Mitte eines Bandes [lo, hi] */
+export const mid = (b) => (Array.isArray(b) ? (b[0] + b[1]) / 2 : Number(b) || 0);
+/** Mindestkasse in € aus den Kosten eines Quartals vor Abschreibungen (Tage der Branche, 91 Tage je Quartal) */
+export function cashMinOf(sector, costQ) { return ((BRANCH[sector]?.cashMin ?? BRANCH.industry.cashMin) * Math.max(0, Number(costQ) || 0)) / 91; }
+/**
+ * Bänder der Branche als Kennzahl einordnen: 'unter' | 'im' | 'ueber' (Band [lo, hi]); null ohne Band oder Wert.
+ * tol: Spielraum relativ zum Band (0,1 = 10 % über bzw. unter dem Rand gelten noch als „im Band“)
+ */
+export function bandOf(sector, k, x, tol = 0) {
+  const b = BRANCH[sector]?.[k];
+  if (!Array.isArray(b) || !Number.isFinite(x)) return null;
+  return x < b[0] * (1 - tol) ? 'unter' : x > b[1] * (1 + tol) ? 'ueber' : 'im';
 }
 
-// ====================================================================== Branchenwerte (Abschnitt 6)
-/** Personal als Anteil der Kosten vor Abschreibungen und Jahreslohn je Mitarbeitendem (Startwerte des Bauplans) */
+// ====================================================================== Branchenwerte (Abschnitt 6, Paket 6)
+/**
+ * Branchenwerte. persC: Personal als Anteil der Kosten vor Abschreibungen (Startwerte des Bauplans, Kalibrierung ohne
+ * Paket 6); wage: Jahreslohn je Mitarbeitendem. Paket 6 (docs/FIRMA-BUCHHALTUNG.md, Abschnitt 21), Bänder als Anteil am
+ * Jahresumsatz [unten, oben] nach üblichen Größen europäischer Unternehmen derselben Branche:
+ *   avK Sachanlagen, capexK Investitionen, energyK Energie, persK Personal, eqK Eigenkapitalquote (Anteil der
+ *   Bilanzsumme); cashMin: Mindestkasse in Tagen der laufenden Kosten (vor Abschreibungen).
+ * Die Gründung übernimmt Sachanlagen zur Mitte von avK, die Kalibrierung setzt Personal auf die Mitte von persK und
+ * Energie auf den Bedarf des Spiels (firmrules.ENERGY, Kostenbasis), begrenzt auf energyK.
+ */
 export const BRANCH = {
-  industry: { persK: 0.26, wage: 68_000 }, auto: { persK: 0.16, wage: 78_000 }, consumer: { persK: 0.14, wage: 50_000 },
-  pharma: { persK: 0.24, wage: 85_000 }, materials: { persK: 0.12, wage: 75_000 }, defense: { persK: 0.28, wage: 80_000 },
-  health: { persK: 0.45, wage: 58_000 }, tech: { persK: 0.4, wage: 95_000 }, media: { persK: 0.3, wage: 70_000 },
-  telecom: { persK: 0.18, wage: 72_000 }, energy: { persK: 0.08, wage: 80_000 }, utilities: { persK: 0.12, wage: 70_000 },
-  realestate: { persK: 0.1, wage: 60_000 }, logistics: { persK: 0.32, wage: 52_000 }, banks: { persK: 0.45, wage: 90_000 },
+  industry: { persC: 0.26, wage: 68_000, avK: [0.2, 0.34], capexK: [0.03, 0.06], energyK: [0.01, 0.03], persK: [0.26, 0.34], eqK: [0.4, 0.6], cashMin: 30 },
+  auto: { persC: 0.16, wage: 78_000, avK: [0.25, 0.45], capexK: [0.04, 0.08], energyK: [0.01, 0.03], persK: [0.12, 0.2], eqK: [0.3, 0.45], cashMin: 25 },
+  consumer: { persC: 0.14, wage: 50_000, avK: [0.15, 0.4], capexK: [0.03, 0.06], energyK: [0.005, 0.03], persK: [0.1, 0.18], eqK: [0.35, 0.55], cashMin: 20 },
+  pharma: { persC: 0.24, wage: 85_000, avK: [0.2, 0.4], capexK: [0.04, 0.08], energyK: [0.01, 0.03], persK: [0.18, 0.28], eqK: [0.45, 0.65], cashMin: 60 },
+  materials: { persC: 0.12, wage: 75_000, avK: [0.3, 0.6], capexK: [0.04, 0.1], energyK: [0.03, 0.12], persK: [0.08, 0.16], eqK: [0.4, 0.55], cashMin: 30 },
+  defense: { persC: 0.28, wage: 80_000, avK: [0.15, 0.3], capexK: [0.03, 0.06], energyK: [0.005, 0.02], persK: [0.25, 0.35], eqK: [0.3, 0.5], cashMin: 45 },
+  health: { persC: 0.45, wage: 58_000, avK: [0.35, 0.7], capexK: [0.04, 0.1], energyK: [0.01, 0.03], persK: [0.5, 0.62], eqK: [0.35, 0.5], cashMin: 25 },
+  tech: { persC: 0.4, wage: 95_000, avK: [0.05, 0.2], capexK: [0.02, 0.06], energyK: [0.005, 0.03], persK: [0.35, 0.55], eqK: [0.5, 0.7], cashMin: 120 },
+  media: { persC: 0.3, wage: 70_000, avK: [0.05, 0.2], capexK: [0.02, 0.06], energyK: [0.005, 0.02], persK: [0.25, 0.4], eqK: [0.4, 0.6], cashMin: 45 },
+  telecom: { persC: 0.18, wage: 72_000, avK: [0.9, 1.6], capexK: [0.12, 0.2], energyK: [0.01, 0.04], persK: [0.12, 0.22], eqK: [0.25, 0.4], cashMin: 25 },
+  energy: { persC: 0.08, wage: 80_000, avK: [0.6, 1.4], capexK: [0.06, 0.18], energyK: [0.01, 0.05], persK: [0.05, 0.12], eqK: [0.25, 0.4], cashMin: 30 },
+  utilities: { persC: 0.12, wage: 70_000, avK: [0.9, 2.5], capexK: [0.08, 0.15], energyK: [0.02, 0.08], persK: [0.08, 0.16], eqK: [0.25, 0.4], cashMin: 25 },
+  realestate: { persC: 0.1, wage: 60_000, avK: [2.5, 15], capexK: [0.1, 0.6], energyK: [0.01, 0.05], persK: [0.05, 0.12], eqK: [0.35, 0.5], cashMin: 60 },
+  logistics: { persC: 0.32, wage: 52_000, avK: [0.25, 0.45], capexK: [0.04, 0.08], energyK: [0.005, 0.03], persK: [0.28, 0.38], eqK: [0.3, 0.45], cashMin: 20 },
+  banks: { persC: 0.45, wage: 90_000, avK: [0.02, 0.1], capexK: [0.01, 0.05], energyK: [0, 0.01], persK: [0.35, 0.5], eqK: [0.05, 0.1], cashMin: 0 },
 };
 /** Logistikanteil einer Firma, die selbst Spediteur ist (scrules logK = null) */
 const LOGK_SELF = 0.12;
@@ -175,9 +235,12 @@ export function sectorParams(sector, o = {}) {
   const br = BRANCH[sector] ?? BRANCH.industry;
   const reg = REGIONS[o.region] ?? null;
   const days = sc.days ?? DAYS_NONE;
+  const pk = Number.isFinite(o.persK) && o.persK > 0 ? o.persK : 1;
   return {
     sector, bank: sector === 'banks',
-    persK: br.persK * (Number.isFinite(o.persK) && o.persK > 0 ? o.persK : 1),
+    persK: br.persC * pk,
+    // Paket 6 (o.p6): Personal als Anteil am Umsatz (Mitte des Bandes), Energie aus dem Bedarf des Spiels im Band
+    ...(o.p6 ? { persU: mid(br.persK) * pk, enerBand: br.energyK, costBase: COST_BASE } : {}),
     wage: br.wage * (Number.isFinite(o.wageK) && o.wageK > 0 ? o.wageK : 1),
     matK: sc.matK, need: en.need, logK: sc.logK ?? LOGK_SELF,
     regionK: reg?.cost ?? 1, energyK: reg?.energy ?? 1,
@@ -265,6 +328,17 @@ export function calibrate(o) {
   if (C < C_MIN * U) { U = (ebit + afa) / (1 - C_MIN); C = U - ebit - afa; }
   // 5. Anteile; zusammen höchstens 1 − kalMin, Rest „Übrige Betriebskosten“
   const raw = { MAT: o.matK ?? 0.5, ENER: (o.need ?? 0.05) * (o.energyK ?? 1), LOG: o.logK ?? 0.05, PERS: o.persK ?? 0.25 };
+  // Paket 6: Personal als Anteil am Umsatz (persU), Energie wie der Bedarf des Spiels (Bedarf × Kostenbasis × Gewinn,
+  // firmrules.energyCost) im Band der Branche; passt die Summe nicht, gibt zuerst das Material nach (bis zur Hälfte)
+  const p6 = Number.isFinite(o.persU) && o.persU > 0;
+  if (p6) {
+    raw.PERS = (o.persU * U) / C;
+    const eU = ((o.need ?? 0.05) * (o.costBase ?? 3) * Math.abs(E) * (o.energyK ?? 1)) / U;
+    const band = Array.isArray(o.enerBand) ? o.enerBand : [0, 1];
+    raw.ENER = (Math.min(band[1], Math.max(band[0], eU)) * U) / C;
+    const over = sum(raw) - (1 - kalMin);
+    if (over > 0) raw.MAT = Math.max(raw.MAT / 2, raw.MAT - over);
+  }
   const S = sum(raw);
   const f = S > 1 - kalMin ? (1 - kalMin) / S : 1;
   const cost = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, C * v * f]));
@@ -699,7 +773,7 @@ export function openingBalance(o) {
  * Gibt { bal, info, cal, sp, afa, zins, life } zurück.
  */
 export function openingPlan(o) {
-  const sp = sectorParams(o.sector, { region: o.region, persK: o.persK, wageK: o.wageK });
+  const sp = sectorParams(o.sector, { region: o.region, persK: o.persK, wageK: o.wageK, p6: !!o.p6 });
   const bs = o.bs ?? {};
   const bank = !!bs.bank;
   const eq = Number(bs.eq) || 0;

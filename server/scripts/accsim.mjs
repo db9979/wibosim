@@ -20,6 +20,8 @@ const SWITCH = arg('--wechsel', 0), FROM = arg('--von', 2), AUTO = arg('--auto',
 // --b4 1: Stufe 4b (Vorräte aus Bewegungen, Preis und Menge, Segmente, Anlaufkurve; Tabelle „Stufe 4b“);
 // --b4wechsel Q: Stufe 4b erst nach Quartal Q einschalten (Umstellung im laufenden Spiel)
 const B4 = arg('--b4', 0), B4SWITCH = arg('--b4wechsel', 0);
+// --p6 1: Paket 6 (Größenordnungen der Bilanz, Gründung als Übernahme; mit --acc 5); --p6wechsel Q: erst nach Quartal Q
+const P6 = arg('--p6', 0), P6SWITCH = arg('--p6wechsel', 0);
 // --acc 5: Forderungen und Verbindlichkeiten mit Zahlungsziel, Liquidität mit Frist, Investition nach Kapazität (Tabelle
 // „Stufe 5“; schließt 4b ein). Mit --wechsel Q --von 4 --b4 1 Umstellung von 4b auf 5 im laufenden Spiel.
 
@@ -46,7 +48,7 @@ setUidSource((n) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i
 const { Store } = await import('../src/store.js');
 const { Game } = await import('../src/game.js');
 const ACC = await import('../src/firmacc.js');
-Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0, firmAcc: SWITCH ? FROM : STAGE, firmAcc4b: !!B4 && !B4SWITCH, firmScStage: SC, firmMaxPerSeason: 20, firmMaxActive: 20 });
+Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0, firmAcc: SWITCH ? FROM : STAGE, firmAcc4b: !!B4 && !B4SWITCH, firmAcc6: !!P6 && !P6SWITCH, firmScStage: SC, firmMaxPerSeason: 20, firmMaxActive: 20 });
 settings.news.enabled = false;
 
 const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-accsim-db-')));
@@ -101,6 +103,13 @@ for (let qn = 1; qn <= QUARTERS; qn++) {
     }
   }
   if (SWITCH && qn === SWITCH) { settings.game.firmAcc = STAGE; ACC.ensureAll(g.firm); }
+  if (P6SWITCH && qn === P6SWITCH) {
+    const pr = firms.map((x) => { const s = g.firm.stockOf(x.pf); return s && x.pf.status !== 'closed' ? { v: g.econ.fv(s), c: s.fund.consensus, bv: s.fund.bs.eq / s.shares, n: s.fund.cr.val } : null; });
+    settings.game.firmAcc6 = true; ACC.ensureAll(g.firm);
+    let dv = 0, dc = 0, db = 0, dn = 0;
+    firms.forEach((x, i) => { const s = g.firm.stockOf(x.pf); if (!pr[i] || !s) return; dv = Math.max(dv, Math.abs(g.econ.fv(s) / pr[i].v - 1)); dc = Math.max(dc, Math.abs(s.fund.consensus - pr[i].c)); db = Math.max(db, Math.abs(s.fund.bs.eq / s.shares - pr[i].bv)); dn = Math.max(dn, Math.abs(s.fund.cr.val - pr[i].n)); });
+    console.log(`Umstellung auf Paket 6 nach Quartal ${qn}: ${firms.filter((x) => x.pf.acc?.p6).length} Firmen umgestellt (${firms.filter((x) => x.pf.acc?.e6fail).length} Rückfälle), größte Änderung Wert ${dv.toExponential(2)}, Konsens ${dc}, Buchwert je Aktie ${db}, Note ${dn}; Geschäftswert umgegliedert ${firms.map((x) => ((x.pf.acc?.p6?.gw ?? 0) / 1e6).toFixed(1)).join(' / ')} Mio. €`);
+  }
   if (B4SWITCH && qn === B4SWITCH) {
     const fv0 = firms.map((x) => { const s = g.firm.stockOf(x.pf); return s && x.pf.status !== 'closed' ? g.econ.fv(s) : null; });
     settings.game.firmAcc4b = true; ACC.ensureAll(g.firm);
@@ -192,5 +201,38 @@ if (STAGE >= 5) {
   console.log('Stufe 5: Firma  umgestellt  Wachstum g / aus Investitionen  Liquidität (Fälle)  Forderungen / Lieferanten (Mio. €)  letzte Quartale: Bedarf / Investition (Mio. €), Zahlungsziel Kunden / Lieferanten (Tage)');
   for (const r of per) console.log(`         ${r.sym.padEnd(6)} ${r.p5 ? 'ja        ' : r.e5fail ? 'Rückfall  ' : 'nein      '} ${r.p5 ? `${((r.p5.g ?? 0) * 100).toFixed(2).padStart(6)} % / ${(r.p5.gI * 100).toFixed(2).padStart(5)} %` : '–'}       ${r.p5 ? `${r.p5.liq} (${r.p5.cases})` : '–'}            ${r.p5 ? `${M(r.p5.ford)} / ${M(r.p5.lul)}` : '–'}        ${r.p5 ? r.p5.hist.map((h) => `${(h.need / 1e6).toFixed(1)}/${(h.inv / 1e6).toFixed(1)} ${h.dso}/${h.dpo}`).join(' · ') : '–'}`);
 }
+// Größenordnungen je Branche (Paket 6): Quoten der letzten vier Quartale aus dem Hauptbuch, Bänder aus accrules.BRANCH
+const R6 = await import('../src/accrules.js');
+const Z6 = await import('../src/firmzahl.js');
+const ratiosOf = (x) => {
+  const a = x.pf.acc, s = g.firm.stockOf(x.pf);
+  if (!a || !s || x.pf.status === 'closed') return null;
+  const hs = (a.hist ?? []).slice(-4);
+  if (!hs.length) return null;
+  const k = 4 / hs.length, sum = (f) => hs.reduce((t, h) => t + (f(h) || 0), 0) * k;
+  const U = sum((h) => h.guv?.ERL);
+  if (!(U > 0)) return null;
+  const opex = sum((h) => h.guv?.opex);
+  const last = hs.at(-1).bilanz ?? {};
+  const aktiva = last.aktiva || 1;
+  const staff = Z6.staffOf(g.firm, x.pf, s);
+  return {
+    sym: x.pf.symbol, sector: x.sector, debt: x.debt,
+    avK: (last.items?.AV_SACH ?? 0) / U, afaK: sum((h) => h.guv?.AFA) / U, afaS: sum((h) => h.afaS) / U, capexK: sum((h) => -(h.kf?.direct?.inv ?? 0)) / U, capS: sum((h) => h.capS) / U,
+    eqK: (last.EK ?? 0) / aktiva, cashK: (last.KASSE ?? 0) / U, cashD: (last.KASSE ?? 0) / Math.max(1, opex / 365),
+    ebitdaK: sum((h) => h.guv?.ebitda) / U, persK: sum((h) => h.guv?.PERS) / U, energyK: sum((h) => h.guv?.ENER) / U,
+    uMa: staff > 0 ? U / staff : null, gwK: ((last.items?.AV_IMM ?? 0) + (last.items?.AV_FIN ?? 0)) / U, U,
+  };
+};
+const rat = firms.map(ratiosOf).filter(Boolean);
+const pc6 = (x) => (Number.isFinite(x) ? `${(x * 100).toFixed(1)}`.padStart(6) : '     –');
+const band6 = (sec, k) => { const b = R6.BRANCH[sec]?.[k]; return Array.isArray(b) ? `${Math.round(b[0] * 100)}–${Math.round(b[1] * 100)}` : '–'; };
+console.log('');
+console.log('Größenordnungen (letzte vier Quartale, % vom Jahresumsatz; EK-Quote % der Bilanzsumme; in Klammern Band der Branche)');
+console.log('Firma  Branche     Sachanl.        AfA ges./Sach.  Invest. ges./Sach.   EK-Quote        Kasse   (Tage)  EBITDA     Personal        Energie        Umsatz/MA (Tsd. €)  Immat.+Fin.');
+for (const r of rat) {
+  const br = R6.BRANCH[r.sector] ?? {};
+  console.log(`${r.sym.padEnd(6)} ${r.sector.padEnd(10)} ${pc6(r.avK)} (${band6(r.sector, 'avK').padEnd(5)}) ${pc6(r.afaK)} ${pc6(r.afaS)}  ${pc6(r.capexK)} ${pc6(r.capS)} (${band6(r.sector, 'capexK').padEnd(4)}) ${pc6(r.eqK)} (${band6(r.sector, 'eqK').padEnd(5)}) ${pc6(r.cashK)} ${String(Math.round(r.cashD)).padStart(5)} (${br.cashMin ?? '–'})  ${pc6(r.ebitdaK)}   ${pc6(r.persK)} (${band6(r.sector, 'persK').padEnd(5)}) ${pc6(r.energyK)} (${band6(r.sector, 'energyK').padEnd(5)})   ${r.uMa == null ? '–' : String(Math.round(r.uMa / 1000)).padStart(5)}               ${pc6(r.gwK)}`);
+}
 Date.now = realNow;
-console.log(JSON.stringify({ firms: firms.length, quarters: QUARTERS, issues: issues.length, eqMax, kbAvg: kb.reduce((a, x) => a + x, 0) / Math.max(1, kb.length), msDay: dayMs / Math.max(1, days), per }));
+console.log(JSON.stringify({ ratios: rat, firms: firms.length, quarters: QUARTERS, issues: issues.length, eqMax, kbAvg: kb.reduce((a, x) => a + x, 0) / Math.max(1, kb.length), msDay: dayMs / Math.max(1, days), per }));

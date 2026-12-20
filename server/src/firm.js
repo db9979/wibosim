@@ -464,7 +464,7 @@ export class Firms {
     // Firmengeschichte: Vorlage sofort, KI-Fassung im Hintergrund (story.js)
     try { g.story?.onFirm?.(pf); } catch (e) { console.warn('[firma]', e.message); }
     this.#decision(pf, { kind: 'found', text: `Gründung mit ${fmt(capital)} € Einlage: ${this.#leverText(levers)}` });
-    const txt = `Neugründung in ${hq}: ${p.name} gründet die ${name} (${SECTORS[sector].name}) – Börsengang frühestens nach ${(cfg.firmIpoMinQuarters ?? 2) === 1 ? 'einem Quartal' : `${cfg.firmIpoMinQuarters ?? 2} Quartalen`}`;
+    const txt = `Übernahme in ${hq}: ${p.name} übernimmt einen Mittelständler und führt ihn als ${name} (${SECTORS[sector].name}) – Börsengang frühestens nach ${(cfg.firmIpoMinQuarters ?? 2) === 1 ? 'einem Quartal' : `${cfg.firmIpoMinQuarters ?? 2} Quartalen`}`;
     g.addNews({ id: `firm-${id}`, title: txt, source: 'Handelsregister', real: false, sentiment: 0, sectors: [sector], ts: Date.now() }, false);
     g.log('player', txt);
     this.#note(`${p.name} gründet ${name} (${symbol}) mit ${fmt(capital)} €`, id);
@@ -1051,7 +1051,7 @@ export class Firms {
   ipoCheck(pf) {
     const cfg = this.cfg, g = this.g, why = [];
     const s = this.sh.get(pf.id);
-    if (pf.status !== 'startup' || !s) return ['Nur ein Startup kann an die Börse gehen'];
+    if (pf.status !== 'startup' || !s) return ['Nur eine nicht notierte Firma kann an die Börse gehen'];
     const minQ = cfg.firmIpoMinQuarters ?? 2;
     if (pf.reports < minQ) why.push(`Mindestens ${minQ === 1 ? 'ein Quartal' : `${minQ} Quartale`} mit Zahlen (bisher ${pf.reports})`);
     const lastRev = s.fund.quarters.at(-1)?.revenue ?? 0;
@@ -1150,6 +1150,7 @@ export class Firms {
     I.freezeQuarters(s);
     s.shares += x.offered;
     this.g.credit.onCapitalIncrease(s, proceeds);
+    ACC.onIpo(this, pf, proceeds);   // Paket 6: Erlös bleibt Kasse (Reserve)
     I.cashNote(pf, 'ipo', proceeds);
     s.fund.divAccStart = this.g.day;
     pf.proceeds = proceeds;

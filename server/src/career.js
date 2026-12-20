@@ -132,7 +132,7 @@ export function seasonPoints(x, w = careerWeights()) {
   if (x.firmSale?.pts > 0) parts.push({ id: 'sale', label: 'Firmenverkauf', pts: Math.round(x.firmSale.pts), base: x.firmSale.pts, why: x.firmSale.why ?? 'Firma übergeben' });
   // 7. Mentor (firmnet.js): Börsengänge betreuter Startups – nur wenn es welche gab, Punkte schon gedeckelt (settings.js)
   const mi = Math.max(0, x.mentorIpos ?? 0);
-  if (mi > 0) add('mentor', 'Mentor', Math.max(0, x.mentorPts ?? 0), `${mi} betreute${mi === 1 ? 's' : ''} Startup${mi === 1 ? '' : 's'} an die Börse gebracht`, 'firm');
+  if (mi > 0) add('mentor', 'Mentor', Math.max(0, x.mentorPts ?? 0), `${mi} betreute Firm${mi === 1 ? 'a' : 'en'} an die Börse gebracht`, 'firm');
   // 8. Saisonthese (thesis.js): nur wenn abgegeben; Treffer bringen, Fehlschläge kosten Punkte (schon gedeckelt)
   if (x.thesis) add('these', 'Saisonthese', Number(x.thesis.pts) || 0, x.thesis.why ?? '', 'thesis', true);
   const raw = parts.reduce((a, p) => a + p.pts, 0);

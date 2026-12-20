@@ -126,8 +126,8 @@ test('Beispiel Industrie nachgerechnet (E 1 Mio. €, Marge 8 %, Zinsen 0,1 Mio.
   // 6. Mitarbeitende = Personal × 4 / Lohn
   near(cal.N, (C * 0.26 * f * 4) / 68_000);
   assert.ok(Math.abs(cal.N - 154.6) < 0.5, `rund 155 Mitarbeitende (${cal.N})`);
-  // 7. Menge des Stammgeschäfts aus dem Stückpreis (Baugruppe 6.500 €)
-  near(cal.drv.lines.base.Q, 12.5e6 / 6500);
+  // 7. Menge des Stammgeschäfts aus dem Stückpreis (Maschine 42.000 €)
+  near(cal.drv.lines.base.Q, 12.5e6 / 42000);
   // 9. Probe
   near(cal.plan.ni, 1e6, 1e-12);
   near(cal.plan.MAT, C * 0.55 * f); near(cal.plan.ebitda, 12.5e6 - C);
