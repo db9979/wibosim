@@ -1322,3 +1322,103 @@ werden (Punkt 1 unten), ist eine Entscheidung der Spielleitung.
    Zinskosten der Nettoschulden (und Zins auf Kasse) wäre der nächste Schritt, berührt aber alle Stufen ab 3.
 3. **Alte Pfade entfernen** (Tabelle „Aufräumen“ in Abschnitt 18) erst, wenn Stufe 5 Vorgabe ist und eine Saison
    ohne Rückfall lief; in diesem Schritt bewusst nicht angefasst.
+
+## 20. Hebel des Wachstums – Vorsprung läuft aus, Kosten nach Wert; Stufe 5 wird Vorgabe
+
+Offener Punkt 1 aus Abschnitt 19. Nach dem Kreditrahmen lag Gierig (Preis „Masse“, Investition „offensiv“,
+Ausrichtung „Wachstum“, Hebel „hoch“) auf beiden Stufen noch 6 bis 10 Punkte über ehrlichem Spiel.
+
+### Befund: woher der Vorsprung kam
+
+Die Wachstumsprämie im KGV (`fundamentals.growthPrem`) unterstellt, dass jedes Wachstum über `G_STAR` je Quartal um
+10 % der Lücke ausläuft; `ln P ≈ 2,48 · (g − 3 %)` ist genau der Wert dieses auslaufenden Vorsprungs. Der Aufschlag der
+Hebel (`boostOf`) lief aber **nie** aus: `#afterReport` setzte `f.g` nach jedem Bericht wieder auf Grundpfad plus vollen
+Aufschlag. Zwei Folgen:
+
+1. **Planbare Überrendite:** Zwischen den Berichten rechnet der Wert mit dem Auslaufen (`growthAccrual`), am Zahlentag
+   springt er um `ln P(g) − ln P(g₁)` ≈ 0,25 × (g − 3 %) je Quartal zurück. Bei g = 15 % (Gierig) sind das rund 3 % je
+   Quartal, bei 7,5 % (Ehrlich) gut 1 % – etwa 7 bis 8 Punkte im Jahr allein aus der Bewertung.
+2. **Gratiswert beim Beschluss:** Ein Hebel kostet ein dauerhaft niedrigeres Gewinnniveau `ln(1 − c)` und bringt sofort
+   `≈ 2,48 · b` Wert. Neutral ist `c ≈ 2,5 · b`. Vorher: offensiv (gegen normal) +2,2 %, Wachstum +0,7 %, Masse (ohne
+   jede Kosten) +2,5 %, gegen Premium +3,7 %. Gierig bekam beim Gründen rund +13 % Wert über ehrlichem Spiel.
+
+Wirtschaftlich fehlte beides: Wettbewerb holt Vorsprung aus Preis, Forschung und Marktanteil ein („Fade“), Masse
+kostet Marge, und eine Organisation verkraftet nicht beliebig viel zusätzliches Wachstum (Kapazität, Einstellungen,
+Vertrieb).
+
+### Regeln (firmmodel.js `LB`, `opBoostOf`, `finBoostOf`, `syncLb`, `fadeLb`, `alignCost`)
+
+1. **Vorsprung aus dem Geschäft läuft aus:** Preis, Forschung × Erfolg, Ausrichtung und Expansion bilden `pf.lb`.
+   Änderungen (Hebel, Forschungserfolg, Expansion) wirken sofort in voller Höhe (Differenz zu `pf.lbRef`), danach
+   läuft der Vorsprung am Zahlentag wie der Grundpfad um `LB.fade` = 10 % der Lücke aus – auf `LB.keep` = 25 % des
+   Hebelbeitrags, solange der Hebel bleibt. Das ist dieselbe Rate, mit der das KGV rechnet: kein Sprung am Zahlentag
+   aus dem Hebel. Ab- und wieder Einschalten ist linear und bringt nichts außer den Umstellungskosten.
+2. **Abnehmender Ertrag:** Über `LB.cap` = 4 Prozentpunkte Hebelwachstum wirkt nur `LB.over` = die Hälfte; die Kosten
+   laufen voll. Alles auf Wachstum (roh 6,5 Punkte) ergibt 5,25 Punkte.
+3. **Kosten nach Wert:** offensiv 5 → 7 % des Gewinns, Ausrichtung Wachstum 3 → 3,5 %, Preis Masse neu 2,5 %
+   (geringere Marge; gebucht mit der Ausrichtung in der Kostenart „Ausrichtung“, `alignCost`). Je Hebel liegt der Wert
+   beim Beschluss jetzt innerhalb ±2 % (Test `firmlb.test.js`), Gierig insgesamt nicht über Ehrlich.
+4. **Finanzierung läuft nicht aus:** einbehaltener Gewinn und Verschuldung (`finBoostOf`) bleiben wie bisher; auf
+   Stufe 5 ersetzt `gAdj` den Beitrag der Verschuldung durch Wachstum aus Erweiterungen (Abschnitt 19).
+
+Größenordnung: Bei 8 % Nettomarge sind 2,5 % des Gewinns für Masse 0,2 Prozentpunkte Marge, 7 % für offensive Forschung
+0,56 Prozentpunkte vom Umsatz – zusammen mit der normalen Forschung (3 %) gut 0,8 % vom Umsatz, im Rahmen echter
+Forschungsquoten außerhalb von Pharma und Technik. Wachstum gesamt Gierig nach einem Jahr: Stufe 5 12,4 % (vorher
+14,6 bis 15,0 %), 4b 13,5 % (vorher 16,0 %); Ehrlich 7,6 % bzw. 7,9 % (unverändert).
+
+**Computerfirmen** sind nicht betroffen (`firmmodel` gilt nur für Spielerfirmen; Test „Computerfirmen bitgleich“).
+**Ältere Spielstände:** Ohne `pf.lb` beginnt der Vorsprung beim heutigen Wert (kein Sprung). Nur die neuen Kosten
+gelten ab der nächsten Entscheidung (eine Firma, die von offensiv auf normal geht, bekommt die Differenz der neuen
+Sätze); einmalig und klein.
+
+### Messungen
+
+**firmsim** (ein Jahr, 32 Seeds, zwei Firmen je Strategie und Seed, gepaart je Seed; Ø ± Standardfehler, Median,
+Seeds mit Vorsprung). „Vorher“ aus Abschnitt 19 (Code vor dem Zusammenführen der Firmenpakete 1–3):
+
+| Gegen Ehrlich | 4b vorher | 4b neu | 5 vorher | **5 neu** |
+|---------------|----------:|-------:|---------:|----------:|
+| Gierig | +6,4 ± 6,8, +2,5, 16/32 | +9,0 ± 5,7, +9,4, 18/32 | +9,9 ± 6,8, +11,0, 19/32 | **−0,2 ± 5,9, +0,1, 16/32** |
+| Holding | +3,0 ± 5,8, +1,9, 16/32 | +9,2 ± 5,5, +6,8, 19/32 | +3,3 ± 5,4, −2,5, 14/32 | **−1,5 ± 6,2, −2,0, 13/32** |
+| Anleihe + Pleite | −0,8 ± 5,7, −0,1, 16/32 | −0,1 ± 6,1, −2,4, 15/32 | −3,6 ± 5,7, −8,5, 11/32 | **−9,9 ± 5,7, −15,5, 10/32** |
+| Pump | −4,3 ± 5,4, −10,5, 11/32 | −5,0 ± 5,0, −9,6, 12/32 | +1,4 ± 5,3, 0,0, 16/32 | **−3,4 ± 4,8, −2,6, 15/32** |
+| Vorsichtig | +0,8 ± 6,0, 0,0, 16/32 | +7,3 ± 5,5, +3,1, 17/32 | +4,0 ± 6,3, −0,9, 16/32 | **−4,2 ± 6,0, −7,1, 12/32** |
+
+| Gegen das Mittel aus Ehrlich, Pump, Vorsichtig | 4b vorher | 4b neu | 5 vorher | 5 neu |
+|-----------------------------------------------|----------:|-------:|---------:|------:|
+| Gierig | +7,6 ± 5,3, +5,6, 19/32 | +8,2 ± 4,1, +8,0, 19/32 | +8,1 ± 5,2, +7,3, 19/32 | +2,3 ± 4,5, +5,8, 20/32 |
+| Holding | +4,2 ± 4,4, +4,1, 18/32 | +8,4 ± 3,8, +4,3, 20/32 | +1,5 ± 3,7, −1,1, 16/32 | +1,0 ± 4,3, +3,4, 18/32 |
+
+Pleiten (64 Firmen je Strategie): Stufe 5 neu Gierig 2, sonst 0; 4b neu Gierig 1, Anleihe + Pleite 1. Fehler der
+Buchhaltung 0 in allen Läufen (die übrigen Meldungen sind wie bisher Ablehnungen von Spielzügen, z. B. höchstens zwei
+Ad-hoc-Meldungen je Quartal). Kennzahlen Gierig (Median): Stufe 5 Nettoschulden 1,9 EBITDA, Note 11 (BB);
+4b 2,35 EBITDA, Note 12.
+
+Auf Stufe 4b ist der Abstand nicht kleiner geworden: Dort bleibt der Aufschlag des Hebels „Verschuldung“ (hoch 2,5,
+mittel 1,3 Punkte Wachstum je Jahr) dauerhaft und ohne Erweiterung, die ihn trägt – genau das, was Stufe 5 durch
+Wachstum aus getragenen Erweiterungen ersetzt. Gegen das Mittel der drei Vergleichsstrategien liegt Gierig auf 4b wie
+vorher (+8,2 gegen +7,6), Holding höher (+8,4 gegen +4,2, gut ein Standardfehler); Ehrlich lag in diesen Seeds auf 4b
+schwach (auch Vorsichtig +7,3). Die Pfade der Seeds sind nach jeder Codeänderung andere, der Standardfehler des
+gepaarten Abstands liegt bei 5 bis 6 Punkten.
+
+**accsim** (Stufe 5 mit 4b, `--quartale 12 --sc 4 --acc 5 --b4 1`, Seeds 7 und 11): 0 Befunde, keine Pleite, keine
+gebrochenen Auflagen; Noten wie in Abschnitt 19 (hoch 13, mittel 9 bis 13, niedrig 9); Wachstum je Firma 0,4 bis
+1,2 Punkte niedriger als vorher (Vorsprung läuft aus), Wachstum aus Erweiterungen unverändert (0,4 / 1,1 / 1,25 %).
+
+### Entscheidung
+
+Die Leitplanke „keine Strategie schlägt ehrliches Spiel systematisch“ ist auf Stufe 5 erfüllt: Gierig gegen Ehrlich
+Median +0,1 (16 von 32 Seeds), Holding −2,0 (13 von 32), keine Strategie klar im Plus, Pleiten nur bei Gierig
+(2 von 64). **Vorgabe ist jetzt `firmAcc` = 5** (`settings.js` außerhalb der Tests, `scripts/cryptovol.mjs`,
+`test/soak-run.js`). Laufende Spiele auf 4b stellen beim nächsten Start um (Abschnitt 19, `firmacc6.test.js`: Wert,
+Konsens, Buchwert, Note und Wachstum gleich, `gAdj` = 0 beim Umstellen).
+
+### Offene Punkte nach Abschnitt 20
+
+1. **Stufe 4b:** Der Aufschlag des Hebels „Verschuldung“ ist dort dauerhaftes Wachstum ohne Gegenwert; wer 4b weiter
+   nutzt, sollte ihn wie den Vorsprung auslaufen lassen oder an Erweiterungen binden (wie Stufe 5).
+2. **Zins in der Bewertung** (Abschnitt 19, Punkt 2) bleibt offen: Der Wert rechnet Schulden über den Zins im Plan
+   (Konsens × KGV), nicht 1 : 1. Bei KGV 15 und 5 % Zins (3,5 % nach Steuern) kostet ein Euro Nettoschulden den Wert
+   nur rund 0,5 Euro. Eine Wertbrücke `−(1 − KGV · kd · (1 − Steuer)) · Nettoschulden` für Spielerfirmen wäre
+   der nächste Schritt; sie berührt alle Stufen ab 3 und braucht eine Überleitung ohne Sprung.
+3. **Alte Pfade entfernen** (Abschnitt 18, „Aufräumen“) nach einer Saison mit Stufe 5 als Vorgabe.

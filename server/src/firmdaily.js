@@ -190,7 +190,7 @@ export function costLines(F, pf, s, e, per) {
   const share = (c) => (Number.isFinite(c) && c < 1 ? c / (1 - c) : 0);
   const l = pf.levers ?? {};
   const inv = share(M.INVEST[l.invest]?.cost ?? 0) * Eq * pre;
-  const foc = share(M.FOCUS[l.focus]?.cost ?? 0) * Eq * pre;
+  const foc = share(M.alignCost(l)) * Eq * pre;
   const ads = share(pf.run?.ads ?? 0) * Eq * pre;
   const sm = R.siteMargin(pf.sites ?? []);
   const sites = (share(pf.run?.sites ?? 0) + (sm.margin > 0 ? 1 / sm.margin - 1 : 0)) * Eq * pre;

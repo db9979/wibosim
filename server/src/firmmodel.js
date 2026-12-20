@@ -19,20 +19,22 @@ export const G_STAR = 0.03;
 
 /** Preisstrategie: Masse (konjunkturabhängiger, mehr Wachstum) oder Premium (Preissetzungsmacht, stabiler) */
 export const PRICE = {
-  masse: { label: 'Masse', short: 'Viel Absatz zu günstigen Preisen', boost: 0.01, gdpK: 1.3, pcAdd: -0.3, energyK: 1.3, recK: 1.15, volK: 1.05 },
-  premium: { label: 'Premium', short: 'Hohe Preise, treue Kundschaft', boost: -0.005, gdpK: 0.75, pcAdd: 0.3, energyK: 0.8, recK: 0.85, volK: 0.95 },
+  // masse: niedrigere Preise kosten Marge (cost 0,025 des Gewinns, Abschnitt 20 in docs/FIRMA-BUCHHALTUNG.md)
+  masse: { label: 'Masse', short: 'Viel Absatz zu günstigen Preisen, weniger Marge', cost: 0.025, boost: 0.01, gdpK: 1.3, pcAdd: -0.3, energyK: 1.3, recK: 1.15, volK: 1.05 },
+  premium: { label: 'Premium', short: 'Hohe Preise, treue Kundschaft', cost: 0, boost: -0.005, gdpK: 0.75, pcAdd: 0.3, energyK: 0.8, recK: 0.85, volK: 0.95 },
 };
 /** Investitionen und Forschung: kosten heute Marge (cost: Anteil am Gewinn), bringen später Wachstum (boost, mit Zufall) */
 export const INVEST = {
   gewinn: { label: 'Gewinn mitnehmen', short: 'Kaum investieren, Marge schonen', cost: 0, boost: 0, sd: 0 },
   normal: { label: 'Normal investieren', short: 'Laufende Forschung und Investitionen', cost: 0.03, boost: 0.012, sd: 0.012 },
   // offensiv: Kosten 0,08 → 0,05 (docs/BALANCING.md, Abschnitt 36) – mit 8 % Marge holte das Wachstum die Kosten in typischer Spieldauer nie ein
-  offensiv: { label: 'Offensiv investieren', short: 'Viel Forschung: teuer, unsicher, mehr Wachstum', cost: 0.05, boost: 0.03, sd: 0.025 },
+  // Kosten 0,05 auf 0,07 (FIRMA-BUCHHALTUNG.md, Abschnitt 20): Der Vorsprung läuft aus (LB), die Kosten entsprechen seinem Wert
+  offensiv: { label: 'Offensiv investieren', short: 'Viel Forschung: teuer, unsicher, mehr Wachstum', cost: 0.07, boost: 0.03, sd: 0.025 },
 };
 /** Ausrichtung */
 export const FOCUS = {
   ausgewogen: { label: 'Ausgewogen', short: 'Keine besondere Ausrichtung', cost: 0, boost: 0, volK: 1 },
-  wachstum: { label: 'Wachstum', short: 'Marktanteile vor Marge', cost: 0.03, boost: 0.015, volK: 1.1 },
+  wachstum: { label: 'Wachstum', short: 'Marktanteile vor Marge', cost: 0.035, boost: 0.015, volK: 1.1 },
   effizienz: { label: 'Effizienz (Sparprogramm)', short: 'Kosten senken, weniger Wachstum', cost: -0.03, boost: -0.012, volK: 0.95 },
 };
 /** Verschuldungsziel (Nettoschulden je EBITDA, wie credit.js): mehr Kredit finanziert Wachstum, kostet Bonität */
@@ -101,16 +103,55 @@ export function cleanLevers(raw, prev = defaultLevers()) {
   return o;
 }
 
-/** Gewinnniveau (Faktor) aus den laufenden Kosten der Hebel */
-export function levelOf(l) {
-  return (1 - (INVEST[l.invest]?.cost ?? 0)) * (1 - (FOCUS[l.focus]?.cost ?? 0));
+/**
+ * Vorsprung aus dem Geschäft (FIRMA-BUCHHALTUNG.md, Abschnitt 20): Preis, Forschung, Ausrichtung und Expansion bringen
+ * Wachstum, das der Wettbewerb einholt. Der Vorsprung läuft wie das Grundwachstum aus (fade: 10 % je Quartal, so wie die
+ * Wachstumsprämie im KGV es annimmt, fundamentals.growthPrem); solange der Hebel bleibt, hält sich keep davon. Mehr als
+ * cap zusätzliches Wachstum je Jahr verkraftet keine Organisation: darüber wirkt nur der Anteil over (abnehmender Ertrag),
+ * die Kosten laufen voll weiter. Hebel der Finanzierung (Verschuldung, einbehaltener Gewinn) laufen nicht aus.
+ */
+export const LB = { fade: 0.1, keep: 0.25, cap: 0.04, over: 0.5 };
+
+/** Anteil am Gewinn für Preis und Ausrichtung zusammen (Kostenart „Ausrichtung“ der Buchhaltung) */
+export function alignCost(l) {
+  return 1 - (1 - (FOCUS[l?.focus]?.cost ?? 0)) * (1 - (PRICE[l?.price]?.cost ?? 0));
 }
 
-/** Zusätzliches Wachstum (pro Jahr) aus den Hebeln; rd = Forschungserfolg (1 = wie geplant) */
+/** Gewinnniveau (Faktor) aus den laufenden Kosten der Hebel */
+export function levelOf(l) {
+  return (1 - (INVEST[l.invest]?.cost ?? 0)) * (1 - alignCost(l));
+}
+
+/** Wachstum aus dem Geschäft (Preis, Forschung × Erfolg, Ausrichtung, Expansion) mit abnehmendem Ertrag über LB.cap */
+export function opBoostOf(l, { rd = 1, expanded = false } = {}) {
+  const raw = (PRICE[l.price]?.boost ?? 0) + (INVEST[l.invest]?.boost ?? 0) * rd + (FOCUS[l.focus]?.boost ?? 0) + (expanded ? EXPAND_BOOST : 0);
+  return raw > LB.cap ? LB.cap + (raw - LB.cap) * LB.over : raw;
+}
+
+/** Wachstum aus der Finanzierung: Verschuldung und einbehaltener Gewinn (läuft nicht aus) */
+export function finBoostOf(l) {
+  return (DEBT[l.debt]?.boost ?? 0) + PAYOUT_BOOST * (0.4 - (l.payout ?? 0));     // einbehaltener Gewinn finanziert Wachstum
+}
+
+/** Zusätzliches Wachstum (pro Jahr) aus den Hebeln beim Beschluss; rd = Forschungserfolg (1 = wie geplant) */
 export function boostOf(l, { rd = 1, expanded = false } = {}) {
-  const payoutBoost = PAYOUT_BOOST * (0.4 - (l.payout ?? 0));     // einbehaltener Gewinn finanziert Wachstum
-  return (PRICE[l.price]?.boost ?? 0) + (INVEST[l.invest]?.boost ?? 0) * rd + (FOCUS[l.focus]?.boost ?? 0)
-    + (DEBT[l.debt]?.boost ?? 0) + payoutBoost + (expanded ? EXPAND_BOOST : 0);
+  return opBoostOf(l, { rd, expanded }) + finBoostOf(l);
+}
+
+/**
+ * Vorsprung aus dem Geschäft fortschreiben (firm.js): Änderungen von Hebeln, Forschungserfolg und Expansion wirken sofort in
+ * voller Höhe (st.lb um die Differenz zu st.lbRef), danach läuft der Vorsprung am Zahlentag aus (fadeLb). Ohne st.lb (neue
+ * Firma, älterer Spielstand) beginnt er beim heutigen Wert – ohne Sprung.
+ */
+export function syncLb(st, cur) {
+  if (!Number.isFinite(st.lb) || !Number.isFinite(st.lbRef)) { st.lb = cur; st.lbRef = cur; return cur; }
+  if (cur !== st.lbRef) { st.lb = Math.round((st.lb + cur - st.lbRef) * 1e7) / 1e7; st.lbRef = cur; }
+  return st.lb;
+}
+export function fadeLb(st) {
+  if (!Number.isFinite(st.lb) || !Number.isFinite(st.lbRef)) return;
+  const t = LB.keep * st.lbRef;
+  st.lb = Math.round((t + (st.lb - t) * (1 - LB.fade)) * 1e7) / 1e7;
 }
 
 /**

@@ -1409,9 +1409,10 @@ export const MANUAL = [
         'Eine echte Firma braucht mehr als 25.000 €. Die Wiborische Gründerbank ergänzt deine Einlage deshalb im Verhältnis 1 : 2.000 durch Förderkredite und stille Beteiligungen.',
         'Dein <b>Beteiligungswert</b> = deine Aktien × Kurs ÷ 2.000. Vor dem Börsengang zählt statt des Kurses der Buchwert je Aktie.',
       ], note: 'Der Beteiligungswert zählt in die normale Rangliste. Gewertet wird nur seine Veränderung seit Saisonbeginn, damit gebundenes Kapital fair zählt.' },
-      { h: 'Startup-Phase', text: 'Vier Hebel bestimmen das Geschäftsmodell:', defs: [
-        ['Preis', 'Masse: mehr Absatz, konjunkturabhängiger. Premium: höhere Marge, ruhiger.'],
+      { h: 'Startup-Phase', text: 'Vier Hebel bestimmen das Geschäftsmodell, dazu gilt für den Vorsprung im Wachstum:', defs: [
+        ['Preis', 'Masse: mehr Absatz bei geringerer Marge, konjunkturabhängiger. Premium: höhere Marge, ruhiger.'],
         ['Investitionen', 'Gewinn mitnehmen, normal oder offensiv. Forschung zahlt sich verzögert und unsicher aus.'],
+        ['Vorsprung', 'Wachstum aus Preis, Forschung, Ausrichtung und Expansion holt der Wettbewerb mit der Zeit ein: Der Vorsprung läuft je Quartal um ein Zehntel aus, ein Viertel bleibt, solange der Hebel bleibt. Wer alles auf Wachstum stellt, stößt an Grenzen der Organisation: Über 4 Prozentpunkte hinaus wirkt nur die Hälfte, die Kosten laufen voll.'],
         ['Ausrichtung', 'Wachstum, Effizienz mit Sparprogramm (Streikgefahr) oder ausgewogen'],
         ['Verschuldung', 'wie viel Kredit die Firma aufnimmt'],
       ], note: 'Jedes Quartal kommen Zahlen, Bilanz und Bonität wie bei jeder Aktie.' },

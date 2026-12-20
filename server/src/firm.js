@@ -282,7 +282,9 @@ export class Firms {
   }
   #growth(pf, levers) {
     // Buchhaltung Stufe 5: Wachstum aus Erweiterungsinvestitionen statt Aufschlag des Hebels „Verschuldung“ (firmacc.gAdj)
-    return clamp(pf.gBase + M.boostOf(levers, { rd: pf.rd, expanded: !!pf.expanded }) + (pf.cg ?? 0) + C.siteG(pf) + GR.gAdd(pf) + ACC.gAdj(this, pf, levers), -0.05, 0.4);
+    // Vorsprung aus dem Geschäft läuft aus (M.syncLb, M.fadeLb), Finanzierung nicht (FIRMA-BUCHHALTUNG.md, Abschnitt 20)
+    const op = M.syncLb(pf, M.opBoostOf(levers, { rd: pf.rd, expanded: !!pf.expanded }));
+    return clamp(pf.gBase + op + M.finBoostOf(levers) + (pf.cg ?? 0) + C.siteG(pf) + GR.gAdd(pf) + ACC.gAdj(this, pf, levers), -0.05, 0.4);
   }
 
   // ================================================================ Abfragen
@@ -793,6 +795,7 @@ export class Firms {
     if (pf.levers.invest !== 'gewinn') { const r = M.drawResearch(); pf.pipe.push({ due: pf.reports + r.due, s: Math.round(r.s * 1000) / 1000 }); }
     // Wachstum: Grundpfad läuft wie bei allen Firmen zurück, dazu der Aufschlag der Hebel
     pf.gBase = pf.gBase - 0.1 * (pf.gBase - M.G_STAR);
+    M.fadeLb(pf);
     f.g = this.#growth(pf, pf.levers);
     // Glaubwürdigkeit und Prognose (nur nach dem Börsengang)
     let cred = null;

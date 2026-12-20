@@ -1387,7 +1387,7 @@ function lev0Of(pf, s) {
   const l = pf.levers ?? {};
   const out = {
     forschung: share(M.INVEST[l.invest]?.cost ?? 0) * E * pre,
-    ausrichtung: share(M.FOCUS[l.focus]?.cost ?? 0) * E * pre,
+    ausrichtung: share(M.alignCost(l)) * E * pre,
     werbung: share(pf.run?.ads ?? 0) * E * pre,
     standorte: share(pf.run?.sites ?? 0) * E * pre,
   };
