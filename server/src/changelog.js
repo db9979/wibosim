@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.240.0', date: '2026-12-20', title: 'Meine Firma: eine Zahl je Größe', items: [
+    { type: 'besser', text: 'Das Quartalsergebnis ist jetzt überall dieselbe Zahl: Kopfzeile, Quartalszahlen, Gewinnbrücke und Gewinn- und Verlustrechnung zeigen das berichtete Ergebnis; bereinigtes Ergebnis und Sondereffekte stehen erklärt daneben. Die Gewinnbrücke geht jetzt exakt auf.' },
+    { type: 'besser', text: 'Umsatz laut Bericht und gebuchte Umsatzerlöse stehen nebeneinander mit Erklärung. Die Mitarbeiterzahl kommt überall aus der Buchhaltung, die Lohnsumme ebenso.' },
+    { type: 'fix', text: 'Kapitalerhöhung: die Vorschau zeigt jetzt die echte Verwässerung je Aktie (bei 10 % neuen Aktien etwa 9 %) und getrennt die Wirkung auf den Konsens; Server und Anzeige rechnen gleich.' },
+    { type: 'fix', text: 'Umsatzlinien zeigen Produktnamen statt interner Kürzel, Produktbeschreibungen passen zum Produkt, das Werk heißt nicht mehr Bürohaus, veraltete Hilfetexte zur Lohnsumme sind korrigiert. Einheiten einheitlich in Tsd. und Mio. Euro; die doppelte Kassenkarte ist entfernt.' },
+  ] },
   { version: '0.239.0', date: '2026-12-20', title: 'Buchhaltung Etappe 5 (zuschaltbar)', items: [
     { type: 'neu', text: 'Spielerfirmen: Stufe 5 der Buchhaltung ist fertig und kann im Admin zugeschaltet werden: Rechnungen werden zu echten Forderungen und Verbindlichkeiten mit Zahlungsziel, Wachstum kommt aus Erweiterungsinvestitionen mit Investitionskredit.' },
     { type: 'neu', text: 'Liquidität: neue Karte im Geld-Bereich mit gesichert, knapp oder Lücke. Bei einer Lücke gibt es eine Frist von zehn Tagen mit Hinweis und drei Antworten: umschulden, Anlagen verkaufen oder Kapitalerhöhung. Zahlungsunfähig wird eine Firma erst nach Ablauf der Frist.' },
