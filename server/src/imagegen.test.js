@@ -58,7 +58,7 @@ function world(cfgOver = {}, model) {
   const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-gen-')));
   const sent = [];
   const g = { store, news: [], stocks: new Map(), metaDirty: false };
-  const cfg = { bildOn: true, bildUrl: model?.url ?? '', bildModel: 'qwen-image-2.1', bildKey: 'sk-test-geheim-4711', bildSize: '1024x576', bildPerHour: 30, bildTimeoutSec: 20, bildNews: true, bildCheckModel: '', bildCheckUrl: '', ...cfgOver };
+  const cfg = { bildOn: true, bildNachtVon: 0, bildNachtBis: 0, bildUrl: model?.url ?? '', bildModel: 'qwen-image-2.1', bildKey: 'sk-test-geheim-4711', bildSize: '1024x576', bildPerHour: 30, bildTimeoutSec: 20, bildNews: true, bildCheckModel: '', bildCheckUrl: '', ...cfgOver };
   const gen = new ImageGen({ game: g, cfg: () => cfg, broadcast: (m) => sent.push(m) });
   g.imagegen = gen;
   return { g, gen, cfg, sent, store };

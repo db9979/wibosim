@@ -75,7 +75,7 @@ function world(cfgOver = {}, model, { dir = null } = {}) {
     pol: { pipeline: [BILL] },
     players: new Map([['p1', { id: 'p1', inbox: [{ ...INBOX, ts: T0 - 60_000 }] }]]) };
   g.firmPress = new FirmPress(g, { items: [{ ...NPC, ts: T0 - 7_200_000 }] });
-  const cfg = { bildOn: true, bildUrl: model?.url ?? '', bildModel: 'bildmodell-test', bildKey: KEY, bildSize: '1024x576', bildPerHour: 600, bildTimeoutSec: 20,
+  const cfg = { bildOn: true, bildNachtVon: 0, bildNachtBis: 0, bildUrl: model?.url ?? '', bildModel: 'bildmodell-test', bildKey: KEY, bildSize: '1024x576', bildPerHour: 600, bildTimeoutSec: 20,
     bildNews: false, bildZeitung: false, bildFirmen: false, bildOrte: false, bildPersonen: false, bildSzenen: false, ...cfgOver };
   const gen = new ImageGen({ game: g, cfg: () => cfg, broadcast: (m) => sent.push(m), now: () => now, tz: () => 'UTC' });
   g.imagegen = gen;

@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.238.0', date: '2026-12-20', title: 'Spielerfirmen: Vorräte, Preis und Menge, Anlaufkurve (Etappe 4b)', items: [
+    { type: 'neu', text: 'Fünfte Etappe der Buchführung: Vorräte entstehen jetzt aus echten Bewegungen. Jeden Handelstag wird Material verbraucht und nach Bedarf nachgekauft; die Karte „Euro-Treiber“ zeigt Bestand, Ziel, Einkauf, Verbrauch und Reichweite in Tagen.' },
+    { type: 'neu', text: 'Ausland, Töchter, Zukäufe, Staatsaufträge, Großkunden und Partnerlieferungen sind eigene Umsatzlinien. Patente senken die Materialkosten je Stück.' },
+    { type: 'besser', text: 'Mehr Nachfrage wirkt jetzt halb über die Menge (begrenzt durch die Auslastung) und halb über den Preis. Erweiterungen laufen über vier Quartale an, statt sofort voll zu wirken. Stückpreise und Stückkosten folgen der Teuerung.' },
+    { type: 'fix', text: 'Tests der Bildmodell-Anbindung hingen nachts von der Uhrzeit ab und laufen jetzt zu jeder Stunde.' },
+  ] },
   { version: '0.237.0', date: '2026-12-19', title: 'Spielerfirmen: Umsatz und Kosten in echten Euro-Beträgen (Etappe 4a)', items: [
     { type: 'neu', text: 'Vierte Etappe der Buchführung: Umsatz und Kosten einer Spielerfirma werden jetzt täglich im Hauptbuch gebucht. Der Umsatz kommt aus Produktlinien (Menge mal Stückpreis, dazu das Stammgeschäft); die Kosten kommen aus Material, Löhnen je Stück, Schlüsselpersonal, Energie, Fixkosten und den Kosten der Stellhebel.' },
     { type: 'neu', text: 'Neue Karte „Euro-Treiber“ im Reiter Geld. Die Gewinn- und Verlustrechnung zeigt Plan, bereits Gebuchtes und Vorquartal sowie den Umsatz nach Linien.' },

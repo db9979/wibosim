@@ -61,7 +61,7 @@ function world(cfgOver = {}, model) {
     ['ZECH', npc('ZECH', 'Zechenwerke', 'Zechenfeld', 'materials')], ['PLAY', pls]]);
   const firm = { list: [pf], stockOf: (x) => stocks.get(x.symbol) };
   const g = { store, news: [], stocks, firm, metaDirty: false, press: { issues: [] } };
-  const cfg = { bildOn: true, bildUrl: model?.url ?? '', bildModel: 'bildmodell-test', bildKey: KEY, bildSize: '1024x576', bildPerHour: 120, bildTimeoutSec: 20, bildNews: true, bildZeitung: true, bildFirmen: false, ...cfgOver };
+  const cfg = { bildOn: true, bildNachtVon: 0, bildNachtBis: 0, bildUrl: model?.url ?? '', bildModel: 'bildmodell-test', bildKey: KEY, bildSize: '1024x576', bildPerHour: 120, bildTimeoutSec: 20, bildNews: true, bildZeitung: true, bildFirmen: false, ...cfgOver };
   const gen = new ImageGen({ game: g, cfg: () => cfg, broadcast: (m) => sent.push(m) });
   g.imagegen = gen;
   return { g, gen, cfg, sent, stocks, pf };
