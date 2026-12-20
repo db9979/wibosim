@@ -50,6 +50,7 @@ export function arCardHtml(f) {
 /** Vertretung in Worten: besetzte Rollen mit Namen, unbesetzte zusammengefasst, zuletzt der Vorsitz */
 function repTxt(reps, chair) {
   const on = reps.filter((r) => r.name), off = reps.filter((r) => !r.name);
+  if (!on.length && !chair) return '';
   const parts = [...on.map((r) => `${esc(r.name)} (${esc(r.title)})`)];
   if (off.length) parts.push(`${off.map((r) => esc(r.title)).join(', ')} ${off.length === 1 ? 'ist' : 'sind'} unbesetzt`);
   return `Vertretung: ${parts.join('; ')}${chair ? `; sonst ${esc(chair)} (Vorsitz)` : on.length ? '' : ' – es entscheidet die Vorgabe allein'}`;
@@ -59,10 +60,11 @@ export function goCardHtml(f) {
   const g = f.go;
   if (!g) return '';
   const rows = g.cats.map((c) => `<li class="fgo-row"><div><b>${esc(c.label)}</b><small class="block muted">${esc(c.short)}</small>
-      <small class="block">${repTxt(c.reps, g.chair)}</small></div>
+      ${repTxt(c.reps, g.chair) ? `<small class="block">${repTxt(c.reps, g.chair)}</small>` : ''}</div>
     <div class="seg" role="group" aria-label="Vorgabe ${esc(c.label)}">${[{ id: '', label: 'keine' }, ...g.styles].map((s) => `<button type="button" aria-pressed="${(c.style ?? '') === s.id}" data-act="fgoSet" data-cat="${esc(c.id)}" data-style="${esc(s.id)}" data-label="${esc(c.label)}" data-slabel="${esc(s.label)}"${s.short ? ` title="${esc(s.short)}"` : ''}${dis(f)}>${esc(s.label)}</button>`).join('')}</div></li>`).join('');
   return card('fgoCard', 'Geschäftsordnung', `
     <ul class="plain fgo-list">${rows}</ul>
+    ${!g.chair && g.cats.every((c) => !c.reps.some((r) => r.name)) ? '<p class="small muted">Noch ist keine zuständige Führungskraft und kein Vorsitz besetzt – bei einer verpassten Frist entscheidet die Vorgabe allein.</p>' : ''}
     ${g.log?.length ? `<details><summary class="small">Nach Geschäftsordnung entschieden</summary><ul class="small firm-dec">${g.log.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.title)} – „${esc(x.choice)}“${x.by ? ` (vertreten durch ${esc(x.by)})` : ''}</li>`).join('')}</ul></details>` : ''}
     ${help(`Die Geschäftsordnung legt fest, was gilt, wenn der Vorstand eine Frist verpasst: <b>vorsichtig</b> nimmt die sichere, meist teurere Antwort, <b>ausgewogen</b> die mittlere (bei Vorstandsanlässen die Standardantwort), <b>mutig</b> die günstigste und riskanteste. Ohne Vorgabe bleibt es wie bisher (Krise: schlechteste Antwort, Anlass: Standardantwort, Projektstufe: wie geplant, Tarifrunde: Zwangsschlichtung), und eine verpasste Krisenfrist zählt in der Quartalsnote. Mit Vorgabe zählt sie nicht als verpasst – aber auch nicht als gelöst, und für den Meilenstein „Krisenfest“ zählen nur selbst entschiedene Krisen. Ist die zuständige Führungskraft besetzt, vertritt sie den Vorstand und drückt die Sofortkosten etwas (${pc(g.repK, 0)} je Stärkestufe). Selbst entscheiden lohnt sich trotzdem: Ihr könnt jede Antwort wählen, und nur eine selbst gelöste Krise zählt in der Quartalsnote positiv.`)}
     ${founderNote(f)}`);

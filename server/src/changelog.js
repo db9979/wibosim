@@ -2,6 +2,20 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  {
+    version: '0.247.0',
+    date: '2026-12-20',
+    title: 'Meine Firma – realistische Bilanzgrößen (Paket 6)',
+    items: [
+      { type: 'neu', text: 'Gründung als Übernahme eines Mittelständlers: Sachanlagen in Branchengröße, Mindestkasse, der Rest des Eigenkapitals ist Geschäfts- oder Firmenwert (keine planmäßige Abschreibung).' },
+      { type: 'neu', text: 'Branchentabelle für Sachanlagen, Investitionen, Personal, Energie und Mindestkasse; die Bilanz zeigt „Größenordnungen gegen die Branche“.' },
+      { type: 'neu', text: 'Erlös aus dem Börsengang bleibt als Kassenreserve stehen; Warnung, wenn eine Dividende aus der Kreditlinie bezahlt würde.' },
+      { type: 'besser', text: 'Mindestkasse in Tagen der Branchenkosten statt 15 % des Quartalsumsatzes; Erweiterungen über die Branchengröße hinaus werden als Markterschließung gebucht.' },
+      { type: 'besser', text: 'Bestehende Firmen werden ohne Sprung im Wert umgestellt: zu große Sachanlagen werden anteilig zum Firmenwert.' },
+      { type: 'besser', text: 'Texte: „nicht notiert“ statt „Startup“, Rang „im ersten Jahr“ statt „Neugründung“.' },
+      { type: 'fix', text: 'Geschäftsordnung: der Hinweis auf unbesetzte Vertretung steht nur noch einmal statt bei jedem Anlass.' },
+    ],
+  },
   { version: '0.246.0', date: '2026-12-20', title: 'Meine Firma: Personal und Führung in Euro, Aufsichtsrat, Geschäftsordnung', items: [
     { type: 'neu', text: 'Vorstandsgehälter in Euro nach Umsatzklasse: unter 50 Mio. € Umsatz 180 bis 300 Tsd. €, bis 250 Mio. € 300 bis 600 Tsd. €, darüber 500 Tsd. bis 1,2 Mio. € im Jahr; Sprecher oder Sprecherin +30 %. Dazu Antrittsgeld, Personalberater (30 %), Abfindung und Gegenangebot; Gespräche sind kostenlos, eines je Firmenmonat.' },
     { type: 'neu', text: 'Personal: Personalplan (schlank, nach Bedarf, mit Puffer), Weiterbildungsbudget je Kopf (Grundprogramm oder Akademie) gegen Fluktuation und für Qualität; Mitbestimmung ab 500 und ab 2.000 Beschäftigten.' },
