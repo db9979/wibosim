@@ -18,6 +18,7 @@ import { offRender, timeVars } from './offtext/index.js';
 import { hilfeSuche, hilfeTrifft, auszug, naechsteThemen, zustandThema } from './offtext/corpus/c-spieler/hilfe.js';
 import { levelOf, xpForLevel, TIERS } from './progress.js';
 import { fmt, pctDe } from './util.js';
+import { CASH_SHARE } from './kaufkraft.js';
 import { coachThemen, regelFrage } from './offtext/corpus/c-spieler/coachthemen.js';
 
 const HOUR = 3_600_000;
@@ -63,6 +64,7 @@ const TIP_KURZ = {
   branche: 'eine Branche bewegt sich oft gemeinsam', wenige: 'einzelne Meldungen entscheiden viel', hebel: 'kleine Bewegungen wirken vervielfacht',
   short: 'steigende Kurse treiben die Auslastung', gebuehren: 'kleine Orders kosten viel', absicherung: 'ein Kurssturz trifft dich voll',
   verlust: 'der Einstand hält dich vielleicht fest', trefferquote: 'Verluste wiegen schwerer als Gewinne', bargeld: 'Bargeld bringt keine Rendite',
+  kaufkraft: 'die Teuerung nagt still am Bargeld',
 };
 /** Hinweisart aus der Kennung (stopp-123 → stopp, klumpen-NVLT → klumpen) */
 const tipArt = (id) => String(id ?? '').split('-')[0];
@@ -500,8 +502,20 @@ export class Coach {
       }
     }
 
+    // Kaufkraft (kaufkraft.js): seit vielen Handelsschlüssen überwiegend Bargeld und steigende Preise – ein ruhiger Hinweis
+    // auf die Teuerung; er ersetzt dann den allgemeinen Bargeld-Hinweis (nicht beides)
+    const kk = pf.kaufkraft;
+    const kkOn = !!kk && pf.cash > 0 && pf.cash / eq >= CASH_SHARE && kk.cashDays >= kk.cashDaysHint && kk.cashLossYear >= 1;
+    if (kkOn) {
+      const z = pf.interest?.on && pf.interest.creditRate > 0 ? Math.max(0, pf.interest.creditBase ?? 0) * pf.interest.creditRate : 0;
+      const zins = z >= 1 ? ` Der Guthabenzins bringt dagegen etwa ${eur(z)} im Jahr${z >= kk.cashLossYear ? ' und gleicht die Teuerung derzeit aus' : ''}.` : '';
+      add({ id: 'kaufkraft', level: 'hint', topic: 'bargeld', title: `Seit ${mehrzahl(kk.cashDays, 'Handelstag', 'Handelstagen')} überwiegend Bargeld`,
+        text: `Bargeld schwankt nicht, verliert bei ${pc(kk.inflationPct)} Inflation aber still an Kaufkraft: auf ein Spieljahr gerechnet rund ${eur(kk.cashLossYear)}.`,
+        detail: `Du hältst ${eur(pf.cash)} Bargeld bei ${eur(eq)} Depotwert (${pc(pf.cash / eq * 100, 0)}), und das seit ${mehrzahl(kk.cashDays, 'Handelsschluss', 'Handelsschlüssen')}. Das ist kein Fehler: Bargeld ist sicher vor Kursschwankungen. Die Preise steigen aber: seit deinem Start um ${sgn(kk.priceChangePct, 2)}, und auf ein Spieljahr kostet die Teuerung dein Bargeld rund ${eur(kk.cashLossYear)} Kaufkraft.${zins} Anleihen und breit gestreute ETFs sind ein ruhiger Mittelweg zwischen Konto und Einzelaktie. Die Karte „Inflation & Kaufkraft“ im Depot zeigt die Zahlen.` });
+    }
+
     // Bargeld
-    if (pos.length && pf.cash / eq >= 0.7 && this.g.day > 2) {
+    if (!kkOn && pos.length && pf.cash / eq >= 0.7 && this.g.day > 2) {
       add({ id: 'bargeld', level: 'hint', topic: 'bargeld', title: `${pc(pf.cash / eq * 100, 0)} deines Depots sind Bargeld`, text: 'Bargeld schwankt nicht, bringt im Spiel aber auch keine Rendite. Wer den WIBO-10 schlagen will, muss einen Teil investieren.', detail: `Du hältst ${eur(pf.cash)} Bargeld bei ${eur(eq)} Depotwert. Das ist vorsichtig – in fallenden Märkten ein Vorteil, in steigenden ein Nachteil gegenüber dem Index. Anleihen oder breit gestreute Werte sind ein Mittelweg.`,
         off: { anteilT: pc(pf.cash / eq * 100, 0), cashT: eur(pf.cash), equityT: eur(eq) } });
     }

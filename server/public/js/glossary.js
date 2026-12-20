@@ -25,7 +25,7 @@ export const GLOSSARY = {
   HTB: 'Hard to borrow: Der Leihpool ist fast ausgeschöpft. Leerverkäufe sind teuer oder nicht mehr möglich, Rückrufe werden wahrscheinlicher.',
   'Maker/Taker': 'Maker/Taker: Wer mit einer Limit-Order Liquidität ins Buch stellt (Maker), zahlt weniger Gebühr als wer eine bestehende Order sofort ausführt (Taker).',
   Orderbuch: 'Orderbuch: alle offenen Kauf- (Geld) und Verkaufsorders (Brief) mit Preis und Menge.',
-  Kaufkraft: 'Kaufkraft: Betrag, den du nach Abzug offener Orders und gebundener Sicherheiten noch für Käufe einsetzen kannst.',
+  Kaufkraft: 'Kaufkraft: im Depot der Betrag, den du nach Abzug offener Orders und gebundener Sicherheiten noch für Käufe einsetzen kannst. Allgemein, was man für sein Geld bekommt: Steigen die Preise, kauft Bargeld weniger.',
   Rendite: 'Rendite: Verzinsung einer Anleihe pro Jahr, wenn du sie zum aktuellen Kurs kaufst und bis zum Ende hältst. Steigt der Kurs, sinkt die Rendite – und umgekehrt.',
   Duration: 'Duration: Zinsempfindlichkeit einer Anleihe in Jahren. Faustregel: Steigt die Rendite um 1 Prozentpunkt, fällt der Kurs um etwa „Duration“ Prozent.',
   Kupon: 'Kupon: fester Zins einer Anleihe in % des Nennwerts pro Jahr. Hier wird er vierteljährlich ausgezahlt; bis dahin laufen Stückzinsen auf, die im Kurs enthalten sind.',

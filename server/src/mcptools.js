@@ -316,6 +316,7 @@ export const TOOLS = [
       const lines = [
         `Depotwert ${eur(pf.equity)} · Rendite ${pct(pf.returnPct)} (Start ${eur(pf.startCash, 0)}) · heute ${eur(pf.dayPnL)} (${pct(pf.dayPnLPct)})`,
         `Bargeld ${eur(pf.cash)} · verfügbar ${eur(pf.available)} · Trades ${pf.trades}${pf.rank ? ` · Rang ${pf.rank.rank} von ${pf.rank.of}` : ''}`,
+        pf.kaufkraft ? `Inflation: Preise seit Start ${pct(pf.kaufkraft.priceChangePct)} · reale Rendite ${pct(pf.kaufkraft.realReturnPct)} · Kaufkraftverlust des Bargelds seit Start ${eur(pf.kaufkraft.cashLossStart)}, auf ein Spieljahr ${eur(pf.kaufkraft.cashLossYear)}` : '',
         `Margin: Long ${eur(pf.longValue)} · Short ${eur(pf.shortValue)} · Auslastung ${num(Number.isFinite(pf.marginUsage) ? pf.marginUsage * 100 : NaN, 1)} %${pf.locked ? ' · GESPERRT (Margin Call)' : ''}`,
         pf.crypto?.on ? `Krypto-Grenze: höchstens ${num(pf.crypto.pct, 0)} % des Depotwerts (${eur(pf.crypto.cap)}) · gehalten ${eur(pf.crypto.held)} · offene Kauforders ${eur(pf.crypto.pending)} · Spielraum ${eur(pf.crypto.room)}` : '',
         tx.on ? `Steuer: gezahlt ${eur(tx.paid)} · Freibetrag übrig ${eur(tx.allowanceLeft)} · Verlusttopf Aktien ${eur(tx.stockLossPot)} / allgemein ${eur(tx.generalLossPot)} · latent ${eur(tx.latent)}` : `Steuer: ${tx.exempt ? 'dieses Depot ist steuerfrei' : tx.nextSeason ? 'ab nächster Saison aktiv' : 'aus'}`,
@@ -331,6 +332,7 @@ export const TOOLS = [
           tax: tx.on ? { paid: r(tx.paid), allowanceLeft: r(tx.allowanceLeft), stockLossPot: r(tx.stockLossPot), generalLossPot: r(tx.generalLossPot), latent: r(tx.latent), rate: tx.fullRate ?? tx.rate } : { on: false },
           positions: pos, openOrders: pf.orders.length + pf.cond.length,
           crypto: pf.crypto?.on ? { maxPct: pf.crypto.pct, cap: r(pf.crypto.cap), held: r(pf.crypto.held), pending: r(pf.crypto.pending), room: r(pf.crypto.room) } : { on: false },
+          ...(pf.kaufkraft ? { kaufkraft: { priceChangePct: r(pf.kaufkraft.priceChangePct, 4), realReturnPct: r(pf.kaufkraft.realReturnPct, 3), inflationPct: pf.kaufkraft.inflationPct, cashLossStart: r(pf.kaufkraft.cashLossStart), cashLossYear: r(pf.kaufkraft.cashLossYear), yearBasis: pf.kaufkraft.yearBasis } } : {}),
         },
       };
     },
@@ -359,7 +361,7 @@ export const TOOLS = [
     run({ game, p }, a) {
       const b = game.prog.leaderboard();
       const own = game.prog.rankOf(p.id);
-      const items = b.equity.slice(0, a.limit ?? 20).map((x) => ({ rank: x.rank, name: x.name, returnPct: r(x.returnPct, 3), equity: r(x.equity, 0), trades: x.trades, rival: !!x.bot, agent: !!x.agent }));
+      const items = b.equity.slice(0, a.limit ?? 20).map((x) => ({ rank: x.rank, name: x.name, returnPct: r(x.returnPct, 3), realPct: r(x.realPct, 3), equity: r(x.equity, 0), trades: x.trades, rival: !!x.bot, agent: !!x.agent }));
       const text = [`Saison ${b.season?.n ?? '–'} · ${own ? `dein Rang: ${own.rank} von ${own.of}` : `du bist noch nicht in der Wertung (mind. ${b.minTrades} Trades)`}`,
         ...items.map((x) => `${x.rank ?? 'a. K.'}. ${x.name}${x.rival ? ' [KI]' : ''}${x.agent ? ' [Agent]' : ''} · ${pct(x.returnPct)} · ${eur(x.equity, 0)} · ${x.trades} Trades`)].join('\n');
       return { text, data: { season: b.season?.n ?? null, minTrades: b.minTrades, own, items } };

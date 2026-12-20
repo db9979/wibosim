@@ -90,6 +90,7 @@ import { migratePlayer } from './players.js';
 import { migrateTime } from './timemigrate.js';
 import { migratePlaces } from '../placemigrate.js';
 import { candleCap } from '../candlecap.js';
+import { migrateCpi } from '../kaufkraft.js';
 
 /** Spielstand aus der Datenbank laden und alle Module neu erzeugen (Konstruktor und Game.reload) */
 export function load(g) {
@@ -110,6 +111,8 @@ export function load(g) {
   g.cases = core.cases ?? [];
   g.market = core.market ?? { phase: 'closed', date: null, openUncrossAt: 0, closeUncrossAt: 0, lastCloseAt: 0 };
   g.macro = meta.macro ?? createMacro();
+  migrateCpi(g.macro, g.day);   // Preisindex (kaufkraft.js): ältere Welten beginnen beim Laden mit 1
+  g.season.cpiStart ??= g.macro.cpi;   // Preisindex zum Saisonstart (ältere Stände: Stand der Migration)
   // Marktstimmung höchstens ±MOOD_MAX (world.js nudgeMood) – ältere Stände klebten an der harten Grenze ±1 („−100“)
   if (Number.isFinite(g.macro.sentiment)) g.macro.sentiment = Math.max(-MOOD_MAX, Math.min(MOOD_MAX, g.macro.sentiment));
   // ältere Spielstände: neue Branchen (ab 0.25) bekommen eine neutrale Stimmung

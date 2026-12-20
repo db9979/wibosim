@@ -225,6 +225,7 @@ export function createMacro() {
     eqShift: { gdp: 0, inflation: 0, unemployment: 0 },   // dauerhafte Politikeffekte (klingen langsam ab)
     published: null,                                       // zuletzt veröffentlichte Konjunkturdaten
     history: [],
+    cpi: 1, cpiHist: [],                                   // Preisindex seit Bestehen der Welt und knapper Verlauf (kaufkraft.js)
   };
   m.published = { inflation: m.inflation, gdp: m.gdp, unemployment: m.unemployment, ts: Date.now(), surprise: null };
   return m;
