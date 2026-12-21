@@ -15,7 +15,7 @@ const BS_ARRAYS = ['ebitdaQ', 'niQ'];
  */
 export function scaleFund(f, perShare, total) {
   const x = structuredClone(f);
-  for (const q of x.quarters ?? []) { q.eps *= perShare; q.est *= perShare; if (Number.isFinite(q.dps)) q.dps *= perShare; if (Number.isFinite(q.epsRep)) q.epsRep *= perShare; if (Number.isFinite(q.ni)) q.ni = Math.round(q.ni * total); if (Number.isFinite(q.revenue)) q.revenue = Math.round(q.revenue * total); }
+  for (const q of x.quarters ?? []) { q.eps *= perShare; q.est *= perShare; if (Number.isFinite(q.dps)) q.dps *= perShare; if (Number.isFinite(q.epsRep)) q.epsRep *= perShare; if (Number.isFinite(q.ni)) q.ni = Math.round(q.ni * total); if (Number.isFinite(q.wm)) q.wm = Math.round(q.wm * total); if (Number.isFinite(q.revenue)) q.revenue = Math.round(q.revenue * total); }
   x.consensus *= perShare;
   x.lastDividend = (x.lastDividend ?? 0) * perShare;
   const b = x.bs;

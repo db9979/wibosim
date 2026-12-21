@@ -171,7 +171,7 @@ export const NETZ = {
         ...firmaMitBranche(d), saison, gruender: personName(d), listed, von: d.r() < 0.85 ? mio(from) : null, bis: mio(to), veraenderung: pctTxt(ch), trend: Math.abs(ch) < 0.005 ? 'gleich' : ch > 0 ? 'hoch' : 'runter',
         rang: d.r() < 0.8 ? d.int(1, of) : null, of, best: d.r() < 0.85 ? { label: qs[0], betrag: mio(bestB) } : null, worst: d.r() < 0.7 ? { label: qs[1], betrag: mio(worstB) } : null,
         miles: d.some(MILES, d.int(0, 3)), krisen: d.some(KRISEN, d.int(0, 2)), ende: r < 0.1 ? d.one(['Insolvenz nach drei Verlustquartalen', 'Auflösung durch den Gründer', 'Übernahme durch einen Wettbewerber']) : null,
-        kaeufer: r >= 0.1 && r < 0.2 ? spielerName(d) : null, verkaeufer: personName(d), tradition: d.one(['Neugründung', 'Etabliert', 'Traditionshaus', 'Institution']),
+        kaeufer: r >= 0.1 && r < 0.2 ? spielerName(d) : null, verkaeufer: personName(d), tradition: d.one(['im ersten Jahr', 'Etabliert', 'Traditionshaus', 'Institution']),
       };
     },
   },

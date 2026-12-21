@@ -995,6 +995,10 @@ angegeben. Kosten und Erträge sind in Quartalsgewinnen der Firma bemessen und w
   surprise?}], nextReportIn, ipo}` und `play {grades[{label, grade, reasons[]}], cred}`; `rank` mit `of`, `gap` und
   `ahead {name, founder}`. Budget, Kasse, Insider und Spielschleife sind nicht enthalten.
 - `firmPreDiv {rate: 0|0.25|0.5}` und `firmTopUp {amount}`: Finanzierung vor dem Börsengang (siehe unten).
+- `firmRes {share: 0.25|0.5|0.75|1}`: Vorstandsbeschluss, die Reserve aus dem Börsengang (`acc.liq.p6.res`) ganz oder
+  teilweise freizugeben (nur Gründer, notierte Firma mit Buchhaltung Stufe 5 und Paket 6; nicht umkehrbar). Ansicht
+  `acc.liq.p6.rel {sum, log[{day, x, left}]}`, `relShares`, `canRel`; dazu `acc.wm` (Werthaltigkeitstest des Firmenwerts:
+  `gw, last, sum, hist[], mat, lossQ, drop, n`). docs/FIRMA-BUCHHALTUNG.md Abschnitt 22.
 - Nur lesend: `firmBonds` → `{firmBonds[]}` (alle Anleihen im Handel mit Geld/Brief, Rendite, `mine`), `firmTenders` →
   `{firmTenders: {open[], done[]}}`.
 - `firm` (eigene Firma) zusätzlich: `ctlOn`, `ctl` (Projekte, Krise, Personal, Standorte, Energie, Absicherungen, Marke,

@@ -77,6 +77,8 @@ export const ACCOUNTS = {
   SBA: AUF('Sonstige betriebliche Aufwendungen'),
   KAL: AUF('Übrige Betriebskosten'),
   AFA: AUF('Abschreibungen', 'inv'),
+  // Paket 7: außerplanmäßige Abschreibung des Geschäfts- oder Firmenwerts aus dem Werthaltigkeitstest (ohne Zahlung)
+  WM: AUF('Wertminderung Firmenwert', 'inv'),
   FIN_A: AUF('Zinsaufwand'),
   STEU: AUF('Ertragsteuern'),
 };
@@ -101,6 +103,7 @@ export const WHY = new Set([
   'einkauf', 'logistik', 'vertrieb', 'sonst',
   'eroeffnung', 'abschluss', 'steuern', 'abschreibung', 'investition', 'kapital', 'ipo', 'ausschuettung', 'dividende',
   'rueckkauf', 'anleihe', 'treasury', 'umlauf', 'verguetung', 'lobby', 'sanierung', 'bank', 'gruendung', 'beteiligung',
+  'wertminderung',
 ]);
 
 /** Aufwandskonto einer Kostenbuchung je Ursache (Schritt-C-Buchungen, Abschnitt 7) */
@@ -183,6 +186,25 @@ export const avHiOf = (sector) => (BRANCH[sector] ?? BRANCH.industry).avK[1];
 export const mid = (b) => (Array.isArray(b) ? (b[0] + b[1]) / 2 : Number(b) || 0);
 /** Mindestkasse in € aus den Kosten eines Quartals vor Abschreibungen (Tage der Branche, 91 Tage je Quartal) */
 export function cashMinOf(sector, costQ) { return ((BRANCH[sector]?.cashMin ?? BRANCH.industry.cashMin) * Math.max(0, Number(costQ) || 0)) / 91; }
+/**
+ * Paket 7: Werthaltigkeitstest des Geschäfts- oder Firmenwerts (docs/FIRMA-BUCHHALTUNG.md, Abschnitt 22).
+ *   n      Quartalswerte im gleitenden Mittel des erzielbaren Betrags (ein Geschäftsjahr)
+ *   mat    Wesentlichkeit: abgeschrieben wird erst, wenn der erzielbare Betrag den Buchwert um mehr als diesen Anteil
+ *          unterschreitet (voraussichtlich dauernde Wertminderung, kein Rauschen der Bewertung)
+ *   lossQ  Anlass außer der Reihe: so viele Verlustquartale (Ergebnis vor Steuern) in Folge
+ *   drop   Anlass außer der Reihe: Wert der Firma um diesen Anteil unter dem Wert beim letzten Test
+ */
+export const WM_RULE = { n: 4, mat: 0.05, lossQ: 2, drop: 0.3 };
+/**
+ * Wertminderung aus dem Test (reine Rechnung): Buchwert des Eigenkapitals book, erzielbarer Betrag rec, Firmenwert gw.
+ * Abgeschrieben wird die ganze Lücke book − rec, höchstens der Firmenwert, und nur, wenn sie wesentlich ist.
+ */
+export function impairOf({ book, rec, gw, mat = WM_RULE.mat }) {
+  const B = Number(book) || 0, Rv = Number(rec), G = Math.max(0, Number(gw) || 0);
+  if (!(G > 0) || !Number.isFinite(Rv) || !(B > 0)) return 0;
+  const gap = B - Math.max(0, Rv);
+  return gap > mat * B ? Math.min(G, gap) : 0;
+}
 /**
  * Bänder der Branche als Kennzahl einordnen: 'unter' | 'im' | 'ueber' (Band [lo, hi]); null ohne Band oder Wert.
  * tol: Spielraum relativ zum Band (0,1 = 10 % über bzw. unter dem Rand gelten noch als „im Band“)

@@ -107,7 +107,10 @@ export function bridgeView(x, qs, lbl = {}) {
       if (v) rows.push({ k: r.k, label: r.label, v });
     }
   } else rows.push({ k: 'markt', label: lbl.markt ?? 'Grundgeschäft und Markt', v: Math.round(x.op - prevOp) });
-  if (Math.round(sp - prevSp)) rows.push({ k: 'sonder', label: 'Sondereffekte (laut GuV, nach Steuern)', v: Math.round(sp - prevSp) });
+  // Paket 7: Wertminderung des Firmenwerts (ohne Steuerwirkung) als eigene Zeile, der Rest der Sondereffekte wie bisher
+  const wm = fin(q?.wm) ? q.wm : 0, pwm = fin(pq?.wm) ? pq.wm : 0;
+  if (Math.round(wm - pwm)) rows.push({ k: 'wertminderung', label: 'Wertminderung Firmenwert', v: -Math.round(wm - pwm) });
+  if (Math.round(sp - prevSp + (wm - pwm))) rows.push({ k: 'sonder', label: 'Sondereffekte (laut GuV, nach Steuern)', v: Math.round(sp - prevSp + (wm - pwm)) });
   // Rundungsreste (wenige €) dem größten Posten zuschlagen; größere Reste als eigene Zeile
   const rest = to - from - rows.reduce((a, r) => a + r.v, 0);
   const big = rows.reduce((m, r) => (!m || Math.abs(r.v) > Math.abs(m.v) ? r : m), null);
@@ -124,5 +127,7 @@ export function coarseView(x) {
     return { label: x.label, prevLabel: x.prevLabel, day: x.day, from: x.from, to: x.to, rows: [{ k: 'markt', label: 'Grundgeschäft', v: base }, { k: 'sonder', label: 'Sondereffekte', v: x.to - x.from - base }] };
   }
   const base = Math.round(x.op - (x.prevOp ?? 0));
-  return { label: x.label, prevLabel: x.prevLabel, day: x.day, from: x.from, to: x.to, ledger: true, rows: [{ k: 'markt', label: 'Grundgeschäft (bereinigt)', v: base }, { k: 'sonder', label: 'Sondereffekte', v: x.to - x.from - base }] };
+  // Paket 7: Wertminderung Firmenwert öffentlich als eigene Zeile (notierte Firmen melden sie)
+  const wm = x.rows?.find((r) => r.k === 'wertminderung')?.v ?? 0;
+  return { label: x.label, prevLabel: x.prevLabel, day: x.day, from: x.from, to: x.to, ledger: true, rows: [{ k: 'markt', label: 'Grundgeschäft (bereinigt)', v: base }, ...(wm ? [{ k: 'wertminderung', label: 'Wertminderung Firmenwert', v: wm }] : []), { k: 'sonder', label: 'Sondereffekte', v: x.to - x.from - base - wm }] };
 }

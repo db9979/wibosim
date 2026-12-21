@@ -44,7 +44,7 @@ const FN_LABEL = {
   firmKey: 'Schlüsselperson', firmBuy: 'Zukauf', firmPress: 'Pressemitteilung', firmPressDraft: 'Pressemitteilung entwerfen (KI)', firmPressReport: 'Pressespiegel', firmPatent: 'Patent',
   firmClient: 'Großkunde', firmActivist: 'Aktivist', firmActStatement: 'Stellungnahme zum Aktivisten', firmCallAnswer: 'Telefonkonferenz beantworten', firmEsg: 'Nachhaltiger Umbau',
   firmAbroad: 'Auslandsmarkt', firmSubs: 'Tochterfirmen', firmLabor: 'Tarifrunde', firmGrowth: 'Wachstumspfad', firmLegacy: 'Firmenerbe', firmNet: 'Firmen-Netzwerk',
-  firmCouncilPropose: 'Aufsichtsrat vorschlagen', firmMentor: 'Mentor', firmBank: 'Hausbank', firmLiq: 'Liquidität', firmAnlass: 'Anlass melden',
+  firmCouncilPropose: 'Aufsichtsrat vorschlagen', firmMentor: 'Mentor', firmBank: 'Hausbank', firmLiq: 'Liquidität', firmRes: 'Reserve freigeben', firmAnlass: 'Anlass melden',
   // Information
   marketWhy: 'Warum bewegt sich der Markt?', mktDoc: 'Markttext lesen', mktDocs: 'Markttexte', npcPress: 'Pressemitteilung lesen', npcPressList: 'Pressemitteilungen', npcCall: 'Telefonkonferenz lesen',
   npcCallAsk: 'Frage zur Telefonkonferenz', npcDesk: 'Vorstandsbüro ansehen', myTrades: 'Eigene Trades im Chart', geo: 'Karte von Wiborien', portrait: 'Firmenporträt', termExample: 'Glossar-Beispiel (KI)',

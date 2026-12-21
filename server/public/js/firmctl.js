@@ -306,7 +306,20 @@ function financeHtml(f, cat) {
   if (f.ctl) out.push(hedgeHtml(f, cat));
   if (f.mkt) out.push(subsidyHtml(f));
   if (f.mkt && f.status === 'listed') out.push(bondsHtml(f, cat));
+  if (f.status === 'listed') out.push(resHtml(f));
   return out.join('');
+}
+/** Paket 7: Reserve aus dem Börsengang freigeben (Beschluss des Vorstands) */
+function resHtml(f) {
+  const x = f.acc?.liq?.p6;
+  if (!x || !(x.res > 0 || x.rel)) return '';
+  const pcs = (x.relShares ?? [0.25, 0.5, 0.75, 1]);
+  return card('Reserve aus dem Börsengang', `
+    ${help('Was der Börsengang über das Fehlende hinaus einbrachte, liegt als Reserve in der Kasse. Sie ist eine Sicherheit: Solange sie nicht freigegeben ist, zahlt sie weder Erweiterungen noch Tilgungen noch Ausschüttungen, und die Bank rechnet sie zur Mindestkasse. Gibt der Vorstand sie ganz oder teilweise frei, wird der Betrag gewöhnliche Kasse: Über der Mindestkasse bezahlt er im nächsten Abschluss zuerst Erweiterungen und tilgt dann Kredite. Die Freigabe lässt sich nicht zurücknehmen.')}
+    <div class="kpis"><div><small>Reserve</small><b>${mio(x.res)}</b><small>bleibt Kasse</small></div><div><small>Mindestkasse</small><b>${mio(x.minCash)}</b><small>übliche Größe der Branche</small></div>${x.rel ? `<div><small>Bisher freigegeben</small><b>${mio(x.rel.sum)}</b></div>` : ''}</div>
+    ${f.isFounder && x.res > 0 ? `<form id="firmResForm" class="firm-form"><div class="field"><label for="frShare">Freigeben</label><select id="frShare">${pcs.map((r) => `<option value="${r}"${r === 1 ? ' selected' : ''}>${int(r * 100)} % – etwa ${mio(r * x.res)}</option>`).join('')}</select></div>
+      <div class="row-actions"><button type="button" class="btn" data-act="firmResFree" data-res="${Math.round(x.res)}"${x.canRel === false ? ' disabled' : ''}>Reserve freigeben</button></div></form>` : ''}
+    ${x.rel?.log?.length ? `<ul class="small firm-dec">${x.rel.log.map((l) => `<li>Tag ${int(l.day)}: ${mio(l.x)} freigegeben, Rest ${mio(l.left)}</li>`).join('')}</ul>` : ''}`);
 }
 /** eigener Anteil an der Firma (0…1) */
 const myShare = (f) => (f.shares > 0 ? (f.mine?.shares ?? 0) / f.shares : 0);
@@ -478,6 +491,11 @@ export function initFirmCtl({ run, render, reloadCompany, goArea }) {
     else if (act === 'firmProjStop') { if (await ask({ title: 'Projekt abbrechen?', text: `Die bisherigen Kosten${a.dataset.spent ? ` (${a.dataset.spent})` : ''} sind verloren; es entstehen keine weiteren.`, ok: 'Projekt abbrechen', cancel: 'Weiterlaufen lassen', danger: true })) run('firmProject', { op: 'stop', id: a.dataset.id }, 'Projekt abgebrochen.'); }
     else if (act === 'firmSiteClose') { if (await ask({ title: 'Standort schließen?', text: 'Die Schließung kostet eine Abfindung aus der Firmenkasse.', ok: 'Standort schließen', cancel: 'Behalten', danger: true })) run('firmSite', { close: a.dataset.region }, 'Standort geschlossen.'); }
     else if (act === 'firmSubsidy') { if (await ask({ title: `„${a.dataset.label}“ beantragen?`, text: 'Wird die Auflage während der Laufzeit verletzt, fordert das Ministerium 110 % zurück.', ok: 'Beantragen' })) run('firmSubsidy', { id: a.dataset.id }, (r) => `Förderung „${a.dataset.label}“ bewilligt${fv(r)?.mkt?.subsidy ? ` – Auflage: ${fv(r).mkt.subsidy.cond ?? 'einhalten'}` : ''}.`); }
+    else if (act === 'firmResFree') {
+      const sh = Number(document.getElementById('frShare')?.value);
+      const amt = Number.isFinite(sh) ? sh * (Number(a.dataset.res) || 0) : 0;
+      if (Number.isFinite(sh) && sh > 0 && await ask({ title: 'Reserve aus dem Börsengang freigeben?', text: `Der Vorstand gibt ${int(sh * 100)} % der Reserve frei (etwa ${mio(amt)}). Der Betrag wird gewöhnliche Kasse und bezahlt ab dem nächsten Abschluss Erweiterungen und Tilgungen. Die Freigabe lässt sich nicht zurücknehmen.`, ok: 'Freigeben', cancel: 'Noch überlegen' })) run('firmRes', { share: sh }, 'Reserve freigegeben.');
+    }
     else if (act === 'firmPartnerAns') run('firmPartner', { op: a.dataset.op, id: a.dataset.id }, a.dataset.op === 'accept' ? 'Vorschlag angenommen.' : 'Vorschlag abgelehnt.');
     else if (act === 'firmSupplyEnd') { if (await ask({ title: 'Liefervertrag kündigen?', text: 'Bei vorzeitiger Kündigung erhält der Partner eine Vertragsstrafe.', ok: 'Kündigen', danger: true })) run('firmPartner', { op: 'end', id: a.dataset.id }, 'Vertrag gekündigt.'); }
     else if (act === 'firmPriceWar') { if (await ask({ title: 'Preiskampf beginnen?', text: 'Kostet sofort Geld aus der Firmenkasse und trifft die Mitbewerber; öffentlich.', ok: 'Preise senken', danger: true })) run('firmPartner', { op: 'pricewar' }, (r) => `Preiskampf begonnen – rund ${mio(fv(r)?.mkt?.warCost ?? 0)} Kosten; die Wirkung zeigt sich mit den nächsten Zahlen.`); }

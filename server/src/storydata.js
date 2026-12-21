@@ -40,24 +40,38 @@ export const IPO_LINE = [
  * Junge Spielerfirmen (firm.js): Gründung im laufenden Jahr, keine Vorgeschichte (kein Traditionsbetrieb, kein
  * Generationswechsel). Keine Personennamen – die Gründer stehen im Gründerregister, nicht in der Geschichte.
  */
+/**
+ * Spielerfirmen (Paket 7): Die Gründer übernehmen den Betrieb eines eingeführten, frei erfundenen Mittelständlers
+ * ({prev}, seit {pyear} in {hq}); die neue Firma ({name}) entsteht {year} mit der Übernahme. Platzhalter wie oben, dazu
+ * {prev} (Name des Vorgängers) und {pyear} (dessen Gründungsjahr, 8 bis 30 Jahre vor der Übernahme).
+ */
 export const FIRM_STORY = {
+  prev: ['{brand} GmbH', '{brand} {hq} GmbH', '{brand}-Betriebe GmbH'],
   open: [
-    '{name} ist ein junges Unternehmen aus {hq}, gegründet {year} mit einer klaren Idee und eigenem Kapital der Gründer.',
-    'Gegründet {year} in {hq}, gehört {name} zu den jüngsten Unternehmen Wiboriens.',
-    '{name} entstand {year} in {hq} – aus einer Geschäftsidee und dem eigenen Kapital der Gründer.',
+    '{name} wurde {year} in {hq} gegründet, um den Betrieb der {prev} zu übernehmen – eines mittelständischen Unternehmens, das {pyear} in {hq} gegründet worden war.',
+    'Im Jahr {year} übernahmen die Gründer von {name} die {prev} aus {hq}, einen eingeführten Mittelständler, der {pyear} entstanden war.',
+    '{name} ging {year} aus der Übernahme der {prev} hervor; den Betrieb in {hq} gibt es seit {pyear}.',
+  ],
+  hist: [
+    'Die {prev} hatte sich über die Jahre einen festen Kundenstamm in {hq} und dem Umland aufgebaut, war zuletzt aber kaum noch gewachsen.',
+    'Unter den bisherigen Eigentümern lief das Geschäft solide, doch für neue Produkte und größere Märkte fehlten Kapital und Pläne.',
+    'Die bisherigen Eigentümer wollten sich zurückziehen und suchten einen Käufer, der Belegschaft und Standort erhält.',
   ],
   grow: [
-    'Die ersten Monate gehören dem Aufbau: erste Kunden gewinnen, Abläufe einrichten, ein kleines Team zusammenstellen.',
-    'Das Startkapital stammt aus den Einlagen der Gründer.',
-    'Noch ist vieles im Aufbau – jedes Quartal zeigt, ob das Geschäftsmodell trägt.',
-    'Aufträge aus {hq} und dem Umland sollen dem jungen Unternehmen eine sichere Grundlage geben.',
+    'Mit dem Kaufpreis gingen Anlagen, Vorräte, Verträge und die eingespielte Belegschaft an die neue Firma über.',
+    'Das Geld für die Übernahme stammt aus den Einlagen der Gründer.',
+    'Die neuen Eigentümer wollen den Betrieb modernisieren und mit eigenen Projekten neue Produkte auf den Markt bringen.',
+    'Jedes Quartal zeigt nun, ob die neue Führung aus dem soliden Bestand ein wachsendes Unternehmen machen kann.',
   ],
   close: [
     'Derzeit arbeiten rund {emp} Menschen für {name}.',
-    'Rund {emp} Beschäftigte bauen das Unternehmen in {hq} auf.',
+    'Rund {emp} Beschäftigte führen den Betrieb in {hq} unter neuer Leitung weiter.',
   ],
-  // Spielerfirmen: Meilensteine und Produkte kommen live aus dem Spielstand (firm.js storyFacts); hier nur Neutrales
-  steps: ['Gründung in {hq}', 'Eintragung ins Handelsregister von Wiborien'],
+  // Vorgeschichte des Vorgängers (Jahre zwischen {pyear} und {year}); Meilensteine der neuen Firma kommen live aus dem
+  // Spielstand (firm.js storyFacts), story.view stellt die Vorgeschichte davor
+  first: 'Gründung der {prev} in {hq}',
+  steps: ['Bezug eines eigenen Betriebsgeländes in {hq}', 'Erste Aufträge aus anderen Landesteilen Wiboriens', 'Ausbau der Fertigung und der Lagerflächen', 'Auszeichnung der Handelskammer Wiborien für Ausbildung', 'Neuordnung der Verwaltung'],
+  last: 'Übernahme der {prev} durch {name}',
 };
 
 /** Allgemeine Meilensteine (zusätzlich zu den Branchenschritten) */

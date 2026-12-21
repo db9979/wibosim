@@ -1554,10 +1554,135 @@ gegen Ehrlich, bei 50 Mio. € Kasse und zugleich 39 Mio. € Schulden je gierig
    Maßstab und Umsatz ändern (größerer Umsatz je Einlage, also kleineres KGV der Spielerfirmen) oder die Gründung zum
    Teil mit einem Darlehen der Gründerbank finanzieren; beides berührt Wert und Rangliste.
 2. **Firmenwert** ohne planmäßige Abschreibung braucht einen Werthaltigkeitstest (Abschreibung, wenn der Wert der Firma
-   unter das Eigenkapital fällt); bisher nicht umgesetzt.
+   unter das Eigenkapital fällt); umgesetzt in Abschnitt 22.
 3. **Firmengeschichte** (`story.js`) erzählt die Spielerfirma weiter als junges Unternehmen ohne Vorgeschichte (so
    von `firmgov.test.js` verlangt); zur Übernahme eines Mittelständlers passt eine kurze Vorgeschichte besser.
+   Umgesetzt in Abschnitt 22.
 4. **Firmenstufe „Startup“** (`firmgrowth.js`, Größenstufe nach Umsatz und Wert) heißt weiter so; die Rivalen-Beschreibung
    („…-Startup aus …“, `firmbot.js`) bleibt wegen `placemigrate.js`.
 5. **Reserve aus dem Börsengang** bleibt ungenutzt, bis Dividende, Rückkauf, Zukauf oder Verluste sie verbrauchen; ein
-   Beschluss „Reserve für Erweiterung freigeben“ wäre der nächste Schritt.
+   Beschluss „Reserve für Erweiterung freigeben“ wäre der nächste Schritt. Umgesetzt in Abschnitt 22.
+
+## 22. Paket 7 – Werthaltigkeitstest des Firmenwerts, Firmengeschichte als Übernahme, Reserve freigeben
+
+Drei offene Punkte aus Abschnitt 21 (2, 3 und 5). Schalter `firmAccWm` (mit Paket 6, Vorgabe an) für den Test; die
+Freigabe der Reserve und die Firmengeschichte brauchen keinen eigenen Schalter.
+
+### Werthaltigkeitstest (`firmacc.js impair6`, `accrules.WM_RULE`, `impairOf`)
+
+Der Geschäfts- oder Firmenwert aus der Übernahme (Abschnitt 21, Regel 1) wird nicht planmäßig abgeschrieben. Wie nach
+HGB (§ 253 Abs. 3, außerplanmäßige Abschreibung bei voraussichtlich dauernder Wertminderung) bzw. IFRS (IAS 36,
+Impairment-Test des Goodwill) wird er geprüft; die Regeln sind für das Spiel vereinfacht und erfunden:
+
+1. **Wann:** im Abschluss (`close4`, nach treasury5 und vor der Ergebnisverwendung) einmal je Geschäftsjahr zum
+   vierten Quartal (`jahr`), außer der Reihe nach `lossQ` = 2 Verlustquartalen in Folge (Ergebnis vor Steuern im
+   Hauptbuch, `verluste`) oder wenn der Wert der Firma um `drop` = 30 % unter dem Wert beim letzten Test liegt (beim
+   ersten Test: der Kaufpreis, also das Eigenkapital der Eröffnung; `wert`).
+2. **Vergleich:** Buchwert des Eigenkapitals im Hauptbuch (mit dem Firmenwert) gegen den **erzielbaren Betrag**: das
+   Höhere aus dem Wert der Firma heute (`econ.valueOf` × Aktien, die Bewertung des Spiels) und dem Mittel der Werte zu
+   den letzten `n` = 4 Abschlüssen (ein Geschäftsjahr; glättet Ausschläge des Kurses).
+3. **Betrag:** die ganze Lücke Buchwert − erzielbarer Betrag (dieser nie unter 0), höchstens der Firmenwert, und nur,
+   wenn die Lücke wesentlich ist (über `mat` = 5 % des Buchwerts). Nach der Buchung liegt das Eigenkapital also beim
+   erzielbaren Betrag oder darüber; die Wertminderung löst nie selbst eine Insolvenz aus.
+4. **Nie eine Zuschreibung** (wie § 253 Abs. 5 Satz 2 HGB und IAS 36.124 für den Goodwill).
+5. **Buchung:** `WM` (Aufwand „Wertminderung Firmenwert“) an `AV_IMM`, Art `einmal`, die Anlagen mit `keep` werden
+   anteilig gemindert (Vermerk `wm` je Anlage). Kein Geld; die Steuer rechnet mit dem Ergebnis ohne die Wertminderung
+   (`closeQuarter`: Goodwill-Abschreibung steuerlich nicht abzugsfähig – im Spiel vereinfacht). Die Wertminderung steht
+   im **berichteten** Ergebnis (`q.ni`, `q.wm`), nicht im bereinigten (`once`), also weder im Konsens noch im KGV.
+6. **Wert, Note und Bewertung unverändert:** Der Buchwert ist mit kleinem Gewicht Anker der Bewertung
+   (`bookAnchor`, Buchwert × übliches KBV). Damit der Abschluss den Wert nicht senkt, führt `pbRefWm` am Ende von
+   `close4` das übliche KBV im Verhältnis der Wertminderung nach (Buchwert × KBV bleibt gleich). Die Note rechnet
+   ihre Abschreibung-Näherung mit dem Eigenkapital vor der Wertminderung (`b.wmAdd`, `credit.js #earningsLedger`).
+   Kleiner Rest: Der Rahmen der Kreditlinie hängt am Eigenkapital (`rcfMax`), Messung: Wert ±0,005 %.
+7. **Meldungen:** Nachricht an die Inhaber (Anlass, erzielbarer Betrag, Buchwert, Betrag, „kostet kein Geld“), bei
+   notierten Firmen ein Eintrag in der Chronik (`corporate`).
+
+**Anzeige:** GuV-Zeile „Wertminderung Firmenwert“ nach den Abschreibungen; Gewinnbrücke mit eigener Zeile
+„Wertminderung Firmenwert“ (vertraulich und grob öffentlich, getrennt von den übrigen Sondereffekten); Bilanz: Karte
+„Werthaltigkeitstest Firmenwert“ (Firmenwert heute, Wertminderungen bisher, letzter Test mit Anlass und Ergebnis,
+Erklärung), im Anlagenspiegel „nach Wertminderung um …“ und „keine planmäßige Abschreibung, jährlicher
+Werthaltigkeitstest“. Ansicht `acc.wm`.
+
+**Missbrauch:** Die Wertminderung senkt nur Buchwert und berichtetes Ergebnis. Sie spart keine Steuer, kostet kein
+Geld, ändert weder Wert noch Note, und ohne Zuschreibung lässt sich kein Gewinn „zurückholen“. Günstiger wird danach
+nur, was am Eigenkapital hängt (Lobbykosten, Rahmen der Kreditlinie); siehe offene Punkte.
+
+### Firmengeschichte als Übernahme (`story.js`, `storydata.FIRM_STORY`)
+
+Die Vorlage erzählt die Spielerfirma nicht mehr als junges Unternehmen ohne Vorgeschichte, sondern als Neugründung zur
+Übernahme eines eingeführten, erfundenen Mittelständlers (`firmPrev`, fest je Kürzel): Name aus den erfundenen Marken
+(`{Marke} GmbH`, `{Marke} {Sitz} GmbH`, `{Marke}-Betriebe GmbH`, nie der Name der neuen Firma), gegründet 8 bis 30
+Jahre vor der Übernahme, ein bis zwei Schritte dazwischen. Gründungsgeschichte: Übernahme, Vorgeschichte des
+Vorgängers, Übergang von Anlagen und Belegschaft, Ausblick. Weiter verboten: Genossenschaft, Generationswechsel,
+Familienbetrieb, „Tradition“. `st.pre {name, year, milestones}`; die Ansicht stellt die Vorgeschichte vor die
+Meilensteine aus dem Spielstand und ergänzt die Gründung um „Übernahme der …“. Für das Sprachmodell: Daten mit
+`vorgaenger`, `vorgaengerGegruendet`, `uebernahmejahr`, `vorgeschichte`; erlaubte Jahre ab dem Gründungsjahr des
+Vorgängers; Anweisung „Übernahme eines eingeführten Mittelständlers, kein Startup aus der Garage“. `firmgov.test.js`
+prüft das (vorher: „keine Tradition, keine Genossenschaft“ für ein Startup). Im Offline-Bestand (`d-firma/netz.js`)
+heißt der Rang im Beispiel „im ersten Jahr“ statt „Neugründung“. Interne Schlüssel bleiben (`status: 'startup'`,
+Rivalen-Beschreibung „…-Startup aus …“ wegen `placemigrate.js`).
+
+### Reserve freigeben (`firmacc.resRelease`, Aktion `firmRes`)
+
+Vorstandsbeschluss in Finanzen → Finanzierung (Karte „Reserve aus dem Börsengang“, nur notiert, nur Gründer): 25, 50,
+75 oder 100 % der Reserve werden freigegeben, mit Erklärung und Rückfrage (nicht umkehrbar). Der Betrag bleibt in der
+Kasse, zählt aber nicht mehr als Reserve: Über der Mindestkasse bezahlt er im nächsten Abschluss zuerst Erweiterungen
+(statt eines Investitionskredits, Regel 4 und 5 aus Abschnitt 21) und tilgt Kredite, wie jede freie Kasse.
+Nettoschulden und Note sahen die Reserve schon vorher als Kasse (Abschnitt 21, Regel 4); daran ändert die Freigabe
+nichts. Vermerkt als Beschluss (`board`), Ansicht `acc.liq.p6.rel {sum, log}`. Die Simulation lässt Gierig und
+Anleihe + Pleite die ganze Reserve sofort nach dem Börsengang freigeben (Missbrauchsprobe).
+
+### Messung
+
+**Werthaltigkeitstest im Lauf** (Probe mit `econ.valueOf`, 8 Quartale, Seed 7, 10 Branchen): 3 von 9 Firmen mit
+Firmenwert abgeschrieben (Pharma 7,1, Grundstoffe 9,1 – der ganze Firmenwert –, Gesundheit 8,0 Mio. €), 0 Befunde
+der Invarianten, 0 Fehler in Haken. Seed 11 mit 20 Firmen: Wert der Firma meist 3 bis 8 % über dem Eigenkapital,
+je Quartal 2 bis 9 von 20 darunter; Wertminderungen bei 8 von 20 Firmen (1,5 bis 14,8 Mio. €). Wert der Aktie je
+Firma mit und ohne Test gleich bis auf 1 Tsd. € bei 46 Mio. € (`rcfMax`).
+
+**firmsim** (`--years 1 --per 2`, Seeds 1 bis 17, Stufe 5 mit 4b und Paket 6; gepaart je Seed, Abstand der mittleren
+Rendite gegen Ehrlich in Prozentpunkten). Drei Läufe: vorher (Stand vor Paket 7), nur Test (Paket 7 ohne die
+Freigabe durch die Bots) und nachher (Gierig und Anleihe + Pleite geben die ganze Reserve sofort nach dem
+Börsengang frei). Seed 3 läuft inzwischen durch.
+
+| Strategie | vorher | nur Test | nachher (mit Freigabe) |
+|---|---|---|---|
+| Gierig | −3,6 (8/17) / −2,8 (8,4) | −3,6 (8/17) / −3,7 (8,4) | −9,3 (6/17) / −3,8 (7,3) |
+| Holding | −1,7 (8/17) / −1,0 (5,9) | −6,6 (8/17) / −1,5 (5,9) | +2,7 (9/17) / −1,0 (8,4) |
+| Anleihe + Pleite | +2,7 (12/17) / +0,9 (4,4) | +2,7 (12/17) / +0,9 (4,4) | +7,1 (10/17) / +4,3 (6,2) |
+| Pump | 0,0 (9/17) / 0,0 (6,0) | 0,0 (9/17) / 0,0 (6,0) | −9,2 (6/17) / −5,1 (4,7) |
+| Vorsichtig | +6,4 (10/17) / −0,2 (6,4) | +6,4 (10/17) / −0,2 (6,4) | −4,2 (7/17) / −2,6 (5,8) |
+
+Je Zelle Median (Seeds besser als Ehrlich) / Mittel (SE). Ehrlich selbst: Median 0,0 / +0,0 / +0,2 %, Mittel
+−0,7 / −0,7 / +5,7 %.
+
+- **Test allein** ändert fast nichts: gepaart gegen vorher Gierig −0,9 (SE 0,9), Holding −0,5 (SE 0,5), alle anderen
+  Strategien und Ehrlich bitgleich. Die Wertminderung trifft wenige Firmen und ist kein Vorteil.
+- **Freigabe:** Gierig und Anleihe + Pleite halten danach rund 3 bis 4 statt 50 Mio. € Kasse und 21 bis 23 statt 37
+  bis 41 Mio. € Schulden (Tilgung aus der freien Kasse), Wachstum unverändert (0,13 bzw. 0,07). Der Lauf weicht dadurch
+  auch für Firmen ohne Freigabe ab (Ehrlich gepaart +6,4, SE 3,9 – Rauschen der geänderten Folge). Gegen Ehrlich ändert
+  sich Anleihe + Pleite um +3,4 Punkte (SE 5,9), Gierig um −0,1 (SE 7,2), also kein erkennbarer Vorteil. Auffällig:
+  Anleihe + Pleite wird nach der Freigabe öfter per Fusion übernommen (13 statt 3 von 34 Firmen; diese im Mittel
+  +17 %, die übrigen +5,6 %); siehe offene Punkte.
+- Pleiten (Insolvenz) 1 von 204 Firmen in jedem Lauf; 0 Fehler in Haken.
+
+### Prüfungen
+
+Vier Test-Shards 0 Fehler (2.420 Tests: 600, 607, 643, 570), `smoke.mjs --timeout 1200` „alles in Ordnung“,
+`soak.mjs --days 20 --seed 7` „Alle Invarianten erfüllt.“. `firmacc8.test.js`: Regel `impairOf`, Abschreibung nach
+Einbruch des Werts (Betrag, Anlagenspiegel, Ansicht, Zeile der Gewinnbrücke; Kasse und Verlustvortrag gleich wie ohne
+Test), keine Zuschreibung nach Erholung, Computerfirmen bitgleich mit und ohne Test, Freigabe der Reserve (Anteile,
+Fehler, nur Gründer, Ansicht, nicht umkehrbar). `firmgov.test.js`: Firmengeschichte als Übernahme.
+
+### Offene Punkte nach Abschnitt 22
+
+1. **Am Eigenkapital hängende Größen:** Lobbykosten und der Rahmen der Kreditlinie (`rcfMax`) richten sich nach dem
+   Eigenkapital und sinken mit einer Wertminderung leicht. Messbar war das nicht (Wert ±0,005 %), bleibt aber zu beobachten.
+2. **Bilder der Gründung** (`imagefirm.js`, Stufe 0) zeigen weiter einen kleinen Anfang (Werkstatt/Garage); zur
+   Übernahme eines Mittelständlers passten Bilder eines bestehenden Betriebs besser.
+3. **Firmenstufe „Startup“** (`firmgrowth.js`) heißt weiter so (Abschnitt 21, Punkt 4).
+4. **Fusion nach der Freigabe:** In firmsim wird Anleihe + Pleite nach der Freigabe öfter per Fusion übernommen
+   (13 statt 3 von 34). Ein Vorteil gegen Ehrlich ist nicht messbar (+3,4 Punkte, SE 5,9); mit mehr Seeds oder Jahren
+   nachmessen, ob eine Firma mit wenig Kasse als Ziel der Fusionen (`npchooks.weakness`) zu billig wirkt.
+5. **Erzielbarer Betrag** ist die Bewertung des Spiels (Kursniveau der Branche); ein eigener Barwert der geplanten
+   Zahlungen (Nutzungswert nach IAS 36) wäre genauer, braucht aber eine Planung über mehrere Jahre.

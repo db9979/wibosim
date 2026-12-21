@@ -89,6 +89,23 @@ function yearsFor(d, lo, hi, k, slot) {
 
 // ---------------------------------------------------------------- Vorlage
 /**
+ * Vorgänger einer Spielerfirma (Paket 7): erfundener Mittelständler, deterministisch je Kürzel. {name, year, milestones}:
+ * Gründung des Vorgängers 8 bis 30 Jahre vor der Übernahme, ein bis zwei Schritte dazwischen, die Übernahme im Gründungsjahr.
+ */
+export function firmPrev(info, fy) {
+  const d = dice(`${info.symbol}|prev`);
+  const hq = info.hq || 'Wiborien';
+  const brand = d.pick(BRANDS.filter((b) => !String(info.name ?? '').includes(b)), 'brand');
+  const name = fill(d.pick(FIRM_STORY.prev, 'name'), { brand, hq });
+  const year = fy - 8 - d.at('age', 23);
+  const v = { prev: name, hq, name: info.name };
+  const n = 1 + d.at('n', 2);
+  const yrs = yearsFor(d, year + 2, fy - 2, n, 'y');
+  const steps = d.pickN(FIRM_STORY.steps, n, 'st');
+  const milestones = [{ year, text: fill(FIRM_STORY.first, v) }, ...yrs.map((y, i) => ({ year: y, text: fill(steps[i], v) })), { year: fy, text: fill(FIRM_STORY.last, v) }];
+  return { name, year, milestones };
+}
+/**
  * Vorlage (ohne Modell) aus Bausteinen. info: {symbol, name, sector, hq, founded, employees, desc?, kind: 'start'|'ipo'|'spinoff',
  * parent?: {symbol, name, founded, unit, unitDesc}, rev?}. Deterministisch je Kürzel (und rev).
  */
@@ -122,15 +139,17 @@ export function templateStory(info, year = nowYear()) {
   st.short = info.kind === 'start' && info.desc ? cleanText(info.desc, 260) : fill(d.pick(sec.short, 'short'), v);
   st.model = fill(d.pick(sec.model, 'model'), v);
   if (info.playerFirm) {
-    // junge Spielerfirma: gegründet im laufenden Jahr, keine Vorgeschichte (FIRM_STORY)
+    // Spielerfirma (Paket 7): neu gegründet, um einen eingeführten, erfundenen Mittelständler zu übernehmen (FIRM_STORY).
+    // Die Vorgeschichte des Vorgängers liegt vor dem Gründungsjahr; Meilensteine der neuen Firma kommen live (storyFacts).
     const fy = Number.isFinite(info.founded) ? info.founded : year;
-    const fv = { ...v, year: fy };
+    const pv = firmPrev(info, fy);
+    const fv = { ...v, year: fy, prev: pv.name, pyear: pv.year };
     const grow2 = d.pickN(FIRM_STORY.grow, 2, 'fgrow');
-    st.founding = [fill(d.pick(FIRM_STORY.open, 'fopen'), fv), fill(grow2[0], fv), fill(grow2[1], fv), fill(d.pick(FIRM_STORY.close, 'fclose'), fv)].join(' ');
-    const steps = [FIRM_STORY.steps[0], ...d.pickN(FIRM_STORY.steps.slice(1), Math.max(1, k - 2), 'fsteps')];
-    st.milestones = steps.map((t) => ({ year: Math.max(fy, Math.min(year, fy)), text: fill(t, fv) }));
+    st.founding = [fill(d.pick(FIRM_STORY.open, 'fopen'), fv), fill(d.pick(FIRM_STORY.hist, 'fhist'), fv), fill(grow2[0], fv), fill(grow2[1], fv), fill(d.pick(FIRM_STORY.close, 'fclose'), fv)].join(' ');
+    st.pre = { name: pv.name, year: pv.year, milestones: pv.milestones };
+    st.milestones = pv.milestones;
     st.chances = d.pickN(sec.chances, 2, 'ch').map((x) => fill(x, v));
-    st.risks = [fill('Als junges Unternehmen hängt {name} an wenigen Kunden und muss sich erst beweisen.', v), fill(d.pick(sec.risks, 'ri'), v)];
+    st.risks = [fill('Nach der Übernahme muss die neue Führung von {name} das Vertrauen der Stammkunden und der Belegschaft erst gewinnen.', v), fill(d.pick(sec.risks, 'ri'), v)];
     st.products = [];   // Produkte entstehen erst aus Projekten (live aus dem Spielstand, story.view)
     return st;
   }
@@ -582,7 +601,11 @@ export class Story {
     const live = this.g.firm?.storyFacts?.(String(sym ?? ''));
     if (live) {
       pub.products = live.products;
-      pub.milestones = live.milestones;
+      // Vorgeschichte des übernommenen Vorgängers (Paket 7) vor den Meilensteinen aus dem Spielstand
+      // (ohne den Übernahme-Schritt der Vorlage: die Gründung aus dem Spielstand nennt die Übernahme)
+      const pre = st.pre?.name ? st.pre.milestones.filter((m) => !(m.year >= (live.milestones[0]?.year ?? Infinity))) : [];
+      const ms = live.milestones.map((m, i) => (i === 0 && pre.length && /^Gründung in /.test(m.text) ? { ...m, text: `${m.text}, Übernahme der ${st.pre.name}` } : m));
+      pub.milestones = [...pre, ...ms];
       const emp = intDe(live.employees ?? 0);
       const fix = (t) => (typeof t === 'string' ? t.replace(/\b(rund|etwa|gut|knapp)\s+[\d.]+\s+(Menschen|Beschäftigte|Mitarbeitende|Mitarbeiter(?:innen)?)/gi, `$1 ${emp} $2`) : t);
       pub.founding = fix(pub.founding);
@@ -724,14 +747,16 @@ export class Story {
     const parent = parentSym ? g.stocks.get(parentSym) : null;
     const founded = Number.isFinite(src.founded) ? src.founded : (sp ? year : year - 10);
     const hq = src.hq ?? parent?.hq ?? 'Wiborien';
-    const minYear = st.kind === 'spinoff' && Number.isFinite(parent?.founded) ? Math.min(parent.founded, founded) : founded;
+    // Spielerfirma (Paket 7): Vorgeschichte des übernommenen Vorgängers (aus der Vorlage; ältere Stände neu berechnet)
+    const pre = pf ? (st.pre?.name ? st.pre : firmPrev({ symbol: sym, name: src.name, hq: src.hq }, founded)) : null;
+    const minYear = st.kind === 'spinoff' && Number.isFinite(parent?.founded) ? Math.min(parent.founded, founded) : pre ? Math.min(pre.year, founded) : founded;
     const facts = {
       firma: src.name, kuerzel: sym, branche: SECTORS[src.sector]?.name ?? src.sector, sitz: hq, gruendungsjahr: founded,
       mitarbeiter: intDe(src.employees ?? 0), heute: year, art: st.kind === 'ipo' ? 'Börsengang (Zeichnung läuft)' : st.kind === 'spinoff' ? 'Abspaltung' : 'an der Börse notiert',
       kurzbeschreibungBisher: st.kind === 'start' && s?.desc ? s.desc : st.short,
       jahreErlaubt: `${minYear} bis ${year}`,
     };
-    if (pf) Object.assign(facts, { art: `junge Gründerfirma eines Spielers (gegründet ${pf.founded})`, kurzbeschreibungBisher: pf.desc, produkte: g.firm?.storyFacts?.(sym)?.products?.join('; ') || 'noch keine – Produkte entstehen erst aus Projekten; keine Produkte oder Marken erfinden' });
+    if (pf) Object.assign(facts, { art: `Firma eines Spielers, ${pf.founded} gegründet, um den Betrieb eines eingeführten Mittelständlers zu übernehmen`, vorgaenger: pre.name, vorgaengerGegruendet: pre.year, uebernahmejahr: founded, vorgeschichte: pre.milestones.map((m) => `${m.year}: ${m.text}`).join('; '), kurzbeschreibungBisher: pf.desc, produkte: g.firm?.storyFacts?.(sym)?.products?.join('; ') || 'noch keine – Produkte entstehen erst aus Projekten; keine Produkte oder Marken erfinden' });
     if (st.kind === 'spinoff') Object.assign(facts, { mutter: st.parent?.name ?? parent?.name ?? parentSym, mutterGegruendet: parent?.founded ?? null, sparte: st.parent?.unit ?? sp?.unit ?? null, abspaltungsjahr: founded });
     const keep = new Set([sym, parentSym].filter(Boolean));
     const forbid = [];
@@ -755,8 +780,8 @@ export class Story {
     const inst = MINISTRIES.map((m) => m.name).join(', ');
     const spin = ctx.kind === 'spinoff' ? ' Die Firma ist aus einer Sparte der Mutterfirma hervorgegangen: Erzähle die gemeinsamen Wurzeln, wie die Sparte im Konzern wuchs und warum sie im Abspaltungsjahr eigenständig wurde.' : '';
     const ipoTxt = ctx.kind === 'ipo' ? ' Die Firma kündigt gerade ihren Börsengang an; der letzte Meilenstein darf die Ankündigung im laufenden Jahr sein.' : '';
-    // Spielerfirma: ein junges Startup – keine Vorgeschichte als Traditionsbetrieb, keine Genossenschaft, kein Generationswechsel
-    const firmTxt = ctx.playerFirm ? ' Die Firma ist ein junges Startup, gerade erst gegründet: erzähle keine lange Vorgeschichte (kein Traditionsbetrieb, keine Genossenschaft, kein Generationswechsel, keine Familienunternehmen-Tradition). Alle Meilensteine liegen im Gründungsjahr oder danach. Produkte nur aus den Daten; gibt es keine, ist „produkte“ eine leere Liste.' : '';
+    // Spielerfirma (Paket 7): Übernahme eines erfundenen Mittelständlers – Vorgeschichte ja, aber keine Genossenschaft, kein Generationswechsel
+    const firmTxt = ctx.playerFirm ? ' Die Firma wurde im Gründungsjahr neu gegründet, um den Betrieb eines eingeführten Mittelständlers (Vorgänger in den Daten) zu übernehmen: Erzähle kurz die Vorgeschichte des Vorgängers seit dessen Gründungsjahr und dann die Übernahme durch die neuen Eigentümer. Kein Startup aus der Garage, keine Genossenschaft, kein Generationswechsel, keine Familiengeschichte, keine Personennamen. Meilensteine nur aus der Vorgeschichte in den Daten oder im Gründungsjahr und danach. Produkte nur aus den Daten; gibt es keine, ist „produkte“ eine leere Liste.' : '';
     const cur = this.by[sym];
     // Beispiel für Form und Ton: die Vorlage dieser Firma aus dem Spiel (ohne Millionenzahlen)
     const example = cur ? JSON.stringify(storyJson(cur, ctx.playerFirm)) : null;
