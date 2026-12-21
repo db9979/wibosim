@@ -494,7 +494,7 @@ export function lobbyPay(F, pf, { title, dir, sector }) {
   const g = F.g;
   const s = F.stockOf(pf);
   if (!s?.fund?.bs) throw new Error('Firma nicht gefunden');
-  const cost = Math.max(0, M.LOBBY_COST * Math.max(0, s.fund.bs.eq));
+  const cost = Math.max(0, M.lobbyCostOf(s.fund.bs));
   const pay = () => { ACC.asBook(() => g.credit?.onPayout(s, cost), { why: 'lobby', konto: 'SBA' }); F.cashNote?.(pf, 'lobby', -cost); };
   if (pf.status === 'listed') g.econ.revalue(pay); else pay();
   pf.rep = clamp((pf.rep ?? 60) - 5, 0, 100);

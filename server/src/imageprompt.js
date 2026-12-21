@@ -538,13 +538,13 @@ const HQ_HEIGHT_EN = {
  */
 export const HQ_STYLES = {
   garage: [
-    { t: 'a detached 1960s bungalow with a low hipped roof', mat: 'masonry', roof: false },
-    { t: 'a two-storey family house with a steep tiled gable roof', mat: 'masonry', roof: false },
-    { t: 'a white cubic modernist family house with a flat roof', mat: null, roof: false },
-    { t: 'the end house of a row of brick terraced houses with a pitched roof', mat: null, roof: false },
-    { t: 'an old rendered farmhouse with a large tiled roof', mat: null, roof: false },
-    { t: 'a timber-clad family house with a shallow pitched roof', mat: null, roof: false },
-    { t: 'a semi-detached 1930s house with a hipped roof and a bay window', mat: 'masonry', roof: false },
+    { t: 'a two-storey 1970s office and workshop building with a flat roof and long ribbon windows', mat: 'masonry', roof: false },
+    { t: 'an older red-brick workshop building with tall steel-framed windows and a small two-storey office wing', mat: null, roof: false },
+    { t: 'a single-storey 1980s commercial building with a low-pitched roof and a small office at the front', mat: 'masonry', roof: false },
+    { t: 'a two-storey office house with a hipped roof in front of a low workshop hall', mat: 'masonry', roof: false },
+    { t: 'a 1960s workshop building with a sawtooth roof and an adjoining small office block', mat: null, roof: false },
+    { t: 'a modest two-storey commercial building clad in metal panels with a flat roof', mat: 'light', roof: false },
+    { t: 'a former farm building converted decades ago into a small works, with a large tiled roof', mat: null, roof: false },
   ],
   klein: [
     { t: 'a {h} late-19th-century townhouse with ornate window surrounds, converted into offices', mat: 'masonry' },
@@ -602,7 +602,7 @@ export const HQ_STYLES = {
 };
 /** Vordergrund (Umgebung direkt am Haus) je Bauform; bg: nur mit diesen Hintergründen (am Wasser, am Hang) */
 const HQ_FORE_EN = {
-  garage: [{ t: 'on a quiet residential street with front gardens' }, { t: 'at the end of a cul-de-sac' }, { t: 'on the edge of a village with fields behind' }, { t: 'on a leafy street with parked cars' }],
+  garage: [{ t: 'in a small business park at the edge of a town' }, { t: 'on a quiet commercial street with older workshops' }, { t: 'on the edge of a village with fields behind' }, { t: 'on a side street with parked cars' }],
   low: [{ t: 'seen across a tree-lined street' }, { t: 'with a parking lot in front' }, { t: 'on a quay by the water', bg: ['fluss', 'kanal', 'hafen', 'bucht'] }, { t: 'facing an open paved plaza' }, { t: 'on a gentle hillside', bg: ['huegel', 'weinberge', 'berge'] },
     { t: 'with a small park and benches in front' }, { t: 'at a busy crossroads with cyclists' }, { t: 'behind a low wall and a hedge' }],
   werk: [{ t: 'with a large industrial yard and parked trucks' }, { t: 'with a staff parking lot and a gatehouse' }, { t: 'beside a railway siding with freight wagons' }, { t: 'on a canal quay with a loading crane', bg: ['kanal', 'hafen'] }],
@@ -611,7 +611,7 @@ const HQ_FORE_EN = {
 };
 /** Hintergrund (Umgebung, BG_EN) je Bauform, wenn der Vordergrund keinen verlangt */
 const HQ_BG = {
-  garage: ['vorstadt', 'huegel', 'felder', 'seewald', 'weinberge'],
+  garage: ['vorstadt', 'felder', 'huegel', 'weinberge', 'fluss'],
   klein: ['altstadt', 'vorstadt', 'kanal', 'fluss', 'promenade', 'huegel'],
   buero: ['skyline', 'vorstadt', 'bankenviertel', 'altstadt', 'huegel', 'felder', 'berge'],
   werk: ['industrie', 'hafen', 'felder', 'steinbruch', 'vorstadt', 'berge'],
@@ -620,7 +620,7 @@ const HQ_BG = {
 };
 /** Kamerastandpunkt */
 const HQ_CAMERA_EN = {
-  garage: ['view from the street across the front garden', 'corner view from the pavement', 'slightly elevated view from across the street'],
+  garage: ['view from the street across the yard', 'corner view from the pavement', 'slightly elevated view from across the street'],
   low: ['frontal architectural view from across the street', 'corner view showing two facades', 'slightly elevated view from a neighbouring building', 'street-level view from the pavement', 'angled view from the far side of the forecourt'],
   turm: ['low-angle view from the foot of the tower', 'corner view from across a wide street', 'elevated view from a neighbouring building showing the full height', 'distant view across open space showing the whole tower'],
 };
@@ -650,7 +650,7 @@ const HQ_STATE_EN = {
   normal: '',
   krise: 'The company is in crisis: scaffolding with grey safety netting covers part of the facade, many windows are dark, the forecourt is empty.',
   bau: 'Next to the building an extension is under construction: a tall tower crane, a concrete building shell with scaffolding and a construction fence.',
-  bauKlein: 'Next to the house an extension is under construction: a small mobile crane, a concrete building shell and a construction fence.',
+  bauKlein: 'Next to the buildings an extension is under construction: a small mobile crane, a concrete building shell and a construction fence.',
 };
 /** Zustand zu {crisis, build}: Krise geht vor Baustelle */
 export const hqState = (f) => (f?.crisis ? 'krise' : f?.build ? 'bau' : 'normal');
@@ -696,9 +696,10 @@ export function hqLook(sym, sector, stage) {
     if (!/entrance/.test(detail) && !/entrance/.test(style.t)) parts.push(`entered through ${hqPick(sym, `eingang|${kind}`, kind === 'turm' ? HQ_ENTRY_EN.slice(0, 4) : HQ_ENTRY_EN)}`);
   } else {
     if (material) parts.push(`with walls of ${material}`);
-    const shed = hqPick(sym, 'werkstatt', ['an attached flat-roofed garage', 'a detached double garage', 'a converted barn workshop', 'a timber workshop shed']);
-    const drive = hqPick(sym, 'zufahrt', ['a concrete driveway', 'a gravel driveway', 'a cobbled yard']);
-    parts.push(`and next to it ${shed} whose wide door stands open, showing a workbench, shelves with boxes and a computer screen inside, ${drive} in front`);
+    // Stufe 0 (Schlüssel „garage“): Betrieb eines eingeführten kleinen Mittelständlers, etwas in die Jahre gekommen
+    const shed = hqPick(sym, 'werkstatt', ['a low workshop hall of corrugated metal', 'a small brick production hall', 'a single-storey workshop hall with skylights', 'a small storage and workshop hall']);
+    const drive = hqPick(sym, 'zufahrt', ['an asphalt yard with a few staff cars and a delivery van', 'a paved yard with stacked pallets', 'a small yard with a company van and staff cars']);
+    parts.push(`and beside it ${shed} whose wide roller door stands open, showing workbenches, machines and shelves inside, ${drive} in front; the premises look somewhat dated but well kept`);
   }
   if (detail) parts.push(`with ${detail}`);
   const fores = HQ_FORE_EN[kind === 'garage' || kind === 'werk' || kind === 'turm' || kind === 'campus' ? kind : 'low'];

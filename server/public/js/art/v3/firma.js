@@ -1,7 +1,7 @@
 // Stufe 3: Firmensitz einer Firma (Meine Firma > Übersicht, Firmenporträt, öffentliche Firmenansicht) als 3D-Motiv in
 // der Kulisse der Nachrichtenbilder: dieselbe Kamera, dasselbe Licht nach Tageszeit und Wetter, dieselben Bauteile
 // (motive.js office/hqItems/factoryItems, szenen.js Kran und Rohbau, bauten.js Wohnhaus, core.js Bäume und Menschen).
-// Das Gebäude wächst mit der Stufe (0 Garage, 1 kleines Büro, 2 Bürohaus, 3 Hochhaus, 4 Campus) und folgt der Branche
+// Das Gebäude wächst mit der Stufe (0 kleiner Betrieb (Schlüssel „garage“), 1 kleines Büro, 2 Bürohaus, 3 Hochhaus, 4 Campus) und folgt der Branche
 // (Industrie, Auto, Chemie, Verteidigung, Logistik ab Stufe 2: Werk mit Halle, Schornstein und Tor; Banken und
 // Immobilien: Bankhaus). Baustil, Fassade, Seite und Beiwerk kommen fest aus dem Startwert der Firma, Tageszeit und
 // Wetter ändern nur das Licht, nicht den Aufbau. Laufende Projekte zeigen einen Turmdrehkran mit Rohbau, eine Krise
@@ -11,9 +11,9 @@ import { rng } from '../rng.js';
 import { planScene } from '../scene.js';
 import { mix, darken, n, dq, P, R, Ln, O, glow, streetTree, human } from './core.js';
 import { building } from './bauten.js';
-import { solid, shadowBox, rq, mastFlag, textAt } from './bau3.js';
+import { solid, shadowBox, rq, mastFlag, textAt, crate } from './bau3.js';
 import { office, brandOn, withMirror, hqItems, factoryItems } from './motive.js';
-import { towerCrane, shell, seg } from './szenen.js';
+import { towerCrane, shell, seg, van, worker } from './szenen.js';
 import { bikes } from './platz.js';
 import { planter } from './stadt.js';
 import { spot } from './film.js';
@@ -23,7 +23,7 @@ const WERK = new Set(['industry', 'auto', 'materials', 'defense', 'logistics']);
 /** Branchen mit Bankhaus statt Glasturm */
 const BANK = new Set(['banks', 'realestate']);
 const TOD = { morgen: 'dawn', tag: 'day', abend: 'dusk', nacht: 'night' };
-export const FIRM_STAGES = ['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'];
+export const FIRM_STAGES = ['Kleiner Betrieb', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'];
 
 /** Art des Sitzes zu Stufe und Branche */
 export function firmKind(f) {
@@ -34,7 +34,7 @@ export function firmKind(f) {
 }
 
 /** Bezeichnung der Art des Sitzes (Steckbrief, Bildbeschreibung): dieselbe Quelle wie das Bild */
-const KIND_LBL = { garage: 'Garage', klein: 'Kleines Büro', buero: 'Bürohaus', turm: 'Hochhaus', campus: 'Campus', werk: 'Werk mit Verwaltung' };
+const KIND_LBL = { garage: 'Kleiner Betrieb', klein: 'Kleines Büro', buero: 'Bürohaus', turm: 'Hochhaus', campus: 'Campus', werk: 'Werk mit Verwaltung' };
 export const firmKindLabel = (f) => KIND_LBL[firmKind(f)] ?? FIRM_STAGES[Math.max(0, Math.min(4, f?.stage | 0))];
 
 /** Umgebung des Sitzes je Art (erster Zug aus dem Startwert der Firma) */
@@ -81,7 +81,7 @@ export function firmPlan(o = {}) {
 function traits(p, r) {
   const t = r.fork('merkmale');
   return {
-    side: t.sign(),                                                     // Seite für Kran, Garage, Fahnen
+    side: t.sign(),                                                     // Seite für Kran, Werkhalle, Fahnen
     kind: t.pick(['band', 'stein', 'glas', 'band']),                    // Fassade des Bürohauses
     small: t.pick(['stein', 'band', 'stein']),                          // Fassade des kleinen Büros
     house: t.pick(['#e8dcc4', '#d8cbb0', '#e4e0d6', '#c9b79a', '#dfd3c2', '#b8a58a']),
@@ -92,79 +92,110 @@ function traits(p, r) {
 /** Fahnen in Firmenfarbe und Weiß */
 const flagCol = (tr, i) => (i % 2 ? '#f2efe6' : tr.band);
 
-// ---------------------------------------------------------------------------------------------- Garage (Stufe 0)
+// ---------------------------------------------------------------------------------------------- kleiner Betrieb (Stufe 0)
 /**
- * Gründung in der Garage: Wohnhaus mit Satteldach, daneben die Garage mit offenem Sektionaltor; drinnen Werkbank,
- * Regale und Bildschirm unter einer Leuchtstoffröhre, das Firmenschild über dem Tor. Einfahrt aus Beton, Fahrräder,
- * Hecke und Baum im Garten.
+ * Übernommener kleiner Betrieb (bis Paket 8: Gründung in der Garage; Schlüssel „garage“ bleibt): zweigeschossiger
+ * Bürotrakt mit Flachdach (Putz oder Klinker, etwas in die Jahre gekommen), daneben eine Werkhalle aus Trapezblech mit
+ * offenem Rolltor; drinnen Regale, Werkbank, eine Maschine und Leuchtstoffröhren, das Firmenschild über dem Tor. Hof aus
+ * Asphalt mit Lieferwagen und Palette, ein Rasenstreifen mit Hecke vor dem Büro, zwei bis drei Beschäftigte.
  */
 function garageItems(c, p, pl, r, sc, tr) {
   const sd = tr.side, X0 = pl.X - sd * 2.5, Z0 = pl.Z, Y = pl.Y, items = [];
-  const gw = 6.6, hw = 9;
-  const gx0 = sd > 0 ? X0 + 0.6 : X0 - 0.6 - gw, gx1 = gx0 + gw;
+  const gw = 11, hw = 9.5;
+  const gx0 = sd > 0 ? X0 - 1.5 : X0 + 1.5 - gw, gx1 = gx0 + gw;
   const hx0 = sd > 0 ? gx0 - hw : gx1, hx1 = hx0 + hw;
-  const house = { x0: hx0, x1: hx1, z0: Z0 + 1.6, z1: Z0 + 10.5, h: 5.4, kind: 'haus', col: tr.house, gable: 3.2, Y };
-  items.push({ z: house.z0, f: withMirror(c, sc, () => building(c, house, r.fork('haus')), Y, house.z0) });
-  // Garage: Flachdach mit Attika, Tor offen (Torblatt oben unter der Decke), Licht innen
-  const gh = 3.0, oy = 2.35, ox0 = gx0 + 0.45, ox1 = gx1 - 0.45, zg = Z0, zb = Z0 + 6.5;
+  // Bürotrakt: zwei Geschosse, Flachdach; Klinker (Speicher) oder Putz in der Hausfarbe
+  const brick = tr.small === 'stein';
+  const house = { x0: hx0, x1: hx1, z0: Z0 + 1.2, z1: Z0 + 10.5, h: 6.9, kind: brick ? 'speicher' : 'buero', ...(brick ? {} : { col: tr.house, mat: 'putz' }), Y };
+  items.push({ z: house.z0, f: withMirror(c, sc, () => {
+    let s = building(c, house, r.fork('haus'));
+    // Eingang mit kleinem Vordach in der Firmenfarbe
+    const dx = sd > 0 ? hx1 - 2.4 : hx0 + 2.4;
+    s += rq(c, dx - 0.6, Y + 0.05, dx + 0.6, Y + 2.2, house.z0 - 0.02, c.air('#3a3f46', house.z0));
+    s += solid(c, dx - 1.2, dx + 1.2, Y + 2.35, Y + 2.55, house.z0 - 1.1, house.z0, darken(tr.band, 0.05), { snow: true });
+    return s;
+  }, Y, house.z0) });
+  // Werkhalle: Trapezblech, Tor offen (Torblatt oben eingerollt), Licht innen
+  const gh = 5.4, oy = 4.1, ow = 5.2, oc = (gx0 + gx1) / 2 + sd * 0.6, ox0 = oc - ow / 2, ox1 = oc + ow / 2, zg = Z0, zb = Z0 + 10;
+  const metal = tr.small === 'band' ? '#c3c7c2' : '#b7bec4';
   const night = c.T.night || c.T.lamps, ir = r.fork('innen');
   items.push({ z: zg, f: withMirror(c, sc, () => {
-    c.foot('Garage', (gx0 + gx1) / 2, Y, zg);
+    c.foot('Werkhalle', (gx0 + gx1) / 2, Y, zg);
     shadowBox(c, gx0, gx1, zg, zb, gh, Y);
-    let s = solid(c, gx0, gx1, Y, Y + gh, zg, zb, tr.house, { mat: 'putz', face: (nm, F, w, h, nv, Z) => (nm === 'front' ? P(F.q(0, h - 0.35, w, h), c.air(darken(tr.house, 0.22), Z)) : '') });
-    // Innenraum: Rückwand, Boden, Seitenwände in der Öffnung (dunkel, vom Licht innen aufgehellt)
+    let s = solid(c, gx0, gx1, Y, Y + gh, zg, zb, metal, { face: (nm, F, w, h, nv, Z) => {
+      if (nm === 'top') return '';
+      // senkrechte Sicken des Trapezblechs, Attika und Sockel, etwas Patina
+      let rib = '';
+      if (c.sx(0.4, Z) > 1.4) for (let x = 0.2; x < w; x += 0.4) { const a = F.pt(x, 0.5), b = F.pt(x, h - 0.4); rib += `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`; }
+      return Ln(rib, c.air(darken(metal, 0.16), Z), Math.max(0.4, c.sx(0.05, Z)), O(0.7)) + P(F.q(0, h - 0.4, w, h), c.air(darken(metal, 0.28), Z)) + P(F.q(0, 0, w, 0.5), c.air('#8a8680', Z)) + P(F.q(0, 0.5, w, 1.6), '#6a6256', O(0.08));
+    } });
+    // Innenraum: Rückwand und Boden in der Öffnung (dunkel, vom Licht innen aufgehellt)
     const light = night ? 1 : 0.55;
     const wall = c.air(mix('#4a4640', '#f0e2c0', 0.25 * light), zg, 0.5), deep = c.air(mix('#2a2826', '#d8c8a0', 0.18 * light), zg, 0.5);
     const a = c.p(ox0, Y + oy, zg), b = c.p(ox1, Y, zg);
     s += R(a[0], a[1], b[0] - a[0], b[1] - a[1], c.lgu([[0, wall], [0.75, deep], [1, c.air('#5a5650', zg, 0.5)]], 0, a[1], 0, b[1]));
-    // Regale an der Rückwand (Kisten, Ordner), Werkbank mit Bildschirm, Lampe unter der Decke
-    const back = zg + 5.8, q = (x0, y0, x1, y1) => { const u = c.p(x0, Y + y1, back), v = c.p(x1, Y + y0, back); return `M${n(u[0])} ${n(u[1])}H${n(v[0])}V${n(v[1])}H${n(u[0])}z`; };
+    // Regale an der Rückwand (Kisten), Werkbank mit Bildschirm, eine Maschine, Röhren unter der Decke
+    const back = zg + 9.2, q = (x0, y0, x1, y1) => { const u = c.p(x0, Y + y1, back), v = c.p(x1, Y + y0, back); return `M${n(u[0])} ${n(u[1])}H${n(v[0])}V${n(v[1])}H${n(u[0])}z`; };
     let shelf = '', box = '';
-    const sx0 = ox0 + 0.4, sx1 = sx0 + 1.6;
-    for (const y of [0.5, 1.1, 1.7]) { shelf += q(sx0, y, sx1, y + 0.05); for (let x = sx0 + 0.05; x < sx1 - 0.3; x += ir.range(0.25, 0.45)) box += q(x, y + 0.05, x + ir.range(0.18, 0.3), y + ir.range(0.25, 0.45)); }
+    const sx0 = ox0 + 0.3, sx1 = sx0 + 2.2;
+    for (const y of [0.5, 1.2, 1.9, 2.6]) { shelf += q(sx0, y, sx1, y + 0.05); for (let x = sx0 + 0.05; x < sx1 - 0.3; x += ir.range(0.25, 0.45)) box += q(x, y + 0.05, x + ir.range(0.18, 0.3), y + ir.range(0.25, 0.5)); }
     s += P(shelf, c.air('#8a8276', back, 0.5)) + P(box, c.air(ir.pick(['#b8905a', '#3f6d96', '#c8c0b0', '#8c3a2f']), back, 0.5), O(0.9));
-    const bx0 = ox1 - 2.6, bx1 = ox1 - 0.4;
+    const bx0 = ox1 - 2.4, bx1 = ox1 - 0.3;
     s += P(q(bx0, 0.85, bx1, 0.92) + q(bx0 + 0.1, 0, bx0 + 0.18, 0.85) + q(bx1 - 0.18, 0, bx1 - 0.1, 0.85), c.air('#6a5a48', back, 0.5));
-    const ms = q(bx0 + 0.5, 0.95, bx0 + 1.2, 1.4);
-    s += P(ms, '#1c2028') + P(q(bx0 + 0.55, 1.0, bx0 + 1.15, 1.36), night ? '#9fc4f0' : '#6a8cb0', O(0.9));
-    if (night) { const m = c.p(bx0 + 0.85, Y + 1.2, back); s += glow(c, m[0], m[1], c.sx(0.9, back), '#9fc4f0', '#e8f2ff', 0.35); }
-    const tube = c.p((ox0 + ox1) / 2, Y + oy - 0.12, zg + 2.5), tw = c.sx(1.3, zg + 2.5);
-    s += R(tube[0] - tw / 2, tube[1] - 1, tw, Math.max(1.5, c.sx(0.06, zg)), '#fbf6e6');
-    if (night) s += glow(c, tube[0], tube[1] + c.sx(0.6, zg), c.sx(3.2, zg), '#fff2cc', '#fffbe8', 0.55);
-    // Torblatt hochgefahren unter der Decke (sichtbare Unterkante), Laibung
-    s += rq(c, ox0, Y + oy - 0.32, ox1, Y + oy, zg + 0.25, c.air('#d8d6d0', zg, 0.7)) + rq(c, ox0, Y + oy - 0.34, ox1, Y + oy - 0.3, zg + 0.24, c.air('#8a8880', zg, 0.7));
-    s += Ln(seg(c, [ox0, Y, zg], [ox0, Y + oy, zg]) + seg(c, [ox1, Y, zg], [ox1, Y + oy, zg]), c.air(darken(tr.house, 0.35), zg), Math.max(0.6, c.sx(0.08, zg)));
-    if (night) c.lights.push([c.p((ox0 + ox1) / 2, Y + 1.2, zg)[0], c.p(0, Y + 1.2, zg)[1], c.p(0, Y, zg)[1], '#fff2cc']);
-    // Firmenschild über dem Tor (Logo und Kürzel auf heller Tafel), sonst Hausnummer
-    const ls = Math.min(1.15, (gh - oy) * 1.35);
-    s += brandOn(c, p, (gx0 + gx1) / 2 + sd * 1.4, Y + oy + (gh - oy) * 0.48, zg - 0.03, ls, r.fork('logo'), 'rgba(250,250,248,.94)');
+    const ms = q(bx0 + 0.5, 0.95, bx0 + 1.1, 1.35);
+    s += P(ms, '#1c2028') + P(q(bx0 + 0.55, 1.0, bx0 + 1.05, 1.31), night ? '#9fc4f0' : '#6a8cb0', O(0.9));
+    const mz = zg + 5.5, mx = (sx1 + bx0) / 2;
+    s += solid(c, mx - 0.8, mx + 0.8, Y, Y + 1.5, mz, mz + 1.2, c.air(ir.pick(['#5d7a6a', '#4f6a86', '#8a7a5a']), mz, 0.6), { snow: false, light: false });
+    if (night) { const m = c.p(bx0 + 0.8, Y + 1.15, back); s += glow(c, m[0], m[1], c.sx(0.9, back), '#9fc4f0', '#e8f2ff', 0.35); }
+    for (const zt of [zg + 2.5, zg + 6]) {
+      const tube = c.p(oc, Y + oy - 0.15, zt), tw = c.sx(1.3, zt);
+      s += R(tube[0] - tw / 2, tube[1] - 1, tw, Math.max(1.5, c.sx(0.06, zt)), '#fbf6e6');
+    }
+    if (night) { const tube = c.p(oc, Y + oy - 0.15, zg + 2.5); s += glow(c, tube[0], tube[1] + c.sx(0.6, zg), c.sx(3.2, zg), '#fff2cc', '#fffbe8', 0.55); }
+    // Rolltor eingerollt unter dem Sturz (Wickelkasten), Zarge
+    s += rq(c, ox0 - 0.1, Y + oy - 0.05, ox1 + 0.1, Y + oy + 0.45, zg - 0.05, c.air('#9aa0a6', zg, 0.8));
+    s += Ln(seg(c, [ox0, Y, zg], [ox0, Y + oy, zg]) + seg(c, [ox1, Y, zg], [ox1, Y + oy, zg]), c.air(darken(metal, 0.4), zg), Math.max(0.6, c.sx(0.1, zg)));
+    if (night) c.lights.push([c.p(oc, Y + 1.2, zg)[0], c.p(0, Y + 1.2, zg)[1], c.p(0, Y, zg)[1], '#fff2cc']);
+    // Fensterband neben dem Tor (Oberlicht der Halle)
+    const fw0 = sd > 0 ? gx0 + 0.6 : ox1 + 0.6, fw1 = sd > 0 ? ox0 - 0.6 : gx1 - 0.6;
+    if (fw1 - fw0 > 1) s += rq(c, fw0, Y + 3.2, fw1, Y + 4.3, zg - 0.02, c.air(night ? '#e8d6a0' : mix('#3a4a5a', c.T.sky[2] ?? '#9ab', 0.35), zg, 0.8));
+    // Firmenschild über dem Tor (Logo und Kürzel auf heller Tafel)
+    s += brandOn(c, p, oc, Y + oy + (gh - oy) * 0.55, zg - 0.03, Math.min(1.0, (gh - oy) * 0.9), r.fork('logo'), 'rgba(250,250,248,.94)');
     return s;
   }, Y, zg) });
-  // Einfahrt aus Betonplatten bis zur Straße
-  const za = 1.5, dw = gw - 0.6;
-  const drive = P(dq([c.p(gx0 + 0.3, Y, za), c.p(gx1 - 0.3, Y, za), c.p(gx1 - 0.3, Y, zg), c.p(gx0 + 0.3, Y, zg)]), c.air(c.T.snow ? '#dfe5ec' : c.shade('#b8b4ac', [0, 1, 0]), Z0));
-  let joints = '';
-  for (let z = zg - 2.2; z > za; z -= 2.2) joints += seg(c, [gx0 + 0.3, Y, z], [gx1 - 0.3, Y, z]);
-  joints += seg(c, [gx0 + 0.3 + dw / 2, Y, za], [gx0 + 0.3 + dw / 2, Y, zg]);
-  // Vorgarten: Rasen vor dem Haus bis zur Einfahrt, Hecke an der Straße
-  const lawn = P(dq([c.p(hx0 - 2, Y, za), c.p(hx1 + 0.3, Y, za), c.p(hx1 + 0.3, Y, house.z0), c.p(hx0 - 2, Y, house.z0)].map((q, i) => (sd < 0 && (i === 0 || i === 3) ? [q[0], q[1]] : q))), c.air(c.T.snow ? '#e8edf2' : c.shade('#6f9a4e', [0, 1, 0]), Z0, 0.9));
-  const ground = lawn + drive + Ln(joints, c.air('#8a867e', Z0), 0.6, O(0.6));
-  // Hecke an der Straße (vor dem Rasen), Auto vor dem Haus, Fahrräder neben dem Tor, Baum im Garten
-  const Zh = za + 0.3;
+  // Hof aus Asphalt vor Halle und Büro bis zur Straße, Rasenstreifen vor dem Büro
+  const za = 1.5;
+  const yx0 = sd > 0 ? gx0 - 0.5 : gx0 - 5, yx1 = sd > 0 ? gx1 + 5 : gx1 + 0.5;
+  const yard = P(dq([c.p(yx0, Y, za), c.p(yx1, Y, za), c.p(yx1, Y, zg), c.p(yx0, Y, zg)]), c.air(c.T.snow ? '#dfe5ec' : c.shade('#7c7d7a', [0, 1, 0]), Z0));
+  const lawn = P(dq([c.p(hx0 - 0.5, Y, za + 2.4), c.p(hx1 + 0.5, Y, za + 2.4), c.p(hx1 + 0.5, Y, house.z0), c.p(hx0 - 0.5, Y, house.z0)]), c.air(c.T.snow ? '#e8edf2' : c.shade('#6f9a4e', [0, 1, 0]), Z0, 0.9));
+  let marks = '';
+  for (let x = yx0 + 2.6; x < yx1 - 1; x += 2.6) marks += seg(c, [x, Y + 0.01, za + 0.6], [x, Y + 0.01, za + 4.2]);
+  const ground = yard + lawn + Ln(marks, c.air('#e8e6de', Z0), 0.7, O(0.55));
+  // Hecke vor dem Bürotrakt
+  const Zh = za + 2.2;
   items.push({ z: Zh, f: () => {
     c.foot('Hecke', (hx0 + hx1) / 2, Y, Zh);
-    shadowBox(c, hx0 - 1.5, hx1, Zh, Zh + 0.7, 1.0, Y, 0.3);
-    return solid(c, sd > 0 ? hx0 - 1.5 : hx0 + 0.6, sd > 0 ? hx1 - 0.6 : hx1 + 1.5, Y, Y + 1.0, Zh, Zh + 0.7, c.T.snow ? '#dfe6e0' : '#3f6a3a', { top: c.T.snow ? '#eef2f6' : '#4f7a44' });
+    shadowBox(c, hx0, hx1, Zh, Zh + 0.6, 0.9, Y, 0.3);
+    return solid(c, hx0, hx1, Y, Y + 0.9, Zh, Zh + 0.6, c.T.snow ? '#dfe6e0' : '#3f6a3a', { top: c.T.snow ? '#eef2f6' : '#4f7a44' });
   } });
-  const Xb = sd > 0 ? gx1 + 1.6 : gx0 - 1.6, Zb = zg - 0.6;
-  items.push({ z: Zb, f: () => bikes(c, Xb, Zb, r.fork('rad')) });
+  // Lieferwagen im Hof (ohne Aufschrift), Palette mit Kartons neben dem Tor
+  const Xv = sd > 0 ? gx1 + 3.2 : gx0 - 3.2, Zv = zg - 1.6, vr = r.fork('wagen');
+  items.push({ z: Zv, f: () => van(c, Xv, Zv, -sd, vr.pick(['#f2f2ee', '#e4e6e8', '#2f5d8a']), vr) });
+  spot(c, Xv, Zv, 3, 1.2);
+  const Xp = sd > 0 ? ox0 - 1.2 : ox1 + 1.2, Zp = zg - 1.2;
+  items.push({ z: Zp, f: () => crate(c, Xp, Zp, 1.2, 0.9, 0.8, '#b8905a') + crate(c, Xp, Zp, 1.2, 0.14, 0.8, '#9a7a52') });
   const Xt = sd > 0 ? hx0 - 3 : hx1 + 3, Zt = Z0 + 4;
   items.push({ z: Zt, f: () => streetTree(c, Xt, Zt, r.fork('baum'), 7.5) });
-  // Gründerin in der Garage (steht im Tor, schaut hinein)
-  const Xg = (ox0 + ox1) / 2 - sd * 0.8, Zgp = zg + 0.8;
-  items.push({ z: Zgp, f: () => human(c, Xg, Zgp, r.fork('gruender'), { back: true }) });
+  // Beschäftigte: einer vor dem Tor (schaut hinein), einer am Wagen, oft einer an der Palette
+  const pr = r.fork('leute');
+  const Xg = oc - sd * 0.8, Zgp = zg - 0.7;
+  items.push({ z: Zgp, f: () => worker(c, Xg, Zgp, pr.fork('a'), { back: true }) });
   spot(c, Xg, Zgp, 1.2, 0.6);
-  return { items, logo: !!p.cue?.logo, ground, people: 1, keep: (X, Z) => !(Z > za - 0.5 && Z < house.z1 + 1 && X > Math.min(hx0, gx0) - 2 && X < Math.max(hx1, gx1) + 2.5) };
+  const Xw = Xv + sd * 1.2, Zw = Zv - 1.1;
+  items.push({ z: Zw, f: () => human(c, Xw, Zw, pr.fork('b')) });
+  spot(c, Xw, Zw, 0.8, 0.6);
+  if (pr.chance(0.6)) { const Xq = Xp + sd * 1.3, Zq = Zp - 0.6; items.push({ z: Zq, f: () => worker(c, Xq, Zq, pr.fork('c'), { hands: [[-10, 52], [12, 48]] }) }); spot(c, Xq, Zq, 0.8, 0.6); }
+  return { items, logo: !!p.cue?.logo, ground, people: 3, keep: (X, Z) => !(Z > za - 0.5 && Z < house.z1 + 1 && X > Math.min(hx0, yx0) - 2 && X < Math.max(hx1, yx1) + 2) };
 }
 
 // ---------------------------------------------------------------------------------------------- kleines Büro (Stufe 1)
@@ -242,7 +273,7 @@ const LOWCAM = { wide: 0.16, close: 0.2, low: 0.08, high: 0.4 };
 // knapp; Kiosk und Litfaßsäule der Stadtkulisse stehen nicht vor einem Firmensitz (pre: noProps)
 const pre = (c, p, pl) => { pl.noProps = true; pl.noFountain = true; };
 const KINDS = {
-  garage: { dims: { w: 17, h: 9.2, d: 11 }, frac: 1.55, tf: { wide: 0.34, close: 0.38, low: 0.26, high: 0.46 }, pre, build: garageItems },
+  garage: { dims: { w: 22, h: 8.5, d: 11 }, frac: 1.55, tf: { wide: 0.34, close: 0.38, low: 0.26, high: 0.46 }, pre, build: garageItems },
   klein: { dims: { w: 22, h: 11.6, d: 14 }, frac: 1.45, tf: { wide: 0.26, close: 0.3, low: 0.18, high: 0.42 }, pre, build: smallItems },
   buero: { dims: { w: 36, h: 21, d: 18 }, frac: 1.4, tf: { wide: 0.24, close: 0.28, low: 0.16, high: 0.42 }, pre, build: officeItems },
   turm: { dims: { w: 34, h: 64, d: 30 }, frac: 1.3, tf: { wide: 0.12, close: 0.16, low: 0.1, high: 0.4 }, pre, build: (c, p, pl, r, sc) => hqItems(c, p, pl, r, sc, BANK.has(p.firm.sector) ? 'bankturm' : 'turm') },

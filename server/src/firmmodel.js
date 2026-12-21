@@ -305,6 +305,12 @@ export function dischargeScore({ credLog = 0, misses = 0, notices = 0, scandals 
 
 /** Lobbyarbeit: Kosten (Anteil des Eigenkapitals) und Wirkung auf die eigene Firma, wenn das Gesetz kommt */
 export const LOBBY_COST = 0.004;             // 0,4 % des Eigenkapitals aus der Firmenkasse
+/**
+ * Kosten einer Lobbyarbeit in € (bs: Bilanz der Firma, fund.bs). Bezugsgröße ist das Eigenkapital vor Wertminderungen des
+ * Firmenwerts (Paket 8): Eine Abschreibung ohne Zahlung macht Lobbyarbeit nicht billiger (bs.wmAdd, firmacc.impair6).
+ * Computerfirmen und Firmen ohne Wertminderung: wie bisher 0,4 % des Eigenkapitals.
+ */
+export const lobbyCostOf = (bs) => LOBBY_COST * Math.max(0, (bs?.eq ?? 0) + Math.max(0, bs?.wmAdd ?? 0));
 export const LOBBY_K = 0.3;                  // dämpft bzw. verstärkt die Wirkung für die eigene Firma um höchstens 30 %
 export const LOBBY_CAP = 0.015;              // höchstens 1,5 Prozentpunkte Unterschied je Gesetz
 export const LOBBY_SCANDAL_P = 0.12;         // Chance auf einen Skandal je Lobbyeintrag

@@ -207,3 +207,18 @@ test('Fusion: Neustart während der Ankündigung, Ablauf über die Handelstage',
   assert.equal(g3.merger.state.history[0].status, 'done');
   assert.equal(g3.stocks.get('STHL').shares, g2.stocks.get('STHL').shares, 'Aktienzahl des Käufers gespeichert');
 });
+
+test('Fusionsziel: Größe einer Spielerfirma als Unternehmenswert, Computerfirmen nach Börsenwert (Paket 8)', async () => {
+  const { targetSize } = await import('./npchooks.js');
+  const npc = { last: 50, shares: 2e6, fund: { bs: { nd: -40e6, debt: 10e6, cash: 50e6 } } };
+  assert.equal(targetSize(npc), 50 * 2e6, 'Computerfirma: Börsenwert, Nettoschulden zählen nicht');
+  const mk = (nd, br) => ({ firm: true, last: 50, shares: 2e6, fund: { bs: { nd, debt: 0, cash: 0, ...(br ? { br } : {}) } } });
+  const kasse = mk(-60e6), frei = mk(-5e6), schulden = mk(30e6);
+  assert.equal(targetSize(kasse), 40e6, 'volle Kasse: Börsenwert minus Kasse');
+  assert.equal(targetSize(frei), 95e6, 'Reserve ausgegeben: kein kleineres Ziel mehr');
+  assert.equal(targetSize(schulden), 130e6, 'Schulden zählen dazu');
+  assert.equal(targetSize(mk(-200e6)), 25e6, 'mindestens ein Viertel des Börsenwerts');
+  assert.equal(targetSize(mk(-5e6, { debt: 20e6, cash: 0 })), 115e6, 'Brückenfinanzierung zählt zu den Schulden');
+  assert.equal(targetSize({ firm: true, last: 50, shares: 2e6, fund: { bs: { bank: true, nd: 99e6 } } }), 100e6, 'Spielerbank: Börsenwert');
+  assert.equal(targetSize({ firm: true, last: 50, shares: 2e6 }), 100e6, 'ohne Bilanz: Börsenwert');
+});

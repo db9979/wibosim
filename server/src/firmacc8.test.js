@@ -18,6 +18,7 @@ const ACC = await import('./firmacc.js');
 const R = await import('./accrules.js');
 const { bridgeView } = await import('./firmzahl.js');
 const { setUidSource } = await import('./util.js');
+const M = await import('./firmmodel.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0, firmMaxPerSeason: 10 });
 settings.news.enabled = false;
@@ -118,6 +119,13 @@ test('Werthaltigkeitstest: Einbruch des Werts schreibt den Firmenwert ab – ohn
   assert.ok(Math.abs((q.wm ?? 0) - h.x) <= 1, 'Quartal trägt die Wertminderung');
   const br = bridgeView(pf.bridge.hist[0], new Map(s.fund.quarters.map((x) => [x.label, x])));
   assert.ok(br.rows.some((r) => r.k === 'wertminderung' && Math.abs(r.v + h.x) <= 1), JSON.stringify(br.rows));
+  // Paket 8: Lobbykosten am Eigenkapital vor der Wertminderung (der Rahmen der Kreditlinie folgt dem gebuchten Eigenkapital)
+  const bs = s.fund.bs;
+  assert.ok(Math.abs((bs.wmAdd ?? 0) - a.p6.wm.sum) <= 2, 'Wertminderung an der Bilanz vermerkt');
+  assert.ok(Math.abs(M.lobbyCostOf(bs) - M.LOBBY_COST * Math.max(0, bs.eq + bs.wmAdd)) <= 1e-6);
+  assert.ok(M.lobbyCostOf(bs) > M.LOBBY_COST * Math.max(0, bs.eq), 'Lobbyarbeit wird durch die Abschreibung nicht billiger');
+  assert.equal(M.lobbyCostOf({ eq: 1e6 }), M.LOBBY_COST * 1e6, 'ohne Wertminderung wie bisher');
+  assert.equal(M.lobbyCostOf({ eq: -5 }), 0);
   done();
   const A = await run(false, B.day);
   assert.ok(!A.a.p6.wm, 'ohne Schalter keine Wertminderung');

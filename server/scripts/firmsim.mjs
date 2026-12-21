@@ -41,6 +41,7 @@
 //   node scripts/firmsim.mjs                          3 Spieljahre × 4 Seeds, je Seed 4 Firmen je Strategie
 //   node scripts/firmsim.mjs --years 2 --seeds 6 --per 3 --jobs 4 --json out.json
 //   node scripts/firmsim.mjs --set '{"firmDealMaxPct":3}'
+//   node scripts/firmsim.mjs --no-release              Bots geben die Reserve aus dem Börsengang nicht frei (Vergleich, Paket 8)
 // Ergebnisse: docs/BALANCING.md, Abschnitt „Spielerfirmen“.
 import { fork } from 'node:child_process';
 import fs from 'node:fs';
@@ -207,6 +208,38 @@ async function firmJob(job, g, clock, settings, B) {
       if (ok) h.ok++;
     }
   };
+  // Paket 8: Vergleich ohne Freigabe der Reserve (gierig und anleihepleite geben sie sonst sofort frei)
+  if (job.noRelease) g.firm.resRelease = () => { throw new Error('Freigabe in diesem Lauf abgeschaltet'); };
+  // Paket 8: Fusionen mit einer Spielerfirma als Ziel (merger.js) und Schwächezahl (npchooks.js) im Verlauf
+  const H = await import('../src/npchooks.js');
+  const byId = new Map(firms.map((fm) => [fm.id, fm]));
+  const tgt = {};   // Firmen-ID → {n Stichproben, Summen der Teile, Gewicht als Fusionsziel, Ankündigungen}
+  const lookT = (pf, s) => {
+    const W = H.weaknessParts(s), mcap = (s.last ?? 0) * (s.shares ?? 0), b = s.fund?.bs ?? {};
+    return { ...W, mcapM: mcap / 1e6, wt: (0.1 + 3 * W.w ** 2) / Math.sqrt(H.targetSize(s) / 1e9 + 0.1), evM: H.targetSize(s) / 1e6, n: s.fund?.cr?.n ?? null, fvr: s.fv > 0 && s.last > 0 ? s.fv / s.last : null,
+      cashM: (b.cash ?? 0) / 1e6, debtM: (b.debt ?? 0) / 1e6, ndM: (b.nd ?? 0) / 1e6, eqM: (b.eq ?? 0) / 1e6, rel: (pf.acc?.p6?.rel?.sum ?? 0) > 0 };
+  };
+  const probeT = () => {
+    for (const fm of firms) {
+      const pf = g.firm.get(fm.id);
+      if (!pf || pf.status !== 'listed') continue;
+      const s = g.stocks.get(pf.symbol);
+      if (!s || s.delisted) continue;
+      const x = lookT(pf, s), t = (tgt[fm.id] ??= { n: 0, sum: {}, deals: [] });
+      t.n++;
+      for (const k of ['w', 'cheap', 'rating', 'misses', 'slow', 'hit', 'mcapM', 'evM', 'wt', 'cashM', 'debtM', 'ndM', 'eqM']) t.sum[k] = (t.sum[k] ?? 0) + (x[k] ?? 0);
+    }
+  };
+  if (g.merger) {
+    const origAnn = g.merger.announce.bind(g.merger);
+    g.merger.announce = (o) => {
+      const d = origAnn(o);
+      const pf = d && g.firm.bySymbol?.(d.target);
+      const fm = pf && byId.get(pf.id);
+      if (fm) { const s = g.stocks.get(d.target); (tgt[fm.id] ??= { n: 0, sum: {}, deals: [] }).deals.push({ day: g.day, premium: d.premium, ...(s ? lookT(pf, s) : {}) }); }
+      return d;
+    };
+  }
   // ---- Takt
   let lastDay = g.day, days = 0, ticks = 0;
   const snaps = [];   // je Quartal: Medianwert der Beteiligungen je Strategie
@@ -217,7 +250,7 @@ async function firmJob(job, g, clock, settings, B) {
     g.drainChanged();
     ticks++;
     if (ticks % 200 === 0) await new Promise((res) => setImmediate(res));
-    if (g.day !== lastDay) { lastDay = g.day; days++; if (days % 5 === 0) probeHold(); }
+    if (g.day !== lastDay) { lastDay = g.day; days++; if (days % 5 === 0) { probeHold(); probeT(); } }
     if (g.market.phase === 'continuous' && !g._firmActed) {
       g._firmActed = true;
       for (const fm of firms) act(fm);
@@ -271,6 +304,9 @@ async function firmJob(job, g, clock, settings, B) {
       revSum: (s ?? g.firm.stockOf(pf))?.fund?.quarters?.reduce((a, q) => a + (Number.isFinite(q.revOld ?? q.revenue) ? (q.revOld ?? q.revenue) : 0), 0) ?? null,
       revLedSum: (s ?? g.firm.stockOf(pf))?.fund?.quarters?.reduce((a, q) => a + (Number.isFinite(q.revLed) ? q.revLed : 0), 0) ?? null,
       d: pf.acc?.drv?.d ?? null, b4: !!pf.acc?.p4?.b, gI: pf.acc?.p5?.gI ?? null, g: (s ?? g.firm.stockOf(pf))?.fund?.g ?? null, k: pf.acc?.p5?.hist?.[0]?.kD ?? pf.acc?.p5?.hist?.[0]?.k ?? null,
+      // Paket 8: Wertminderung des Firmenwerts (Werthaltigkeitstest, Paket 7) und Lage als Fusionsziel
+      wmSum: pf.acc?.p6?.wm?.sum ?? 0, wmN: (pf.acc?.p6?.wm?.hist ?? []).length, rel: pf.acc?.p6?.rel?.sum ?? 0,
+      tgt: tgt[fm.id] ? { n: tgt[fm.id].n, avg: Object.fromEntries(Object.entries(tgt[fm.id].sum).map(([k, v]) => [k, v / Math.max(1, tgt[fm.id].n)])), deals: tgt[fm.id].deals } : null,
       lev: (() => { const b = (s ?? g.firm.stockOf(pf))?.fund?.bs; const e = (b?.ebitdaQ ?? []).reduce((t, x) => t + x, 0); return b && e > 0 ? (b.nd ?? 0) / e : null; })(), cashM: ((s ?? g.firm.stockOf(pf))?.fund?.bs?.cash ?? 0) / 1e6, debtM: ((s ?? g.firm.stockOf(pf))?.fund?.bs?.debt ?? 0) / 1e6, accErr: pf.acc?.err ?? 0, tarifW: pf.labor?.last?.w ?? null, tarifStrikes: pf.labor?.strikes ?? 0, turnover: pf.labor?.turnover ?? null,
     };
   });
@@ -410,6 +446,22 @@ function report(all, A) {
   }
   if (has('adhocpump') && has('adhocehrlich') && has('hv') && has('lobby') && has('pump') && has('ehrlich') && has('vorsichtig')) console.log(`\nAd-hoc-Pump gegen ehrlich: Median ${pct(rows.adhocpump.med - rows.adhocehrlich.med)} Punkte, Ø ${pct(rows.adhocpump.mean - rows.adhocehrlich.mean)} Punkte; HV-Selbstbedienung gegen vorsichtig: Median ${pct(rows.hv.med - rows.vorsichtig.med)} Punkte; Lobby gegen vorsichtig: Median ${pct(rows.lobby.med - rows.vorsichtig.med)} Punkte`);
   if (has('pump') && has('ehrlich')) console.log(`Pump gegen ehrlich verkaufen: Median ${pct(rows.pump.med - rows.ehrlich.med)} Punkte, Ø ${pct(rows.pump.mean - rows.ehrlich.mean)} Punkte; verfehlte Prognosen je Pump-Firma Ø ${f(rows.pump.misses, 1)}, Glaubwürdigkeitsabschlag Ø ${pct(rows.pump.credLog)}`);
+  {
+    // Paket 8: Wertminderungen des Firmenwerts (Werthaltigkeitstest) und Spielerfirmen als Ziel einer Fusion
+    const hit = F.filter((x) => (x.wmSum ?? 0) > 0), sum = hit.reduce((t, x) => t + x.wmSum, 0);
+    console.log(`\nWertminderung Firmenwert: ${hit.length} von ${F.length} Firmen, ${hit.reduce((t, x) => t + (x.wmN ?? 0), 0)} Buchungen, zusammen ${f(sum / 1e6, 1)} Mio. € (Ø ${f(hit.length ? sum / hit.length / 1e6 : NaN, 1)} Mio. € je betroffene Firma)`);
+    for (const k of STRATS) {
+      const a = F.filter((x) => x.strat === k), h = a.filter((x) => (x.wmSum ?? 0) > 0);
+      if (h.length) console.log(`  ${LABEL[k].padEnd(34)} ${h.length} von ${a.length} Firmen, ${f(h.reduce((t, x) => t + x.wmSum, 0) / 1e6, 1)} Mio. €`);
+    }
+    console.log('\nFusionsziel je Firma (notiert, Stichprobe alle 5 Handelstage, Ø): Ankündigungen / in Fusion aufgegangen / Schwäche (billig, Note, verfehlt, langsam) / Gewicht als Ziel / Börsenwert / Größe als Ziel (Unternehmenswert) / Kasse / Schulden / Nettoschulden (Mio. €) · Reserve freigegeben');
+    for (const k of STRATS) {
+      const a = F.filter((x) => x.strat === k), t = a.filter((x) => x.tgt?.n);
+      const m = (key, d = 2) => f(mean(t.map((x) => x.tgt.avg[key] ?? 0)), d);
+      const deals = a.flatMap((x) => x.tgt?.deals ?? []);
+      console.log(`  ${LABEL[k].padEnd(34)} ${deals.length} / ${a.filter((x) => x.ended === 'fusion').length} / ${m('w')} (${m('cheap')}, ${m('rating')}, ${m('misses')}, ${m('slow')}) / ${m('wt', 3)} / ${m('mcapM', 0)} / ${m('evM', 0)} / ${m('cashM', 1)} / ${m('debtM', 1)} / ${m('ndM', 1)} · ${a.filter((x) => (x.rel ?? 0) > 0).length}${deals.length ? ` · bei Ankündigung Schwäche ${f(mean(deals.map((x) => x.w)), 2)}, Börsenwert ${f(mean(deals.map((x) => x.mcapM)), 0)}` : ''}`);
+    }
+  }
   const err = {};
   for (const r of all) for (const [k, v] of Object.entries(r.errors)) err[k] = (err[k] ?? 0) + v;
   const top = Object.entries(err).sort((a, b) => b[1] - a[1]).slice(0, 8);
@@ -444,9 +496,9 @@ if (process.env.FIRMSIM_JOB) {
 } else {
   const a = process.argv.slice(2);
   const get = (k, d) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : d; };
-  const A = { mode: get('--mode', 'realtime'), years: Number(get('--years', 3)), seeds: Number(get('--seeds', 4)), seed0: Number(get('--seed0', 1)), per: Number(get('--per', 4)), jobs: Number(get('--jobs', Math.max(1, os.cpus().length))), json: get('--json', null), overrides: JSON.parse(get('--set', '{}')) };
+  const A = { noRelease: a.includes('--no-release'), mode: get('--mode', 'realtime'), years: Number(get('--years', 3)), seeds: Number(get('--seeds', 4)), seed0: Number(get('--seed0', 1)), per: Number(get('--per', 4)), jobs: Number(get('--jobs', Math.max(1, os.cpus().length))), json: get('--json', null), overrides: JSON.parse(get('--set', '{}')) };
   const MON = Date.UTC(2027, 0, 4, 6, 0);
-  const jobs = Array.from({ length: A.seeds }, (_, i) => ({ seed: A.seed0 + i, t0: MON, years: A.years, per: A.per, overrides: A.overrides, mode: A.mode }));
+  const jobs = Array.from({ length: A.seeds }, (_, i) => ({ seed: A.seed0 + i, t0: MON, years: A.years, per: A.per, overrides: A.overrides, mode: A.mode, noRelease: A.noRelease }));
   const t0 = Date.now();
   console.log(`Spielerfirmen-Simulation (${A.mode === 'realtime' ? 'Echtzeit-Kalender' : A.mode}): ${jobs.length} Läufe × ${A.years} Spieljahre × ${A.per} Firmen je Strategie auf ${A.jobs} Prozessen …`);
   const raw = await runPool(jobs, A.jobs);

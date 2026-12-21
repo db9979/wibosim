@@ -8,7 +8,8 @@
 //    Auslandsmarkt (firmabroad.grant). Nichts lässt sich beschleunigen; höchstens ein bis zwei gleichzeitig.
 //    Bis 0.117 wirkten sie erst zum Saisonwechsel nach der Fertigstellung und gingen in typischer Spieldauer nie in
 //    Betrieb (docs/BALANCING.md, Abschnitt 36).
-// 2. Firmenstufen Startup → Mittelstand → Konzern → Indexkandidat nach Jahresumsatz, Wert und Dauer. Jede Stufe schaltet
+// 2. Firmenstufen Kleinbetrieb, Mittelstand, Konzern, Indexkandidat nach Jahresumsatz, Wert und Dauer (die erste
+//    hieß bis Paket 8 „Startup“; Kennung 'startup' bleibt, die Firma beginnt mit der Übernahme eines kleinen Betriebs). Jede Stufe schaltet
 //    etwas frei (Langzeitprojekte, zweiter Platz, Auslandsniederlassung, zusätzlicher Projektplatz, WIBO-10-Prüfung).
 //    Indexüberprüfung zu jedem Saisonwechsel nach festen Regeln (Börsenwert, Ø Tagesumsatz, Streubesitz, zweimal in
 //    Folge). Aufnahme ersetzt den kleinsten Wert des WIBO-10, Herausnahme holt den größten Wert außerhalb zurück; die
@@ -62,7 +63,7 @@ export const LONG_CREDIT = { fee: 0.06, maxNotch: 11 };
 /** Firmenstufen (Mio. €, mal firmTierScale). Indexkandidat ergibt sich aus den Indexregeln (unten). Mittelstand: 2 statt
  *  4 Quartalsberichte (in Echtzeit etwa ein Bericht je Saison; BALANCING 36) */
 export const TIERS = [
-  { id: 'startup', label: 'Startup', opens: 'Projekte, Standorte, Marke, Börsengang' },
+  { id: 'startup', label: 'Kleinbetrieb', opens: 'Projekte, Standorte, Marke, Börsengang' },
   { id: 'mittelstand', label: 'Mittelstand', rev: 12, val: 60, reports: 2, opens: 'Langzeitprojekte: Forschungszentrum und neues Werk (eines gleichzeitig)' },
   { id: 'konzern', label: 'Konzern', rev: 30, val: 150, seasons: 2, listed: true, opens: 'Zwei Langzeitprojekte gleichzeitig, Auslandsniederlassung über die Höchstzahl der Auslandsmärkte hinaus, ein zusätzlicher Projektplatz' },
   { id: 'index', label: 'Indexkandidat', opens: 'Aufnahme in den WIBO-10 bei der Indexüberprüfung zum Saisonwechsel' },

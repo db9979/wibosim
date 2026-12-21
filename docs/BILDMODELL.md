@@ -86,7 +86,7 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
 ## Firmensitze (Stufe 3)
 
 1. **Wer:** alle Firmen der Karte (`geo.js` `geoFirms`, dieselbe Liste wie `geoView`): notierte Computerfirmen und Spielerfirmen,
-   die nicht geschlossen sind. Zustand je Firma: Stufe (`npcStage` bzw. `firmStage`, 0 Garage … 4 Campus), Krise (Computerfirma
+   die nicht geschlossen sind. Zustand je Firma: Stufe (`npcStage` bzw. `firmStage`, 0 kleiner Betrieb … 4 Campus), Krise (Computerfirma
    in der Phase `niedergang`, Spielerfirma mit `crisis`) und Baustelle (Phase `wachstum`/`erneuerung` bzw. laufendes Projekt).
    Krise geht vor Baustelle.
 2. **Was:** je Firma und Zustand ein Foto bei Tag. Kennung (zugleich `ref` in `genimages`, Art `firmen`):
@@ -111,10 +111,12 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
    anderer Zustand, verworfen), bekommen alle Browser `{type: 'hqImg', sym, himg}`.
 6. **Beschreibung** (`imageprompt.js` `hqPrompt`, Merkmale `hqLook`) – jede Firma bekommt ein eigenes Gebäude (seit 0.219;
    vorher sahen die Sitze fast gleich aus: Glasblock zwischen Fachwerkhäusern, Platz davor):
-   - Bauform nach `firmKind` wie in der Zeichnung (Garage, kleines Büro, Bürohaus, Werk für Industrie, Auto, Chemie,
+   - Bauform nach `firmKind` wie in der Zeichnung (kleiner Betrieb – Schlüssel `garage` –, kleines Büro, Bürohaus, Werk für Industrie, Auto, Chemie,
      Verteidigung und Logistik ab Stufe 2, Hochhaus, Campus). Je Bauform ein Wörterbuch von Baustilen (`HQ_STYLES`, 7 bis 12
-     je Bauform): Bungalow, Giebelhaus, weißer Kubus, Reihenendhaus, Bauernhaus, Holzhaus (Garage, daneben Garage oder
-     Werkstatt); Gründerzeit-Stadthaus, Pavillon aus Holz und Glas, umgebaute Werkstatt, Eckhaus, Villa, Speicher am Wasser
+     je Bauform): Büro- und Werkstattbau der 1970er, Backsteinwerkstatt mit Bürotrakt, Gewerbebau der 1980er, Bürohaus vor
+     Werkhalle, Sheddachwerkstatt, Gewerbebau mit Blechfassade, umgebauter Hof (kleiner Betrieb seit Paket 8: der übernommene
+     Betrieb eines kleinen Mittelständlers, daneben eine Werkhalle mit offenem Rolltor und ein Hof mit Lieferwagen, etwas in die
+     Jahre gekommen; bis dahin Wohnhaus mit Garage der Gründer); Gründerzeit-Stadthaus, Pavillon aus Holz und Glas, umgebaute Werkstatt, Eckhaus, Villa, Speicher am Wasser
      (kleines Büro); Backstein-Loft, Backsteinbau um 1900 mit Uhrturm ohne Ziffern, Betonbau im Stil des Brutalismus,
      geschwungene Glasfassade, weißer Kubus auf Stützen, Terrassenbau mit begrünten Dächern, klassizistischer Steinbau wie eine
      alte Bank (Bürohaus); Sheddachhalle, Backsteinfabrik, Wellblechhalle, alte Mühle, Hochregalhalle, Tonnendach-Hallen, Silos
@@ -134,7 +136,7 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
      Nachtlauf neu). Nie Name, Kürzel oder Region.
    - Immer Tageslicht. **Nie Wetter, nie Nacht.**
    - Krise: Gerüst mit Netz an der Fassade, viele dunkle Fenster, leerer Vorplatz, keine Menschen. Baustelle: Turmdrehkran,
-     Rohbau und Bauzaun neben dem Gebäude (bei der Garage ein kleiner Mobilkran).
+     Rohbau und Bauzaun neben dem Gebäude (beim kleinen Betrieb ein kleiner Mobilkran).
    - Fester Anhang (`SUFFIX`) und Prüfung auf Namen der echten Welt (`realHit`); bei einem Treffer eine neutrale Beschreibung.
 7. **Im Spiel** (`karte.js` `hqFigHtml`, Firmenporträt, öffentliche Firmenansicht, Meine Firma): Hat die Firma in den
    Kartendaten ein Foto zum gezeigten Zustand und sind „Fotos vom Bildmodell“ an (`ill.js` `genUsable`), steht das Foto statt
@@ -390,7 +392,9 @@ Großansicht), eingebunden in `firm.js`. Test: `server/src/imagegen11.test.js`.
    | `spatenstich` Erweiterung | Wachstum & Berichte → Wachstum | Spatenstich für eine Werkhalle, sechs Personen mit Helm und Spaten, Kran, Presse |
    | `hv` Hauptversammlung (nur notiert) | Vorstand & Aufsicht → Hauptversammlung | Kongresssaal mit etwa 300 Aktionären, Podium, Leinwand mit abstraktem Diagramm |
 
-   Die Größe wächst mit der Stufe: Gründerteam in der Werkstatt (Stufe 1), kleiner Betrieb (2), Halle bzw. Etage, etwa 80
+   Die Größe wächst mit der Stufe: der übernommene Betrieb eines kleinen Mittelständlers mit gut einem Dutzend Beschäftigten,
+   etwas in die Jahre gekommen (Stufe 1; seit Paket 8, vorher Gründerteam in der Garage – Fotos mit der alten Beschreibung
+   bestellt der Abgleich neu, das alte bleibt bis dahin sichtbar), kleiner Betrieb (2), Halle bzw. Etage, etwa 80
    (3), 300 (4) und über 1.000 Beschäftigte (5); Hauptversammlung mit 20, 60, 300, 800 und 2.000 Aktionären.
 3. **Beschreibung nur aus festen Wörterbüchern** (Branche × Stufe × Motiv × Fassung): nie Firmenname, Kürzel, Beschreibung,
    Produkt- oder Projektname oder sonst ein Text der Spieler; geprüft mit `realHit` (sonst eine neutrale Büroszene). Pressefoto bei

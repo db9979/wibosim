@@ -148,6 +148,9 @@ test('Firmenstufen: Aufstieg nach Umsatz, Wert und Dauer; Konzern schaltet Proje
   const { pf, s } = await listed(g);
   const F = g.firm;
   assert.equal(GR.ensure(pf).tier, 0);
+  // erste Stufe heißt seit Paket 8 „Kleinbetrieb“ (Kennung bleibt 'startup')
+  assert.equal(GR.view(F, pf).label, 'Kleinbetrieb');
+  assert.equal(GR.TIERS[0].id, 'startup');
   // Mittelstand: Jahresumsatz ≥ 12 Mio. €, Wert ≥ 60 Mio. €, 4 Berichte
   for (const q of s.fund.quarters.slice(-4)) q.revenue = 5;
   pf.reports = Math.max(pf.reports, 4);

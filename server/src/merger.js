@@ -22,7 +22,7 @@ import { ADJACENT } from './corporate.js';
 import { bookIn, cashFraction, whereTxt, cancelBook, adjustConds, adjustAlerts, mergeFunds, battleSymbols, eur, num } from './corpaction.js';
 import { rnd, clamp, uid, r2 } from './util.js';
 import { balanceSnap, BS_HIST_MAX } from './credit.js';
-import { acquirerScore, targetScore, bidderWhy, targetWhy } from './npchooks.js';
+import { acquirerScore, targetScore, targetSize, bidderWhy, targetWhy } from './npchooks.js';
 
 const AUTHORITY = 'Wettbewerbsamt Wiborien';
 const MIN_SIZE = 1.5;   // Käufer mindestens anderthalbmal so groß (Börsenwert) wie das Ziel
@@ -118,8 +118,9 @@ export class Merger {
     } else {
       const pool = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !this.#busy(s)).map((s) => ({ s, n: this.buyers(s).length })).filter((x) => x.n > 0);
       if (!pool.length) throw new Error('Kein passendes Paar gefunden');
-      // kleinere und schwache Firmen eher Ziel (Übernahmeneigung aus npcstrat.js bzw. Schwächezahl, npchooks.js)
-      const w = pool.map((x) => Math.sqrt(x.n) / Math.sqrt(x.s.last * x.s.shares / 1e9 + 0.1) * (0.1 + 3 * targetScore(x.s) ** 2));
+      // kleinere und schwache Firmen eher Ziel (Übernahmeneigung aus npcstrat.js bzw. Schwächezahl, npchooks.js);
+      // Größe bei Spielerfirmen als Unternehmenswert (targetSize), bei Computerfirmen als Börsenwert
+      const w = pool.map((x) => Math.sqrt(x.n) / Math.sqrt(targetSize(x.s) / 1e9 + 0.1) * (0.1 + 3 * targetScore(x.s) ** 2));
       let r = Math.random() * w.reduce((a, x) => a + x, 0);
       target = (pool.find((_, i) => (r -= w[i]) <= 0) ?? pool[0]).s;
     }
