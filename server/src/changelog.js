@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.251.0', date: '2026-12-21', title: 'Firmenwert-Test, Übernahme-Geschichte, Reserve freigeben', items: [
+    { type: 'neu', text: 'Werthaltigkeitstest für den Firmenwert: einmal im Jahr zum vierten Quartal und außer der Reihe nach zwei Verlustquartalen oder einem Wertverlust von über 30 %. Liegt der erzielbare Wert unter dem Buchwert, wird der Firmenwert abgeschrieben, aber nie wieder zugeschrieben. Die Abschreibung ist nicht zahlungswirksam, ändert die Steuer nicht und steht als eigene Zeile in der Gewinnbrücke und in der Bilanz.' },
+    { type: 'neu', text: 'Reserve aus dem Börsengang: Der Vorstand kann 25, 50, 75 oder 100 % freigeben. Vorher fragt das Spiel nach, denn die Freigabe lässt sich nicht zurücknehmen. Das Geld finanziert zuerst den Ausbau und tilgt dann Kredite.' },
+    { type: 'besser', text: 'Firmengeschichte: Deine Firma entsteht jetzt durch die Übernahme eines erfundenen Mittelständlers mit eigener Vorgeschichte und nicht mehr als junges Startup.' },
+  ] },
   { version: '0.250.0', date: '2026-12-21', title: 'Charts am Handy, Oszillatoren, Trendlinien-Alarm', items: [
     { type: 'besser', text: 'Charts am Handy: Ist eine Zeichnung ausgewählt, erscheint unten nur noch eine schmale Leiste mit Symbolen für Alarm, Farbe, Löschen und Schließen. Sie verdeckt den Kursbereich nicht mehr. Ein Tippen auf eine leere Stelle, ein Unterfenster oder die Achse schließt sie.' },
     { type: 'besser', text: 'RSI, MACD, Stochastik und ATR rechnen mit bis zu 150 früheren Kerzen. Dadurch erscheint die MACD-Signallinie auch in der Jahresansicht. Reicht die Vorgeschichte nicht, steht im Unterfenster, wie viele Kerzen fehlen.' },
