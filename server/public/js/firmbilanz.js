@@ -30,11 +30,11 @@ const GUV = [
   ['ERL', 'Umsatzerlöse', 'e'], ['MAT', 'Material', 'a'], ['PERS', 'Personal', 'a'], ['ENER', 'Energie', 'a'], ['LOG', 'Fracht und Lager', 'a'],
   ['FUE', 'Forschung und Entwicklung', 'a'], ['MKT', 'Werbung und Vertrieb', 'a'], ['STO', 'Standorte', 'a'], ['SBA', 'Sonstige Aufwendungen', 'a'],
   ['KAL', 'Übrige Betriebskosten', 'a'], ['SBE', 'Sonstige Erträge', 'e'], ['ebitda', 'Ergebnis vor Abschreibungen (EBITDA)', 's'],
-  ['AFA', 'Abschreibungen', 'a'], ['ebit', 'Betriebsergebnis (EBIT)', 's'], ['FIN_E', 'Zinserträge', 'e'], ['FIN_A', 'Zinsaufwand und Kupons', 'a'],
+  ['AFA', 'Abschreibungen', 'a'], ['WM', 'Wertminderung Firmenwert', 'a'], ['ebit', 'Betriebsergebnis (EBIT)', 's'], ['FIN_E', 'Zinserträge', 'e'], ['FIN_A', 'Zinsaufwand und Kupons', 'a'],
   ['ebt', 'Ergebnis vor Steuern', 's'], ['STEU', 'Ertragsteuern', 'a'], ['ni', LBL.rep, 't'],
 ];
 // Stufe 4, Spalte „Gebucht“: Abschreibungen, Zinsen und Steuern bucht erst der Quartalsbericht
-const AFTER_EBITDA = new Set(['AFA', 'ebit', 'FIN_E', 'FIN_A', 'ebt', 'STEU', 'ni']);
+const AFTER_EBITDA = new Set(['AFA', 'WM', 'ebit', 'FIN_E', 'FIN_A', 'ebt', 'STEU', 'ni']);
 const guvCell = (g, k, art, now = false) => {
   if (!g || (now && AFTER_EBITDA.has(k))) return '<td class="num muted">–</td>';
   const v = g[k] ?? 0;
@@ -140,8 +140,22 @@ export function bilanzHtml(f) {
     ${a.ledger ? '' : '<p class="small muted">Die Bilanz läuft noch im Schatten: Maßgeblich für Note und Kurs ist bis zur Umstellung das alte Modell.</p>'}
     ${br}
     ${magHtml(a.mag)}
-    ${a.anl?.length ? `<details class="fb-anl"><summary class="small">Anlagenspiegel (größte Posten)</summary><table class="firm-t"><thead><tr><th>Anlage</th><th class="num">Buchwert</th><th class="num">Restdauer</th></tr></thead><tbody>${a.anl.map((x) => `<tr><td>${esc(x.what)}</td><td class="num">${mio(x.book)}</td><td class="num">${x.keep ? 'keine planmäßige Abschreibung' : `${esc(String(x.left))} von ${esc(String(x.life))} Quartalen`}</td></tr>`).join('')}</tbody></table></details>` : ''}
+    ${wmHtml(a.wm)}
+    ${a.anl?.length ? `<details class="fb-anl"><summary class="small">Anlagenspiegel (größte Posten)</summary><table class="firm-t"><thead><tr><th>Anlage</th><th class="num">Buchwert</th><th class="num">Restdauer</th></tr></thead><tbody>${a.anl.map((x) => `<tr><td>${esc(x.what)}${x.wm ? `<small class="muted block">nach Wertminderung um ${mio(x.wm)}</small>` : ''}</td><td class="num">${mio(x.book)}</td><td class="num">${x.keep ? 'keine planmäßige Abschreibung, jährlicher Werthaltigkeitstest' : `${esc(String(x.left))} von ${esc(String(x.life))} Quartalen`}</td></tr>`).join('')}</tbody></table></details>` : ''}
     ${help('Aktiva zeigen, was die Firma besitzt (Anlagen, Vorräte, Forderungen, Kasse), Passiva, woher das Geld kommt (Eigenkapital, Kredite, Anleihen, Lieferanten). Beide Seiten sind immer gleich groß. Investitionen in Standorte, Lager, Fuhrpark und Langzeitprojekte stehen als Anlagen in der Bilanz und werden über ihre Nutzungsdauer abgeschrieben; der Hebel „Verschuldung“ nimmt echte Kredite auf, die der Autopilot investiert oder als Kasse hält.')}`, { cls: 'fb-card' });
+}
+
+// Paket 7: Werthaltigkeitstest des Geschäfts- oder Firmenwerts aus der Übernahme
+const WM_WHY = { jahr: 'zum Jahresabschluss', verluste: 'nach Verlustquartalen in Folge', wert: 'nach einem starken Rückgang des Werts' };
+function wmHtml(w) {
+  if (!w) return '';
+  const t = w.last;
+  const last = t ? `<p class="small">Letzter Test ${esc(t.label ?? '')} (${esc(WM_WHY[t.why] ?? 'außer der Reihe')}): erzielbarer Betrag ${mio(Math.max(t.fv, t.avg))} gegen Buchwert des Eigenkapitals ${mio(t.book)} – ${t.wm > 0 ? `<span class="down">Wertminderung ${mio(t.wm)}</span>` : '<span class="up">werthaltig, keine Abschreibung</span>'}.</p>` : '<p class="small muted">Der erste Test steht zum Jahresabschluss (viertes Quartal) an.</p>';
+  const hist = (w.hist ?? []).map((h) => `<li>${esc(h.label ?? `Tag ${de(h.day)}`)}: ${mio(h.x)} (${esc(WM_WHY[h.why] ?? '')})</li>`).join('');
+  return `<details class="fb-anl" id="firmWm"><summary class="small">Werthaltigkeitstest Firmenwert${w.sum > 0 ? ` <span class="down">Wertminderung bisher ${mio(w.sum)}</span>` : ''}</summary>
+    <dl class="fi-cash"><div><dt>Geschäfts- oder Firmenwert heute</dt><dd class="num">${mio(w.gw)}</dd></div>${w.sum > 0 ? `<div><dt>Wertminderungen bisher</dt><dd class="num down">${sMio(-w.sum)}</dd></div>` : ''}</dl>
+    ${last}${hist ? `<ul class="small firm-dec">${hist}</ul>` : ''}
+    <p class="small muted">Der Firmenwert aus der Übernahme wird nicht planmäßig abgeschrieben. Einmal im Geschäftsjahr (und außer der Reihe nach ${de(w.lossQ)} Verlustquartalen in Folge oder wenn der Wert der Firma um ${de(w.drop * 100)} % fällt) wird geprüft, ob er noch werthaltig ist: Der Buchwert des Eigenkapitals wird mit dem erzielbaren Betrag verglichen, dem höheren aus dem Wert der Firma heute und dem Mittel der letzten ${de(w.n)} Quartalsabschlüsse. Liegt der erzielbare Betrag um mehr als ${de(w.mat * 100)} % darunter, wird der Firmenwert um die Lücke außerplanmäßig abgeschrieben. Die Wertminderung kostet kein Geld, mindert keine Steuern und steht nur im berichteten Ergebnis; eine spätere Zuschreibung gibt es nicht.</p></details>`;
 }
 
 // Paket 6: Größenordnungen der Bilanz gegen das übliche Band der Branche

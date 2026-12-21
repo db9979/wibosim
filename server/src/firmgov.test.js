@@ -458,14 +458,33 @@ test('Rivalen als Gründer: Admin-Grenze, Strategie nach Charakter, kein Saisonk
   settings.game.firmRivalMax = 0;
 });
 
-test('Firmengeschichte eines Startups: keine Tradition, keine Genossenschaft', async () => {
+test('Firmengeschichte einer Spielerfirma: Übernahme eines erfundenen Mittelständlers, keine Genossenschaft', async () => {
   const g = new Game({ store: new Store(dir()) });
   const p = await player(g, 'Erzaehler');
   g.firm.found(p, { ...FOUND, name: 'Funkenflug Werke' });
-  const st = g.story.get(g.firm.firmOf(p.id).symbol);
+  const pf = g.firm.firmOf(p.id);
+  const st = g.story.get(pf.symbol);
   const txt = JSON.stringify(st);
-  assert.ok(!/Genossenschaft|Generationswechsel|Familienbetrieb|Tradition/.test(txt), txt.slice(0, 300));
+  // Erzählt wird die Übernahme eines eingeführten Betriebs – ohne Genossenschaft, Generationswechsel, Familie oder Tradition
+  assert.ok(!/Genossenschaft|Generationswechsel|Familienbetrieb|Tradition|Startup|Garage/.test(txt), txt.slice(0, 300));
   assert.match(txt, /Kutterbrück/);
+  assert.match(st.founding, /Übernahme|übernahm|übernehmen/);
+  assert.ok(st.pre?.name && st.founding.includes(st.pre.name), 'Vorgänger mit Namen in der Gründungsgeschichte');
+  assert.ok(!st.pre.name.includes('Funkenflug Werke'), 'Vorgänger heißt anders als die neue Firma');
+  // Vorgeschichte: 8 bis 30 Jahre vor der Gründung, alle Jahre bis zur Gründung, die Übernahme im Gründungsjahr
+  assert.ok(pf.founded - st.pre.year >= 8 && pf.founded - st.pre.year <= 30, `${st.pre.year} / ${pf.founded}`);
+  assert.ok(st.pre.milestones.every((m) => m.year >= st.pre.year && m.year <= pf.founded));
+  assert.equal(st.pre.milestones.at(-1).year, pf.founded);
+  // Ansicht: Vorgeschichte vor den Meilensteinen aus dem Spielstand, die Gründung nennt die Übernahme
+  const v = g.story.view(pf.symbol);
+  assert.equal(v.milestones[0].year, st.pre.year);
+  assert.ok(v.milestones.some((m) => /^Gründung in Kutterbrück/.test(m.text) && m.text.includes(st.pre.name)), JSON.stringify(v.milestones));
+  // Modell: Vorgänger und Jahre in den Daten, keine Startup-Anweisung
+  const ctx = g.story.context(pf.symbol);
+  assert.equal(ctx.facts.vorgaenger, st.pre.name);
+  assert.equal(ctx.minYear, st.pre.year);
+  const r = g.story.request(pf.symbol);
+  assert.ok(r && !/junges Startup/.test(r.messages[0].content) && /Mittelständler/.test(r.messages[0].content));
 });
 
 test('Neuaufsetzen: Firmen werden mitgenommen und neu bewertet – oder auf Wunsch aufgelöst', async () => {

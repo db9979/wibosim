@@ -400,7 +400,9 @@ export class Credit {
     b.niQ = [...(b.niQ ?? []), niA].slice(-4);
     if (b.paid12) b.paid12 *= 0.75;
     const interestQ = (effDebt(b) * b.kd) / 4;
-    const da = (b.daRate * (b.eq + ni - div + Math.max(0, effNd(b)))) / 4;
+    // Paket 7 (firmacc.js): eine Wertminderung des Firmenwerts mindert das Eigenkapital ohne Zahlung – die Abschreibungen
+    // der Ertragskraft (und damit EBITDA und Note) rechnen mit dem Eigenkapital vor der Wertminderung (b.wmAdd)
+    const da = (b.daRate * (b.eq + (b.wmAdd ?? 0) + ni - div + Math.max(0, effNd(b)))) / 4;
     const ebitda = (niA > 0 ? niA / (1 - TAX) : niA) + interestQ + Math.max(0, da);
     b.ebitdaQ = [...(b.ebitdaQ ?? []), ebitda].slice(-4);
     const e = ttm(b.ebitdaQ) + (b.acqEbitda ?? 0);

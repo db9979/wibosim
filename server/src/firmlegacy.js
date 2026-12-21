@@ -1,7 +1,7 @@
 // Spielerfirmen, Paket „Vermächtnis“: was eine Firma über die Saisongrenze hinaus wert ist – ohne den fairen Neustart
 // der Depots zu kippen. Alle Wirkungen sind klein, gedeckelt und über die Einstellungen (Gruppe „Spielerfirmen:
 // Vermächtnis“) abschaltbar.
-//   1. Firmenalter und Tradition: Gründungssaison, überstandene Saisons und Rang (Neugründung, Etabliert, Traditionshaus,
+//   1. Firmenalter und Tradition: Gründungssaison, überstandene Saisons und Rang (im ersten Jahr, Etabliert, Traditionshaus,
 //      Institution). Wirkung: kleiner Zinsvorteil bei neuen Krediten (b.kdAdj, credit.js), etwas treuere Großkunden
 //      (firmclients.js) und etwas günstigere bzw. stärkere Bewerber (firmdepth.js).
 //   2. Firmenchronik: je Saison ein Eintrag (Kurs und Wert zu Beginn und am Ende, Rang, bestes und schwächstes Quartal,

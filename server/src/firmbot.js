@@ -112,6 +112,8 @@ export function act(F, pf, p, strat, err = () => {}) {
   const s = g.stocks.get(pf.symbol);
   if (!s || s.delisted) return;
   ctl(F, pf, p, strat, tryDo);
+  // Paket 7: Wer Geld sofort einsetzen will, gibt die Reserve aus dem Börsengang ganz frei (Missbrauchsprobe der Freigabe)
+  if ((strat === 'gierig' || strat === 'anleihepleite') && (pf.acc?.p6?.res ?? 0) >= 1) tryDo('reserve', () => F.resRelease(p, { share: 1 }));
   EXT.botAct(F, pf, p, strat, tryDo);   // [Paket Strategie] Tarifrunde, Verantwortung, Ausland, Töchter
   // Insiderinformationen: alle außer adhocpump melden ehrlich (adhocpump verschweigt schlechte, meldet gute)
   for (const i of [...(pf.inside ?? [])].filter((x) => !x.published && x.report === pf.reports)) {

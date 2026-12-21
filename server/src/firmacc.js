@@ -87,7 +87,8 @@ export function post(acc, e) {
     const key = `${k}|${why}|${kind}`;
     q.rows[key] = (q.rows[key] ?? 0) + a;
     if (R.isPL(k) && kind !== 'abschluss') q.ni -= a;
-    if (k === 'AFA' && kind !== 'abschluss') q.afa += a;
+    // Abschreibungen und Wertminderung (Paket 7) kosten kein Geld: indirekte Kapitalflussrechnung rechnet sie zurück
+    if ((k === 'AFA' || k === 'WM') && kind !== 'abschluss') q.afa += a;
   }
   if (cashAmt && cf && kind !== 'eroeffnung') q.cash[cf] += cashAmt;
   const valNfp = Number.isFinite(e?.valNfp) ? e.valNfp : 0;
@@ -241,7 +242,7 @@ export function guvOf(rows) {
   const v = (k) => by[k] ?? 0;
   const erl = v('ERL'), ertr = erl + v('SBE');
   const opex = ['MAT', 'PERS', 'ENER', 'LOG', 'FUE', 'MKT', 'STO', 'SBA', 'KAL'].reduce((s, k) => s + v(k), 0);
-  const ebitda = ertr - opex, ebit = ebitda - v('AFA'), ebt = ebit + v('FIN_E') - v('FIN_A');
+  const ebitda = ertr - opex, ebit = ebitda - v('AFA') - v('WM'), ebt = ebit + v('FIN_E') - v('FIN_A');
   return { ...by, ERL: erl, opex, ebitda, ebit, ebt, ni: ebt - v('STEU') };
 }
 /** Brücke je Ursache (Ergebnis- und Kassenwirkung) aus den verdichteten Zeilen */
@@ -284,7 +285,8 @@ export function cashFlow(acc) {
 export function closeQuarter(acc, { day = null, at, label = null, extra = null } = {}) {
   // Steuern
   const g0 = guvOf(acc.q.rows);
-  const ebt = g0.ebt;
+  // Paket 7: die Wertminderung des Firmenwerts mindert die Steuer nicht (kein Steuervorteil aus einer Buchung ohne Zahlung)
+  const ebt = g0.ebt + (g0.WM ?? 0);
   const t = R.taxOf(ebt, acc.tax.lossCf);
   if (t.tax > 0) accrue(acc, 'STEU', 'VB_SONST', t.tax, { why: 'steuern', kind: 'op', text: 'Ertragsteuern des Quartals', day, at });
   acc.tax.lossCf = t.lossCf;
@@ -1793,15 +1795,20 @@ function close4(F, pf, s, ni, extra) {
   }
   keepCash(a, day);
   if (p5) treasury5(F, pf, s, { e: extra?.e ?? 0, day }); else treasury3(F, pf, s, { e: extra?.e ?? 0, day });
+  // Paket 7: Werthaltigkeitstest des Firmenwerts (Einmaleffekt ohne Zahlung, nur Spielerfirmen mit Paket 6)
+  let wm = 0;
+  if (p5 && a.p6) { try { wm = impair6(F, pf, s, q, day); } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/wertminderung]', pf.id, e.message); } }
+  once -= wm;
   // Umsatz je Linie (für Bericht und Anzeige)
   const erl = {};
   for (const [key, x] of Object.entries(a.q.rows)) { const [k, , kind] = key.split('|'); if (k.startsWith('ERL.') && kind !== 'abschluss') erl[k.slice(4)] = (erl[k.slice(4)] ?? 0) - x; }
   const rep = closeQuarter(a, { day, at: null, label: q?.label ?? null });
   if (p5) close5(F, pf, s, rep, q);
   const shares = Math.max(1, s.shares ?? 1);
-  rep.adj = r2(ni); rep.once = r2(once); rep.abw = r2(abw); rep.dev = r2((dQ * (l.P ?? 0)) / Math.max(1, Ub)); rep.plan = roundObj(p); rep.erl = roundObj(erl); rep.s4 = true;
+  rep.adj = r2(ni); rep.once = r2(once); if (wm > 0) rep.wm = r2(wm); rep.abw = r2(abw); rep.dev = r2((dQ * (l.P ?? 0)) / Math.max(1, Ub)); rep.plan = roundObj(p); rep.erl = roundObj(erl); rep.s4 = true;
   if (q) {
     q.ni = Math.round(rep.guv.ni); q.epsRep = r2(rep.guv.ni / shares);
+    if (wm > 0) q.wm = Math.round(wm);   // Paket 7: Wertminderung Firmenwert (eigene Zeile der Gewinnbrücke)
     // Umsatz des Berichts aus dem Hauptbuch (Mio. €, 0,1); der Wert nach dem alten Modell bleibt zum Vergleich
     const led = Math.round((rep.guv.ERL ?? 0) / 1e5) / 10;
     q.revLed = led;
@@ -1809,6 +1816,7 @@ function close4(F, pf, s, ni, extra) {
   }
   const div = Number(extra?.div) || 0;
   if (div > 0) declareDividend(a, div, { day });
+  if (wm > 0) pbRefWm(pf, s, wm);
   a.rcfMax = rcfMaxOf(a);
   rep.cmp = compare(a, b);
   rep.ni = Math.round(ni); rep.target = Math.round(ni);
@@ -2117,6 +2125,108 @@ export function onIpo(F, pf, proceeds) {
   a.p6.ipo = { day: F.g?.day ?? null, proceeds: Math.round(proceeds) };
 }
 
+/** Paket 7: freigebbare Anteile der Reserve aus dem Börsengang (Beschluss des Vorstands) */
+export const RES_SHARES = [0.25, 0.5, 0.75, 1];
+/**
+ * Beschluss „Reserve freigeben“ (Spieleraktion firmRes, Paket 7): Der Vorstand gibt einen Teil (share) der Reserve aus dem
+ * Börsengang frei. Der freigegebene Betrag ist danach gewöhnliche Kasse: Über der Mindestkasse bezahlt er im nächsten
+ * Abschluss zuerst Erweiterungen (statt eines Investitionskredits) und tilgt Investitionskredite, Linie und Bankkredite
+ * (treasury5, steer). Für den Rahmen der Erweiterung zählt die Reserve weiter als ausgegeben, solange sie nicht freigegeben
+ * ist (Paket 6, Regel 4); Wachstum und Note sehen die Kasse wie bisher. Nicht umkehrbar. Gibt die Ansicht zurück.
+ */
+export function resRelease(F, p, o = {}) {
+  const pf = F.founderFirm(p);
+  const s = F.stockOf(pf);
+  const a = pf?.acc;
+  if (!plan5Of(F, pf, s) || !a?.p6 || !on6(F)) throw new Error('Die Reserve aus dem Börsengang gibt es erst mit der echten Buchhaltung (Stufe 5)');
+  if (pf.status !== 'listed') throw new Error('Eine Reserve aus dem Börsengang gibt es erst nach dem Börsengang');
+  const res = resOf(a);
+  if (!(res >= 1)) throw new Error('Es liegt keine Reserve aus dem Börsengang in der Kasse');
+  const share = Number(o.share);
+  if (!RES_SHARES.includes(share)) throw new Error('Bitte einen Anteil der Reserve wählen (25, 50, 75 oder 100 %)');
+  const x = share === 1 ? res : Math.round(res * share);
+  const day = F.g.day ?? 0;
+  a.p6.res = Math.max(0, res - x);
+  if (a.p6.res < 1) a.p6.res = 0;
+  a.p6.rel = { sum: Math.round((a.p6.rel?.sum ?? 0) + x), log: [{ day, x: Math.round(x), left: Math.round(a.p6.res) }, ...(a.p6.rel?.log ?? [])].slice(0, 6) };
+  F.logDecision?.(pf, { kind: 'board', text: `Reserve aus dem Börsengang freigegeben: ${mioT(x)} (${Math.round(share * 100)} %)` });
+  F.touch?.();
+  return F.view(p);
+}
+
+// ====================================================================== Paket 7: Werthaltigkeitstest des Firmenwerts
+/** Firmenwert ohne planmäßige Abschreibung (Übernahme bei der Gründung): Buchwert im Anlagenspiegel */
+export const gwOf = (a) => (a?.anl ?? []).filter((x) => x.keep && x.konto === 'AV_IMM' && x.book > 0).reduce((t, x) => t + x.book, 0);
+/** beizulegender Wert der Firma (Wert der Aktie mal Aktien, wie ihn der Markt sähe); null, wenn nicht berechenbar */
+function fairOf(F, s) {
+  try {
+    const e = F.g?.econ;
+    const v = e?.valueOf?.(s, e.ctx());
+    return Number.isFinite(v) && v > 0 ? v * Math.max(0, s.shares ?? 0) : null;
+  } catch { return null; }
+}
+/**
+ * Werthaltigkeitstest (im Abschluss, vor der Ergebnisverwendung; nur Spielerfirmen mit Paket 6 und einem Firmenwert aus
+ * der Übernahme). Einmal je Geschäftsjahr zum Abschluss des vierten Quartals, außer der Reihe bei einem Anlass (R.WM_RULE:
+ * zwei Verlustquartale in Folge oder der Wert der Firma 30 % unter dem Wert beim letzten Test). Verglichen wird der
+ * Buchwert des Eigenkapitals (mit dem Firmenwert) mit dem erzielbaren Betrag: dem höheren aus dem Wert der Firma heute und
+ * dem Mittel der Werte zu den letzten vier Abschlüssen (ein Geschäftsjahr; der erste Wert ist der Kaufpreis der
+ * Übernahme). Liegt der erzielbare Betrag wesentlich darunter, wird der Firmenwert um die Lücke außerplanmäßig
+ * abgeschrieben (höchstens auf null): Aufwand „Wertminderung Firmenwert“ ohne Zahlung, ohne Steuerwirkung, im berichteten
+ * Ergebnis, nicht im bereinigten. Eine Zuschreibung gibt es nicht. Wert der Aktie, Konsens und Note ändern sich dadurch
+ * nicht: Das übliche KBV (Buchwert als Anker der Bewertung) wird so nachgeführt, dass Buchwert mal KBV gleich bleibt.
+ * Das Eigenkapital bleibt mindestens beim erzielbaren Betrag (> 0), die Abschreibung löst also nie selbst eine Insolvenz aus.
+ * Gibt den Betrag der Wertminderung zurück (0 ohne Test oder ohne Befund).
+ */
+function impair6(F, pf, s, q, day) {
+  const a = pf.acc, p6 = a.p6;
+  if (!p6 || !on6(F) || F.cfg?.firmAccWm === false) return 0;
+  const gw = gwOf(a);
+  const wt = (p6.wt ??= { v: [Math.round(a.open?.takeover ? a.open.eq ?? equity(a) : equity(a))], loss: 0, last: null });
+  const fv = fairOf(F, s);
+  const ebt = guvOf(a.q.rows).ebt;
+  wt.loss = ebt < 0 ? (wt.loss ?? 0) + 1 : 0;
+  if (!(fv > 0)) return 0;
+  const ref = wt.last?.fv ?? wt.v[0];
+  const annual = /^Q4\b/.test(String(q?.label ?? ''));
+  const why = annual ? 'jahr' : wt.loss >= R.WM_RULE.lossQ ? 'verluste' : ref > 0 && fv < (1 - R.WM_RULE.drop) * ref ? 'wert' : null;
+  wt.v = [...(wt.v ?? []), Math.round(fv)].slice(-R.WM_RULE.n);
+  if (!why || !(gw > 0)) return 0;
+  const book = equity(a);
+  const avg = wt.v.reduce((t, x) => t + x, 0) / wt.v.length;
+  const rec = Math.max(fv, avg);
+  const x = R.impairOf({ book, rec, gw });
+  wt.last = { day, label: q?.label ?? null, why, fv: Math.round(fv), avg: Math.round(avg), book: Math.round(book), wm: Math.round(x) };
+  if (wt.loss >= R.WM_RULE.lossQ) wt.loss = 0;   // ein Anlass, ein Test
+  if (!(x > 1)) return 0;
+  // Firmenwert anteilig je Posten mindern (Anschaffungskosten bleiben stehen, die Wertminderung wird je Posten vermerkt)
+  let left = x;
+  const list = a.anl.filter((y) => y.keep && y.konto === 'AV_IMM' && y.book > 0);
+  list.forEach((y, i) => { const part = i === list.length - 1 ? left : (x * y.book) / gw; const d = Math.min(y.book, part); y.book -= d; y.wm = (y.wm ?? 0) + d; left -= d; });
+  a.anl = a.anl.filter((y) => y.book > 1e-6 || y.konto !== 'AV_IMM' || !y.keep);
+  post(a, { why: 'wertminderung', kind: 'einmal', day, text: `Wertminderung Firmenwert (Werthaltigkeitstest ${q?.label ?? ''})`.trim(), lines: [['WM', x], ['AV_IMM', -x]] });
+  a.q.wm = (a.q.wm ?? 0) + x;
+  // Ertragskraft für die Note (credit.js) wie vor der Wertminderung; das KBV führt close4 nach (pbRefWm)
+  const b = s.fund?.bs;
+  if (b) b.wmAdd = (b.wmAdd ?? 0) + x;
+  const WMT = TXT_WM[why];
+  p6.wm = { sum: Math.round((p6.wm?.sum ?? 0) + x), hist: [{ day, label: q?.label ?? null, why, x: Math.round(x), book: Math.round(book), rec: Math.round(rec), gw: Math.round(gw) }, ...(p6.wm?.hist ?? [])].slice(0, 6) };
+  const mioX = mioT(x);
+  F.tell?.(pf, `Wertminderung Firmenwert: ${pf.name}`, `Werthaltigkeitstest ${WMT}: Der erzielbare Betrag (${mioT(rec)}) liegt unter dem Buchwert des Eigenkapitals (${mioT(book)}). Der Geschäfts- oder Firmenwert aus der Übernahme wird außerplanmäßig um ${mioX} abgeschrieben. Die Buchung kostet kein Geld und mindert keine Steuern; sie steht im berichteten Ergebnis, nicht im bereinigten. Eine spätere Zuschreibung gibt es nicht.`);
+  if (pf.status === 'listed') F.g?.chronicle?.add?.(pf.symbol, { kind: 'corporate', title: `Wertminderung des Firmenwerts um ${mioX}`, text: `${pf.name} schreibt den Geschäfts- oder Firmenwert aus der Übernahme außerplanmäßig ab (Werthaltigkeitstest ${WMT}). Die Buchung kostet kein Geld.` });
+  return x;
+}
+/**
+ * Wert der Aktie unverändert lassen (am Ende des Abschlusses, nach der Dividende): Der Buchwert ist mit begrenztem Gewicht
+ * Anker der Bewertung (fundamentals.bookAnchor, Buchwert mal übliches KBV) – das KBV steigt im Verhältnis der Wertminderung.
+ */
+function pbRefWm(pf, s, x) {
+  const b = s.fund?.bs, eq1 = equity(pf.acc) - clearNet(pf.acc);
+  if (b && b.pbRef > 0 && eq1 > 0) b.pbRef *= (eq1 + x) / eq1;
+}
+/** Anlass des Werthaltigkeitstests in Worten */
+const TXT_WM = { jahr: 'zum Jahresabschluss', verluste: 'nach Verlustquartalen in Folge', wert: 'nach einem starken Rückgang des Werts' };
+
 /** Abschluss auf Stufe 5 (aus close4, nach dem Quartalsbericht): offenes Ergebnis zurücksetzen, Wachstum aus Investitionen */
 function close5(F, pf, s, rep, q) {
   const a = pf.acc, p5 = a.p5;
@@ -2339,6 +2449,8 @@ function p6View(F, a) {
     over: Math.round(cash - minCash - res), ipo: p6.ipo ?? null,
     div: due > 0 ? { due: Math.round(due), rcf: Math.round(Math.max(0, due - free)) } : null, divRcf: last,
     gw: Math.round(a.open?.gw ?? 0), takeover: !!a.open?.takeover,
+    rel: p6.rel ? { sum: Math.round(p6.rel.sum ?? 0), log: (p6.rel.log ?? []).map((x) => ({ day: x.day, x: Math.round(x.x), left: Math.round(x.left) })) } : null,
+    relShares: RES_SHARES, canRel: on6(F) && res >= 1,
   };
 }
 
@@ -2405,7 +2517,8 @@ export function view(F, pf, s = F.stockOf(pf)) {
     stage: stage(F), ledger: led, day: F.g.day, label: prev?.label ?? null,
     aktiva: AKT.map(row).filter(keep), passiva: PAS.map(row).filter(keep),
     sum: { aktiva: Math.round(bl.aktiva), passiva: Math.round(bl.passiva), prevAktiva: prev ? Math.round(prev.bilanz.aktiva) : null, prevPassiva: prev ? Math.round(prev.bilanz.passiva) : null },
-    anl: a.anl.filter((x) => x.book > 0).slice(0, 8).map((x) => ({ what: x.what, book: Math.round(x.book), left: x.left ?? x.life, life: x.life, ...(x.keep ? { keep: true } : {}) })),
+    anl: a.anl.filter((x) => x.book > 0).slice(0, 8).map((x) => ({ what: x.what, book: Math.round(x.book), left: x.left ?? x.life, life: x.life, ...(x.keep ? { keep: true } : {}), ...(x.wm > 0 ? { wm: Math.round(x.wm) } : {}) })),
+    wm: wmView(F, a),
     kf: {
       now: { lfd: Math.round(kf.direct.lfd), inv: Math.round(kf.direct.inv), fin: Math.round(kf.direct.fin), from: Math.round(a.q.bal0.KASSE ?? 0), to: Math.round(a.bal.KASSE ?? 0) },
       last: last ? { label: prev.label, lfd: Math.round(last.direct.lfd ?? 0), inv: Math.round(last.direct.inv ?? 0), fin: Math.round(last.direct.fin ?? 0), from: Math.round(prev.kasse?.from ?? 0), to: Math.round(prev.kasse?.to ?? 0), rows: cashRows(prev.bridge?.kasse) } : null,
@@ -2418,8 +2531,15 @@ export function view(F, pf, s = F.stockOf(pf)) {
     mag: magOf(a),
   };
 }
+/** Paket 7: Werthaltigkeitstest für die Karte „Bilanz“ (Firmenwert, letzter Test, Wertminderungen) */
+function wmView(F, a) {
+  if (!a?.p6) return null;
+  const gw = gwOf(a), wt = a.p6.wt ?? null, wm = a.p6.wm ?? null;
+  if (!(gw > 0) && !wm) return null;
+  return { gw: Math.round(gw), last: wt?.last ?? null, sum: wm?.sum ?? 0, hist: wm?.hist ?? [], mat: R.WM_RULE.mat, lossQ: R.WM_RULE.lossQ, drop: R.WM_RULE.drop, n: R.WM_RULE.n };
+}
 /** Posten der GuV in einheitlicher Form (Bericht aus dem Journal bzw. Plan-GuV aus den Treibern), gerundet auf € */
-const GUV_KEYS = ['ERL', 'MAT', 'PERS', 'ENER', 'LOG', 'FUE', 'MKT', 'STO', 'SBA', 'KAL', 'SBE', 'ebitda', 'AFA', 'ebit', 'FIN_E', 'FIN_A', 'ebt', 'STEU', 'ni'];
+const GUV_KEYS = ['ERL', 'MAT', 'PERS', 'ENER', 'LOG', 'FUE', 'MKT', 'STO', 'SBA', 'KAL', 'SBE', 'ebitda', 'AFA', 'WM', 'ebit', 'FIN_E', 'FIN_A', 'ebt', 'STEU', 'ni'];
 function guvRows(g) {
   if (!g) return null;
   const out = {};

@@ -222,6 +222,8 @@ export class Firms {
   touch() { this.#dirty(); }
   adminNote(text, firm = null) { this.#note(text, firm); }
   logDecision(pf, d) { this.#decision(pf, d); }
+  /** Paket 7: Reserve aus dem Börsengang freigeben (Beschluss des Vorstands; firmbot.js für Simulation und Rivalen) */
+  resRelease(p, o) { return ACC.resRelease(this, p, o); }
   reindex() { this.#reindex(); }
   legacySale(p) { return LEG.saleFor(this, p); }   // [Vermächtnis] Baustein „Firmenverkauf“ (career.js)
   tell(pf, title, text) { this.#notifyHolders(pf, title, text); }
@@ -1967,6 +1969,7 @@ export function firmActions(game, need) {
     ...NET.actions(game, need),   // Wirtschaftsrat, Mentor (firmnet.js)
     ...RK.actions(game, need),   // firmBank: Antwort auf das Bankgespräch (firmrisk.js)
     firmLiq: (p, m) => ({ firm: ACC.liqRespond(game.firm, need(p), { option: m.option }) }),   // Buchhaltung Stufe 5: Antwort auf eine Liquiditätslücke
+    firmRes: (p, m) => ({ firm: ACC.resRelease(game.firm, need(p), { share: Number(m.share) }) }),   // Paket 7: Reserve aus dem Börsengang freigeben
     ...AN.actions(game, need),   // firmAnlass: Vorstandsanlass (firmanlass.js)
     firmGo: (p, m) => ({ firm: G.goSet(game.firm, need(p), { cat: m.cat, style: m.style }) }),   // Paket 5: Geschäftsordnung
   };
