@@ -14,7 +14,7 @@ import { startInstitutional } from './bots.js';
 import { applyFill } from './accounts.js';
 import { rnd, clamp, fmt, uid, r2 } from './util.js';
 import { pctTxt, drawAccept } from './delist.js';
-import { acquirerScore, targetScore, bidderWhy, targetWhy, hostileChance, stratOf } from './npchooks.js';
+import { acquirerScore, targetScore, targetSize, bidderWhy, targetWhy, hostileChance, stratOf } from './npchooks.js';
 import { hrand } from './npcproducts.js';
 
 const AUTHORITY = 'Wettbewerbsamt Wiborien';
@@ -206,7 +206,7 @@ export class Corporate {
     const pool = this.stocks().filter((s) => this.#free(s)).map((s) => ({ s, n: this.bidders(s).length })).filter((x) => x.n > 0);
     if (!pool.length) return null;
     const med = pool.map((x) => mcap(x.s)).sort((a, b) => a - b)[Math.floor(pool.length / 2)];
-    const w = pool.map(({ s, n }) => Math.sqrt(n) * clamp(med / mcap(s), 0.3, 3) * (0.1 + 3 * targetScore(s) ** 2));
+    const w = pool.map(({ s, n }) => Math.sqrt(n) * clamp(med / targetSize(s), 0.3, 3) * (0.1 + 3 * targetScore(s) ** 2));   // Spielerfirmen nach Unternehmenswert
     let r = Math.random() * w.reduce((a, x) => a + x, 0);
     for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i].s; }
     return pool[0].s;

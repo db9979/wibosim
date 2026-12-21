@@ -148,7 +148,7 @@ export function pickBill(sector, u = () => 0.5) {
   bill[0].share = r3(1 - bill.slice(1).reduce((a, b) => a + b.share, 0));
   return bill;
 }
-/** Einheit eines Produkts: klein (Startup, Mittelstand) oder groß (ab Konzern) */
+/** Einheit eines Produkts: klein (Kleinbetrieb, Mittelstand) oder groß (ab Konzern) */
 export function unitOf(sector, big = false) {
   const [one, many, P0] = scOf(sector)[big ? 'large' : 'small'];
   return { unit: one, units: many, P0 };

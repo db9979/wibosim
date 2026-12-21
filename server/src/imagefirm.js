@@ -15,7 +15,7 @@
 // Firmensitzen), aus dem ganzen Stundenbudget, aber höchstens bildFirmSzenenAnteil Prozent davon je Stunde (Standard 25 %);
 // im Nachtlauf ohne diese Grenze (imagegen.js). Zuordnung Kennung → Datei im Speicher (aus genimages), GET /api/firmimg,
 // Rundruf firmSceneImg.
-import { SUFFIX, realHit } from './imageprompt.js';
+import { SUFFIX, realHit, sceneOf as firstSentence } from './imageprompt.js';
 import { geoFirms } from './geo.js';
 import { SECTORS } from './world.js';
 import { FIRM_STAGES } from '../public/js/art/v3/firma.js';
@@ -40,13 +40,13 @@ export const FS_MOTIF_LABEL = Object.fromEntries(FS_MOTIFS);
 const REF_RE = /^firmszene\|([a-z]+)\|([0-4])\|([a-z]+)\|([0-9])$/;
 
 // ---------------------------------------------------------------- Wörterbuch
-// Je Branche: Werkstatt der Gründer (Stufe 0), kleiner Betrieb (Stufe 1), Halle bzw. Etage ab Stufe 2 (mit Größenwort davor),
+// Je Branche: der übernommene Betrieb eines eingeführten kleinen Mittelständlers (Stufe 0, Schlüssel „garage“ aus der Zeit
+// der Gründung in der Garage; älteres, gepflegtes Gebäude, gut ein Dutzend Beschäftigte), kleiner Betrieb (Stufe 1), Halle bzw. Etage ab Stufe 2 (mit Größenwort davor),
 // Kleidung der Beschäftigten, Produkt (Studiofoto), Lager, Exponat der Markteinführung, Neubau beim Spatenstich, Blick aus
 // dem Sitzungsraum. Alles fester englischer Text; Fenster nur, wo ein echter Raum welche hat.
 export const FS_SECTOR = {
   tech: {
-    noun: 'software and hardware',
-    garage: 'a converted garage used as a start-up workspace: two young founders working at laptops on a long wooden workbench, shelves with circuit boards, cables, a 3D printer and cardboard boxes',
+    garage: 'the electronics workshop and office floor of an established small company in an older two-storey commercial building: about a dozen employees of mixed age at soldering stations, test benches and desks with monitors, grey metal shelving with plain component drawers, somewhat dated office furniture and fluorescent ceiling lights',
     small: 'a small open-plan software office in an old brick building with large windows, eight developers at desks with two monitors each, plants, a sofa corner and a kitchenette',
     hall: 'open-plan software development floor with long rows of desks, developers working in small teams at large monitors, glass-walled meeting boxes, plants and acoustic panels, daylight from tall windows',
     wear: 'in casual clothes',
@@ -57,8 +57,7 @@ export const FS_SECTOR = {
     view: 'overlooking the rooftops of the city',
   },
   energy: {
-    noun: 'solar energy',
-    garage: 'a converted garage workshop: two founders assembling a small solar panel prototype on a workbench, cable drums, tools and a laptop',
+    garage: 'the workshop of an established small installer of solar and heating systems in an older industrial unit: about a dozen technicians in work jackets assembling inverter cabinets and testing solar panel modules at long workbenches, cable drums, racks of fittings and a service van at the open roller door',
     small: 'a small engineering office with a workshop next door, six engineers at desks and around a table with a turbine model, large windows',
     hall: 'control room of a power plant with a wide curved wall of screens showing abstract diagrams without numbers, operators at consoles, engineers in white hard hats walking through',
     wear: 'many in work jackets and hard hats',
@@ -69,8 +68,7 @@ export const FS_SECTOR = {
     view: 'overlooking a power plant site',
   },
   auto: {
-    noun: 'electric vehicle',
-    garage: 'a converted garage workshop: two founders working on an electric car chassis on a lift, tools on the wall, tyres stacked in the corner',
+    garage: 'the workshop of an established small vehicle engineering company in an older brick building: three car lifts with vehicles, about ten mechanics in overalls at work, a long workbench with tools on the wall, a parts counter and a glass-walled foreman office at the back',
     small: 'a small vehicle workshop with two car lifts, mechanics in overalls working on prototype vehicles, a parts shelf and a small office behind glass',
     hall: 'car assembly hall with a long production line, car bodies on overhead conveyors, orange industrial robots welding, workers in blue overalls fitting parts',
     wear: 'many in blue work overalls',
@@ -81,8 +79,7 @@ export const FS_SECTOR = {
     view: 'overlooking the factory yard with parked new cars',
   },
   banks: {
-    noun: 'financial technology',
-    garage: 'a small shared office space: two founders of a fintech start-up at laptops at a long table, coffee cups, plants, large windows',
+    garage: 'the office of an established small private bank in an older town building: about a dozen staff at wooden desks with monitors, advisers talking to customers, filing cabinets, a counter behind a glass partition, dated but well-kept furniture',
     small: 'a small bank office with a few desks behind glass partitions, advisers talking to customers across desks, a waiting area with chairs',
     hall: 'bank trading and operations floor with rows of desks with several monitors each showing abstract charts without numbers, staff in business attire on phones and in discussion',
     wear: 'in business attire',
@@ -93,8 +90,7 @@ export const FS_SECTOR = {
     view: 'overlooking the financial district',
   },
   pharma: {
-    noun: 'biotechnology',
-    garage: 'a small rented laboratory: two founders in white lab coats at a lab bench with pipettes, a microscope and test tube racks',
+    garage: 'the laboratory and production room of an established small pharmaceutical company in an older building: about ten staff in white lab coats at lab benches with pipettes and microscopes and at a small stainless steel mixing vessel, fume hoods and tiled walls',
     small: 'a small research laboratory with six scientists in white lab coats and safety glasses at benches, fume hoods and incubators',
     hall: 'pharmaceutical production cleanroom with stainless steel tablet presses and filling machines, staff in full white cleanroom suits, hoods and masks',
     wear: 'many in white lab coats',
@@ -105,8 +101,7 @@ export const FS_SECTOR = {
     view: 'overlooking a green campus',
   },
   health: {
-    noun: 'medical technology',
-    garage: 'a small rented workshop: two founders testing a medical device prototype on a workbench, laptops, cables and spare parts',
+    garage: 'the workshop of an established small medical technology company in an older commercial building: about a dozen technicians at clean workbenches assembling and testing devices, test equipment with plain screens, shelves of plain white boxes and fluorescent lights',
     small: 'a small medical technology workshop with six technicians assembling devices at clean workbenches, white walls, large windows',
     hall: 'medical device assembly hall with clean workbenches, technicians in white coats and hair nets assembling monitoring devices, testing stations',
     wear: 'many in white coats or medical scrubs',
@@ -117,8 +112,7 @@ export const FS_SECTOR = {
     view: 'overlooking a hospital campus',
   },
   consumer: {
-    noun: 'consumer goods',
-    garage: 'a converted garage: two founders packing parcels with handmade products at a long table, shelves of plain boxes, a laptop',
+    garage: 'the production hall of an established small household goods maker in an older brick building: about fifteen employees at a small filling and packing line and at long packing tables, pallets of plain cartons, a forklift and wooden shelves',
     small: 'a small shop and workshop with wooden shelves of plain packaged goods, three employees packing orders, large shop windows',
     hall: 'food and consumer goods packaging hall with conveyor belts, filling machines, workers in white hair nets and coats checking plain unlabelled packages',
     wear: 'many in work clothes and hair nets',
@@ -129,8 +123,7 @@ export const FS_SECTOR = {
     view: 'overlooking a busy loading yard',
   },
   industry: {
-    noun: 'mechanical engineering',
-    garage: 'a converted garage workshop: two founders at a lathe and a workbench, steel parts, tools on a pegboard, a laptop on a shelf',
+    garage: 'the machine shop of an established small engineering company in an older industrial hall: about fifteen machinists in grey work clothes at lathes and milling machines, an overhead crane, steel parts in wire crates, tools on pegboards and a foreman office behind glass',
     small: 'a small machine workshop with a few lathes and milling machines, five technicians in work clothes at work, steel parts in crates',
     hall: 'production hall with assembly lines for steel machine components, workers in grey work clothes and safety glasses, forklifts on marked aisles, daylight through a sawtooth roof',
     wear: 'many in grey work clothes',
@@ -141,8 +134,7 @@ export const FS_SECTOR = {
     view: 'overlooking the factory yard',
   },
   defense: {
-    noun: 'security technology',
-    garage: 'a small secure workshop: two engineers at a workbench with electronic assemblies and a drone prototype',
+    garage: 'the workshop of an established small security electronics company in an older fenced industrial building: about a dozen engineers and technicians at workbenches with grey electronic assemblies, cable harnesses and test racks',
     small: 'a small engineering workshop with six engineers working on electronic assemblies and an unarmed surveillance drone',
     hall: 'assembly hall for radar and communication systems with engineers in work clothes at large grey equipment cabinets, cable harnesses and test benches',
     wear: 'many in work clothes',
@@ -153,8 +145,7 @@ export const FS_SECTOR = {
     view: 'overlooking a fenced site',
   },
   realestate: {
-    noun: 'property development',
-    garage: 'a small office: two founders studying architectural floor plans spread on a table, a scale model of a house',
+    garage: 'the office of an established small property management company on the ground floor of an older town building: about ten employees at desks with monitors and folders, architectural plans on a large table, a scale model of a residential block and filing shelves',
     small: 'a small real estate office with large windows, four employees at desks and a large architectural model on a table',
     hall: 'open-plan office of a property company with architects and project managers at desks, large architectural models of residential blocks on tables',
     wear: 'in business attire, some with hard hats under their arm',
@@ -165,8 +156,7 @@ export const FS_SECTOR = {
     view: 'overlooking a construction site in the city',
   },
   utilities: {
-    noun: 'water technology',
-    garage: 'a small workshop: two founders working on a water meter prototype on a workbench, pipes and fittings',
+    garage: 'the depot workshop of an established small municipal utility: about a dozen technicians in high-visibility jackets at workbenches with valves, water meters and pipe fittings, racks of pipes and a service van at the open roller door',
     small: 'a small municipal utility workshop with technicians in high-visibility jackets, pipes, valves and a service van at the open door',
     hall: 'control room of a municipal utility with a large wall of screens showing abstract network diagrams without numbers, operators at desks',
     wear: 'many in high-visibility jackets',
@@ -177,8 +167,7 @@ export const FS_SECTOR = {
     view: 'overlooking a waterworks site',
   },
   telecom: {
-    noun: 'network technology',
-    garage: 'a converted garage: two founders installing network equipment in a small rack, cables, routers and a laptop',
+    garage: 'the office and workshop of an established small regional network operator in an older commercial building: about a dozen technicians and engineers at desks and at open equipment racks with cables and routers, shelves of plain boxes of network gear',
     small: 'a small network operations office with six engineers at screens and a glass-walled server corner',
     hall: 'network operations centre with a large wall of screens showing abstract network maps without text, engineers at curved desks with headsets',
     wear: 'some in technician jackets',
@@ -189,8 +178,7 @@ export const FS_SECTOR = {
     view: 'overlooking a city with telecommunication masts',
   },
   logistics: {
-    noun: 'parcel delivery',
-    garage: 'a converted garage: two founders sorting parcels on shelves next to a small delivery van',
+    garage: 'the depot of an established small regional parcel service in an older warehouse: about fifteen employees sorting parcels on roller conveyors and shelves, roller cages and two plain white delivery vans at the open loading doors',
     small: 'a small depot with shelves of parcels, three employees sorting packages and two delivery vans at the open roller door',
     hall: 'parcel sorting centre with long conveyor belts and sorting machines, workers in high-visibility vests, roller cages and trucks at loading docks',
     wear: 'many in high-visibility vests',
@@ -201,8 +189,7 @@ export const FS_SECTOR = {
     view: 'overlooking a truck yard',
   },
   media: {
-    noun: 'video production',
-    garage: 'a small home studio in a converted garage: two founders at editing screens, a camera on a tripod and soft lights',
+    garage: 'the studio floor of an established small video production company in an older office building: about ten staff in editing rooms and in a small studio with a camera on a tripod, soft lights and a plain backdrop, shelves of equipment cases',
     small: 'a small production office with editing suites, a camera, soft studio lights and five creatives working',
     hall: 'television studio and newsroom with cameras, studio lights, a plain set and editors at desks with monitors showing blurred footage',
     wear: 'in casual, creative clothes',
@@ -213,8 +200,7 @@ export const FS_SECTOR = {
     view: 'overlooking the city',
   },
   materials: {
-    noun: 'materials science',
-    garage: 'a small rented lab: two founders in safety glasses mixing material samples at a bench, glass beakers and powder jars',
+    garage: 'the works of an established small chemical company in an older industrial building: about a dozen staff in protective clothing and safety glasses at a small laboratory bench and at stainless steel mixing tanks, drums on pallets and pipes along the walls',
     small: 'a small chemical laboratory and pilot workshop with five chemists in lab coats and safety glasses',
     hall: 'chemical plant interior with large stainless steel reactors, pipes and catwalks, operators in protective clothing and helmets',
     wear: 'many in protective clothing and helmets',
@@ -265,17 +251,17 @@ function sceneOf(p) {
   const S = FS_SECTOR[p.sector], st = p.stage, big = st >= 2;
   const inside = big && DARK.has(`${p.sector}:${p.motif}`) ? LIGHT_DARK : LIGHT_IN;
   const crowd = (n) => `${n} employees, ${S.wear},`;
-  const place0 = `${S.garage.split(':')[0]} of a young ${S.noun} start-up`, place1 = S.small.split(' with ')[0];
+  const place0 = S.garage.split(':')[0], place1 = S.small.split(' with ')[0];
   switch (p.motif) {
     case 'halle':
       return { what: st === 0 ? S.garage : st === 1 ? S.small : `${HALL_SIZE[st]} ${S.hall}, ${HALL_PEOPLE[st]}`, where: inside, cam: CAM_EN, people: true };
     case 'produkt': {
-      const how = ['an early hand-built prototype version of', 'the first small production series of', 'the current product range:', 'a refined premium version of', 'the full flagship product family, several variants of'][st];
+      const how = ['a well-proven, somewhat old-fashioned version of', 'the first small production series of', 'the current product range:', 'a refined premium version of', 'the full flagship product family, several variants of'][st];
       return { what: `${how} ${S.product}`, where: 'studio product photo on a plain light grey background, soft even studio light, gentle reflection on the surface', cam: CAM_PROD, people: false };
     }
     case 'belegschaft': {
       const what = [
-        `the whole founding team of four people standing together in ${place0}, talking and laughing, coffee cups in their hands`,
+        `a staff meeting of about twenty employees, ${S.wear}, standing between the workplaces in ${place0}, the new managing director speaking with open hands, some people with coffee cups`,
         `a team meeting of about fifteen employees, ${S.wear}, in ${place1}, some sitting on desks, one person speaking with open hands`,
         `a staff meeting of ${crowd('about eighty')} in a company canteen, seated at long tables, a manager speaking at a plain lectern`,
         `a works meeting of ${crowd('about three hundred')} in a large canteen hall, rows of chairs, a speaker at a plain lectern on a low stage, people listening attentively`,
@@ -285,7 +271,7 @@ function sceneOf(p) {
     }
     case 'vorstand': {
       const what = [
-        `the two founders and an adviser holding a meeting at a simple table in ${place0}, laptops and paper documents`,
+        `the new managing director, the long-serving works manager and an adviser holding a meeting at a simple table in a small office in ${place0}, folders, paper documents and a laptop`,
         `a management meeting of four people in a small meeting room with a glass wall looking into ${place1}, laptops, printed papers and coffee cups`,
         `an executive board meeting of five people in business attire at a long table in a meeting room with a glass wall ${S.view}, documents and laptops`,
         `a supervisory board meeting of twelve people in business attire at a long oval table in a wood-panelled boardroom ${S.view}, water glasses, folders and microphones`,
@@ -295,7 +281,7 @@ function sceneOf(p) {
     }
     case 'hv': {
       const what = [
-        'a small shareholders meeting of about twenty people in a rented hotel function room, rows of chairs, the founders at a table at the front',
+        'a small shareholders meeting of about twenty people in a rented hotel function room, rows of chairs, the management at a table at the front',
         'a shareholders meeting of about sixty people in a hotel conference room, rows of chairs, the board at a table on a low podium',
         'an annual general meeting with about three hundred shareholders in a congress hall, rows of chairs, the board at a long table on a podium, a large screen showing an abstract bar chart without numbers',
         'an annual general meeting with about eight hundred shareholders in a large congress hall, the board and supervisory board at long tables on a stage, a shareholder speaking at a plain microphone stand in the aisle',
@@ -305,17 +291,17 @@ function sceneOf(p) {
     }
     case 'spatenstich': {
       const what = st <= 1
-        ? `a small groundbreaking ceremony for a ${st === 0 ? 'first own small' : 'new small'} ${S.build} on a plot at the edge of a town: ${st === 0 ? 'the three founders' : 'four people'} in white hard hats with spades in a row, a small excavator and a few guests`
+        ? `a small groundbreaking ceremony for a ${st === 0 ? 'small extension of the existing' : 'new small'} ${S.build} on a plot at the edge of a town: ${st === 0 ? 'the managing director, the works manager and a local official' : 'four people'} in white hard hats with spades in a row, a small excavator and a few guests`
         : `a groundbreaking ceremony for a ${st === 4 ? 'very large new ' : st === 3 ? 'large new ' : 'new '}${S.build}: six people in white hard hats lifting earth with shiny spades in a row, a tower crane and excavators behind, guests and press photographers in the background`;
       return { what, where: LIGHT_OUT, cam: CAM_OUT, people: true };
     }
     case 'markteinfuehrung': {
-      const who = ['a small stand at a local start-up fair with about a dozen visitors', 'a stand at a regional trade fair with about forty visitors', 'a trade fair booth with about a hundred visitors',
+      const who = ['a small stand at a local trade show with about a dozen visitors', 'a stand at a regional trade fair with about forty visitors', 'a trade fair booth with about a hundred visitors',
         'a large launch event in a hall with several hundred guests', 'a large launch event in a convention hall with about a thousand guests and camera crews'][st];
       return { what: `a product launch: ${S.launch} under spotlights, ${who} watching and taking photos with their phones`, where: 'inside an exhibition hall with even artificial light', cam: CAM_EN, people: true };
     }
     case 'logistik': {
-      const what = st === 0 ? `a corner of ${place0} used as a storeroom: shelves with plain cardboard boxes, one founder packing a parcel at a table`
+      const what = st === 0 ? `the small storeroom of ${place0}: shelves with plain cardboard boxes, two employees picking an order beside a hand pallet truck`
         : `${st === 1 ? 'a small' : HALL_SIZE[st]} ${S.store}`;
       return { what, where: inside, cam: CAM_EN, people: true };
     }
@@ -403,7 +389,9 @@ export class FirmSceneImages {
   /**
    * Abgleich (imagegen.js backfill): Zuordnung neu aus genimages, fehlende Fotos bestellen. pl: Plätze aus dem ganzen
    * Stundenbudget, höchstens bis zum Anteil (cap). Nicht neu: von der Spielleitung verworfene Fotos; nach Fehler oder
-   * Ablehnung erst nach 6 Stunden. → {queued, open, total, withPhoto}
+   * Ablehnung erst nach 6 Stunden. Ein Foto, dessen erster Satz nicht mehr zur heutigen Beschreibung passt (seit Paket 8:
+   * Stufe 0 zeigt den übernommenen Betrieb statt der Garage), gilt als fehlend: Es bleibt sichtbar, bis das neue da ist.
+   * Ergebnis: {queued, open, total, withPhoto}
    */
   sync({ pl = 0 } = {}) {
     const out = { queued: 0, open: 0, total: 0, withPhoto: 0 };
@@ -411,7 +399,7 @@ export class FirmSceneImages {
     const firms = this.firms();
     if (!firms.length) return out;
     const rows = new Map();
-    for (const r of this.db.prepare("SELECT id, ref, status, checkedBy, reason, created, bytes IS NOT NULL AS has FROM genimages WHERE kind = 'firmszenen' ORDER BY id DESC").all()) {
+    for (const r of this.db.prepare("SELECT id, ref, status, checkedBy, reason, created, prompt, bytes IS NOT NULL AS has FROM genimages WHERE kind = 'firmszenen' ORDER BY id DESC").all()) {
       if (!rows.has(r.ref)) rows.set(r.ref, []);
       rows.get(r.ref).push(r);
     }
@@ -423,8 +411,10 @@ export class FirmSceneImages {
     for (const w of this.wanted(firms)) {
       out.total++;
       const rs = rows.get(w.ref) ?? [];
-      if (rs.some((r) => r.status === 'ok' && r.has)) { out.withPhoto++; continue; }
-      if (rs.some((r) => r.status === 'verworfen' && r.checkedBy === 'admin' && r.reason !== 'ersetzt')) continue;
+      const want = firstSentence(fsPrompt(w.ref)?.prompt);
+      const cur = (r) => !r.prompt || firstSentence(r.prompt) === want;
+      if (rs.some((r) => r.status === 'ok' && r.has && cur(r))) { out.withPhoto++; continue; }
+      if (rs.some((r) => r.status === 'verworfen' && r.checkedBy === 'admin' && r.reason !== 'ersetzt' && cur(r))) continue;
       out.open++;
       const last = rs[0];
       const miss = !!last && (last.status === 'fehler' || (last.status === 'verworfen' && last.checkedBy === 'auto')) && now - Number(last.created ?? 0) < RETRY_MS;

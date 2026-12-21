@@ -1676,13 +1676,139 @@ Fehler, nur Gründer, Ansicht, nicht umkehrbar). `firmgov.test.js`: Firmengeschi
 
 ### Offene Punkte nach Abschnitt 22
 
-1. **Am Eigenkapital hängende Größen:** Lobbykosten und der Rahmen der Kreditlinie (`rcfMax`) richten sich nach dem
-   Eigenkapital und sinken mit einer Wertminderung leicht. Messbar war das nicht (Wert ±0,005 %), bleibt aber zu beobachten.
-2. **Bilder der Gründung** (`imagefirm.js`, Stufe 0) zeigen weiter einen kleinen Anfang (Werkstatt/Garage); zur
-   Übernahme eines Mittelständlers passten Bilder eines bestehenden Betriebs besser.
-3. **Firmenstufe „Startup“** (`firmgrowth.js`) heißt weiter so (Abschnitt 21, Punkt 4).
-4. **Fusion nach der Freigabe:** In firmsim wird Anleihe + Pleite nach der Freigabe öfter per Fusion übernommen
-   (13 statt 3 von 34). Ein Vorteil gegen Ehrlich ist nicht messbar (+3,4 Punkte, SE 5,9); mit mehr Seeds oder Jahren
-   nachmessen, ob eine Firma mit wenig Kasse als Ziel der Fusionen (`npchooks.weakness`) zu billig wirkt.
+1. ~~**Am Eigenkapital hängende Größen:** Lobbykosten und der Rahmen der Kreditlinie (`rcfMax`) richten sich nach dem
+   Eigenkapital und sinken mit einer Wertminderung leicht.~~ Erledigt in Paket 8 (Abschnitt 23): Lobbykosten rechnen
+   mit dem Eigenkapital vor der Wertminderung; der Rahmen der Kreditlinie sinkt bewusst weiter mit.
+2. ~~**Bilder der Gründung** (`imagefirm.js`, Stufe 0) zeigen weiter einen kleinen Anfang (Werkstatt/Garage).~~ Erledigt
+   in Paket 8: Stufe 0 zeigt den übernommenen kleinen Betrieb.
+3. ~~**Firmenstufe „Startup“** (`firmgrowth.js`) heißt weiter so.~~ Erledigt in Paket 8: „Kleinbetrieb“.
+4. ~~**Fusion nach der Freigabe:** Anleihe + Pleite wird nach der Freigabe öfter per Fusion übernommen (13 statt 3 von
+   34).~~ Nachgemessen in Paket 8 (24 Seeds): kein Effekt der Freigabe, die Größe des Ziels rechnet bei Spielerfirmen
+   jetzt aber mit dem Unternehmenswert.
 5. **Erzielbarer Betrag** ist die Bewertung des Spiels (Kursniveau der Branche); ein eigener Barwert der geplanten
    Zahlungen (Nutzungswert nach IAS 36) wäre genauer, braucht aber eine Planung über mehrere Jahre.
+
+## 23. Paket 8 – Bilder und Stufe „Kleinbetrieb“, Lobbykosten nach Wertminderung, Fusionsziele nach Unternehmenswert
+
+Die offenen Punkte 1 bis 4 aus Abschnitt 22. Kein neuer Schalter; Computerfirmen bleiben bitgleich.
+
+### Bilder der ersten Stufe (`imagefirm.js`, `imageprompt.js`, `art/v3/firma.js`, `art/hq.js`)
+
+Stufe 0 der Firmenbilder zeigt nicht mehr Garage, Werkstatt im Hinterhof und Gründerteam, sondern den übernommenen
+kleinen Betrieb: Werkstatt, Büro oder Werk eines eingeführten kleinen Mittelständlers in einem älteren Gewerbebau,
+etwa ein Dutzend Beschäftigte, etwas in die Jahre gekommen, aber in Betrieb. Die Szenen der Stufe 0 passen dazu
+(bewährtes, etwas altmodisches Produkt; Betriebsversammlung mit der neuen Geschäftsführung; kleiner Anbau statt
+Spatenstich in der Garage; regionale Fachmesse; kleines Lager mit Handhubwagen). Interne Schlüssel bleiben (`garage`).
+Ohne Schriftzüge, Marken und echte Flaggen, wie alle Bilder.
+
+- **Fotos:** Die Beschreibung jedes Bildes beginnt mit der Szene; weicht der erste Satz der gespeicherten Beschreibung
+  von der heutigen ab, gilt das Foto als veraltet und wird neu bestellt (`sync`). Das alte bleibt sichtbar, bis das
+  neue da ist; auch ein von der Spielleitung verworfenes Foto mit alter Beschreibung wird neu bestellt.
+- **Zeichnungen:** Firmensitz (`hq.js`, Ansicht „Kleiner Betrieb“) mit Werkhalle, Rolltor und Palette statt Fahrrad;
+  3D-Firmensitz (`v3/firma.js`) mit zweistöckigem Bürobau, Werkhalle mit offenem Rolltor, Hof mit Lieferwagen, Paletten
+  und Beschäftigten. Bildstile des Firmensitzes für Stufe 0 (`HQ_STYLES.garage`): Büro- und Werkstattbauten der 60er bis
+  80er Jahre, Backsteinwerkstatt mit Büroflügel, umgebauter Hof als kleines Werk.
+- Stufe 0 sieht nur eine nicht notierte Spielerfirma unter 60 Beschäftigten (`geo.firmStage`); die übernommene Firma
+  hat mit Paket 6 meist mehr, die Bilder der Stufe 0 erscheinen also selten. Bilder vorher und nachher (Zeichnungen der
+  Stufe 0 je Branche und Tageszeit, Übersicht und Wachstum auf Desktop und iPhone 13): `wibosim-bilder/paket8/`.
+
+### Firmenstufe „Kleinbetrieb“ (`firmgrowth.TIERS`)
+
+Die erste Firmenstufe heißt sichtbar „Kleinbetrieb“ statt „Startup“ (Stufenleiste, Hilfe, Einstellungen der
+Spielleitung, Lieferkette ab Stufe, Bild des Firmensitzes `tierIdx`). Die Kennung bleibt `startup` (Spielstände,
+Einstellungen), ebenso `status: 'startup'` und die Rivalen-Beschreibung „…-Startup aus …“ (`placemigrate.js`). Die
+Startups der Computerwelt (eigenes Konzept) heißen weiter so.
+
+### Lobbykosten nach Wertminderung (`firmmodel.lobbyCostOf`)
+
+Lobbyarbeit kostet weiter 0,4 % des Eigenkapitals je Quartal, aber vor der Wertminderung des Firmenwerts
+(`eq + wmAdd`): Eine Abschreibung ohne Zahlung macht Einfluss nicht billiger. Gilt für die Zahlung (`firmgov`) und die
+Anzeige (`lobbyCost`). Der Rahmen der Kreditlinie (`rcfMax`) sinkt dagegen bewusst mit dem Eigenkapital: Eine Bank
+sieht den gebuchten Buchwert, und weniger Kredit ist kein Vorteil, den man durch eine Wertminderung erzielt.
+
+### Fusionsziele (`npchooks.targetSize`, `merger.js`, `corporate.js`)
+
+**Messung vorher** (firmsim `--years 1 --per 2 --set '{"firmAcc":5,"firmAcc4b":true,"firmAcc6":true}'`, Stand vor
+Paket 8 mit neuer Auswertung der Fusionsziele: Schwächezahl und ihre Teile, Gewicht als Ziel, Kasse, Schulden alle 5
+Handelstage). 24 Seeds mit Freigabe der Reserve (Gierig und Anleihe + Pleite) und 12 Seeds mit abgeschalteter Freigabe
+(`--no-release`):
+
+| Anleihe + Pleite | mit Freigabe (24 Seeds, 48 Firmen) | ohne Freigabe (12 Seeds, 24 Firmen) |
+|---|---|---|
+| Ankündigungen / in Fusion aufgegangen | 8 / 5 | 3 / 1 |
+| Schwäche Ø (billig, Note, verfehlt) | 0,18 (0,03 / 0,40 / 0,24) | 0,17 (0,04 / 0,37 / 0,23) |
+| Gewicht als Ziel Ø | 0,521 | 0,493 |
+| Börsenwert / Kasse / Schulden / Nettoschulden (Mio. €) | 91 / 34,9 / 26,4 / −8,5 | 92 / 59,9 / 32,6 / −27,3 |
+
+Im selben Lauf mit Freigabe: Pump 12 / 4, Vorsichtig 6 / 4, Holding 6 / 2, Ehrlich 5 / 3, Gierig 4 / 1 (Gierig gibt die
+Reserve ebenfalls frei). Ergebnis: Die „13 statt 3 von 34“ aus Paket 7 waren ganz überwiegend Zufall verschiedener
+Läufe (firmsim ist je Seed nicht reproduzierbar). Anleihe + Pleite ist wegen der Anleihen schwächer benotet (Teil Note
+0,40 gegen 0,06 bei Ehrlich) – mit und ohne Freigabe gleich. Die Freigabe ändert die Schwäche kaum; sie verschiebt nur
+Kasse in Erweiterungen und Tilgung (Nettoschulden um rund 19 Mio. € höher), und das Gewicht steigt um 6 %.
+
+**Was falsch war:** Die Größe des Ziels ging nur über den Börsenwert in die Auswahl ein. Eine Firma mit 60 Mio. € Kasse
+war damit ein ebenso großes Ziel wie eine gleich bewertete Firma, die ihre Kasse ausgegeben hat – ein Käufer bezahlt
+aber Eigenkapital plus Schulden und bekommt die Kasse dazu. Die Note (Nettoschulden / EBITDA) sah die Kasse schon
+richtig.
+
+**Änderung:** `targetSize` – bei Spielerfirmen der Unternehmenswert (Börsenwert + Nettoschulden einschließlich
+Brückenfinanzierung, Kasse samt Reserve abgezogen; mindestens ein Viertel des Börsenwerts; Spielerbanken und Firmen
+ohne Bilanz nach Börsenwert), bei Computerfirmen unverändert der Börsenwert. Gilt für die Auswahl der Fusionen
+(`merger.announce`) und der Übernahmeangebote (`corporate.#pickTarget`). Test `merger.test.js`.
+
+**Messung nachher** (gleiche Einstellungen, 24 Seeds, mit Freigabe; gepaart je Seed, Abstand der mittleren Rendite
+gegen Ehrlich in Prozentpunkten; je Zelle Median (Seeds besser als Ehrlich) / Mittel (SE)):
+
+| Strategie | vorher | nachher | Fusionen vorher → nachher (von 48) |
+|---|---|---|---|
+| Gierig | −2,0 (11/24) / +8,1 (8,4) | +6,0 (13/24) / +13,5 (8,6) | 1 → 4 |
+| Holding | +3,6 (13/24) / +5,8 (6,5) | +3,3 (13/24) / +9,8 (6,4) | 2 → 4 |
+| Anleihe + Pleite | −7,0 (8/24) / −1,3 (8,4) | −7,2 (9/24) / −4,4 (7,5) | 5 → 1 |
+| Pump | +1,3 (12/24) / +4,8 (7,8) | −0,7 (11/24) / +6,6 (7,8) | 4 → 6 |
+| Vorsichtig | −1,0 (12/24) / +3,9 (5,6) | −5,0 (9/24) / +3,1 (6,0) | 4 → 4 |
+| Ehrlich (selbst, Rendite) | Median −4,6 %, Mittel −5,2 % (SE 6,0) | Median −6,6 %, Mittel −7,5 % (SE 5,6) | 3 → 2 |
+
+WIBO-10 im Mittel +2,6 % (vorher) und +0,1 % (nachher). Gewicht als Ziel im Mittel nachher: Anleihe + Pleite 0,557,
+Gierig 0,467, Holding 0,424, Pump 0,386, Ehrlich 0,377, Vorsichtig 0,362 (vorher 0,521 / 0,456 / 0,421 / 0,346 / 0,337 /
+0,343): Firmen mit voller Kasse (Pump, Ehrlich, Nettoschulden um −42 Mio. €) werden etwas häufiger gewählt, die Note
+bleibt der stärkste Grund für Anleihe + Pleite. Alle Unterschiede zwischen den Läufen liegen innerhalb einer
+Standardabweichung; ein Vorteil durch die Freigabe der Reserve war schon vorher nicht messbar und ist es auch jetzt
+nicht. Je eine Pleite (Anleihe + Pleite) in beiden Läufen.
+
+### Wertminderungen in firmsim
+
+firmsim zählt jetzt die Wertminderungen des Firmenwerts (Firmen, Buchungen, Summe, je Strategie) und zeigt sie im
+Bericht („Wertminderung Firmenwert: …“), dazu je Firma `wmSum`, `wmN` und die Auswertung der Fusionsziele (`tgt`).
+
+| Lauf | Firmen mit Wertminderung | Buchungen | Summe | je Strategie (Firmen von 48) |
+|---|---|---|---|---|
+| vorher, 24 Seeds | 138 von 288 | 138 | 2.243,6 Mio. € (Ø 16,3) | Gierig 22, Holding 19, Anleihe + Pleite 27, Pump 25, Vorsichtig 22, Ehrlich 23 |
+| ohne Freigabe, 12 Seeds | 75 von 144 | 75 | 1.369,6 Mio. € (Ø 18,3) | (von 24) 11, 11, 13, 17, 9, 14 |
+| nachher, 24 Seeds | 136 von 288 | 137 | 2.297,1 Mio. € (Ø 16,9) | 23, 19, 30, 23, 21, 20 |
+
+Rund die Hälfte der Firmen schreibt im ersten Jahr einen Teil des Firmenwerts ab (im Mittel 16 bis 18 Mio. €), über
+alle Strategien ähnlich häufig – vermutlich, weil der Kaufpreis der Übernahme oft über dem Wert liegt, den die Börse der Firma nach dem
+Börsengang gibt. Das ist kein Vorteil (kostet kein Geld, ändert weder Wert noch Note), aber auffällig häufig; siehe
+offene Punkte.
+
+### Prüfungen
+
+Vier Test-Shards 0 Fehler (2.430 Tests: 579, 613, 587, 651), `smoke.mjs --timeout 1200` „alles in Ordnung“,
+`soak.mjs --days 20 --seed 7` „Alle Invarianten erfüllt.“ (WIBO-10 −28,9 % wie bisher). Neue oder geänderte Tests:
+`imagegen11.test.js` (veraltete Beschreibung wird neu bestellt, altes Foto bleibt bis zum neuen, Stufe 0 ohne
+Garage/Gründer/Startup), `hq.test.js` (Ansicht „Kleiner Betrieb“, `tierIdx` für „Kleinbetrieb“ und „Startup“),
+`firmgrowth.test.js` (Bezeichnung „Kleinbetrieb“, Kennung `startup`), `firmacc8.test.js` (Lobbykosten vor
+Wertminderung), `merger.test.js` (`targetSize`).
+
+### Offene Punkte nach Abschnitt 23
+
+1. **Stufe 0 selten sichtbar:** Bilder und Ansicht der Stufe 0 erscheinen nur unter 60 Beschäftigten; die übernommene
+   Firma hat meist mehr und beginnt im Bild als „Kleines Büro“ (Stufe 1). Ebenso trägt eine Firma mit mehreren hundert
+   Beschäftigten die Stufe „Kleinbetrieb“, solange der Umsatz unter der Schwelle für den Mittelstand liegt. Ob die
+   Schwelle (Beschäftigte) oder die Bezeichnung angepasst wird, ist eine Spielentscheidung.
+2. **Wertminderungen häufig:** Rund die Hälfte der Firmen mindert im ersten Jahr den Firmenwert. Prüfen, ob der
+   Kaufpreis der Übernahme (Paket 6) zum Wert nach dem Börsengang passt oder der erzielbare Betrag (Abschnitt 22,
+   Punkt 5) zu streng ist.
+3. **Erzielbarer Betrag** als eigener Nutzungswert (Abschnitt 22, Punkt 5) bleibt offen.
+4. firmsim je Seed reproduzierbar machen (Abschnitt 17, Punkt 7): Unterschiede zwischen zwei Läufen bleiben sonst
+   weitgehend Rauschen.

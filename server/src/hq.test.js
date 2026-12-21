@@ -69,7 +69,7 @@ test('Vielfalt: ≥ 95 % verschiedene Kombinationen bei 1000 Firmen je Stufe', (
 
 test('Stufe, Krise, Baustelle, Tageszeit und Wetter im Bild', () => {
   const base = { seed: 'x1', sector: 'industry', phase: 'continuous', weather: 'klar' };
-  assert.match(hq({ ...base, stage: 0 }), /Firmensitz Garage/);
+  assert.match(hq({ ...base, stage: 0 }), /Firmensitz Kleiner Betrieb/);
   assert.match(hq({ ...base, stage: 4 }), /Firmensitz Campus/);
   assert.match(hq({ ...base, stage: 2, crisis: true }), /hq-scaff/);
   assert.doesNotMatch(hq({ ...base, stage: 2 }), /hq-scaff/);
@@ -89,6 +89,8 @@ test('Stufe, Krise, Baustelle, Tageszeit und Wetter im Bild', () => {
 test('Stufe aus Firmendaten', () => {
   assert.equal(hqStage({ tier: 0, player: true }), 0);
   assert.equal(hqStage({ tier: 0, player: true, status: 'listed' }), 1);
+  assert.equal(tierIdx('Kleinbetrieb'), 0);
+  assert.equal(tierIdx('Startup'), 0, 'Name bis Paket 8');
   assert.equal(hqStage({ tier: tierIdx('Mittelstand'), player: true }), 2);
   assert.equal(hqStage({ tier: tierIdx('Konzern'), player: true }), 3);
   assert.equal(hqStage({ tier: tierIdx('Indexkandidat'), player: true }), 4);

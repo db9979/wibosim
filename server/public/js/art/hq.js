@@ -1,4 +1,4 @@
-// Firmensitz als Illustration (Inline-SVG, 320 × 200): wächst mit der Firmenstufe (0 Garage, 1 kleines Büro,
+// Firmensitz als Illustration (Inline-SVG, 320 × 200): wächst mit der Firmenstufe (0 kleiner Betrieb, 1 kleines Büro,
 // 2 Bürohaus, 3 Hochhaus, 4 Campus) und zeigt die Branche (Technik: Glas und Antennen, Industrie: Hallen und Schlote,
 // Energie: Windräder und Tanks, Banken: Säulen und Stein, Konsum: Ladenfronten, Pharma: Laborflügel, Logistik: Rampen
 // und Lastwagen, Medien: Bildwand, Immobilien, Telekom, Versorger, Gesundheit, Chemie, Verteidigung, Automobil).
@@ -51,7 +51,7 @@ const SIGNS = ['fassade', 'dach', 'stele'];
 const KIND = { tech: 'tech', telecom: 'telecom', media: 'media', banks: 'bank', realestate: 'immo', consumer: 'laden', pharma: 'labor', health: 'klinik',
   industry: 'halle', auto: 'auto', materials: 'chemie', defense: 'wehr', energy: 'energie', utilities: 'versorger', logistics: 'logistik' };
 export const HQ_SECTORS = Object.keys(KIND);
-export const HQ_STAGES = ['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'];
+export const HQ_STAGES = ['Kleiner Betrieb', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'];
 const SKY = {
   morgen: ['#8db6e6', '#f7d5b4', '#fff2c4', 0.1, '#ffb070'],
   tag: ['#5b9fdf', '#cfe6f7', '#fff7d6', 0, '#ffffff'],
@@ -88,7 +88,7 @@ export function hqStage({ tier = null, status = '', employees = 0, mcap = 0, w10
   if (employees >= 1500 || mcap >= 1e9) return 2;
   return 1;
 }
-const TIER_IDX = { Startup: 0, Mittelstand: 1, Konzern: 2, Indexkandidat: 3 };
+const TIER_IDX = { Kleinbetrieb: 0, Startup: 0, Mittelstand: 1, Konzern: 2, Indexkandidat: 3 };   // „Startup“: Name der ersten Stufe bis Paket 8
 /** Stufenzahl aus dem Stufennamen (firmgrowth: label) */
 export const tierIdx = (label) => TIER_IDX[label] ?? null;
 
@@ -269,13 +269,16 @@ function mainBuilding(S, P, R, stage, kind, o) {
   if (stage === 0) {
     const w = R.range(56, 70), h = R.range(32, 40), x = cx - w / 2 - 14;
     parts.push(block(S, P, x, GY - h, w, h, { wk: R.pick(['raster', 'streifen', 'bogen']), cw: 14, ch: 14, top: 6, bottom: 8, door: true, depth: 5 }));
-    parts.push(roof(S, P, x, GY - h, w, R.pick(['giebel', 'giebel', 'pult', 'flach']), R));
-    const gw = 34, gx = x + w + 5;
-    parts.push(rect(gx, GY - 26, gw, 26, dk(P.wall, 0.08)) + rect(gx + 3, GY - 22, gw - 6, 22, '#a7adb3'));
-    for (let y = GY - 20; y < GY; y += 3) parts.push(lin(gx + 3, y, gx + gw - 3, y, '#8b9198', 0.7));
-    parts.push(rect(gx - 1, GY - 28, gw + 2, 3, P.roof));
+    // übernommener kleiner Betrieb: Bürotrakt (meist Flach- oder Pultdach) und daneben eine Werkhalle mit Rolltor
+    parts.push(roof(S, P, x, GY - h, w, R.pick(['flach', 'pult', 'flach', 'giebel']), R));
+    const gw = 46, gx = x + w + 3;
+    parts.push(rect(gx, GY - 30, gw, 30, '#b9bdb9') + rect(gx + 8, GY - 23, gw - 16, 23, '#a7adb3'));
+    for (let x2 = gx + 2; x2 < gx + gw - 1; x2 += 3) parts.push(lin(x2, GY - 30, x2, GY - 24, '#a3a8a4', 0.5));
+    for (let y = GY - 21; y < GY; y += 3) parts.push(lin(gx + 8, y, gx + gw - 8, y, '#8b9198', 0.7));
+    parts.push(rect(gx - 1, GY - 32, gw + 2, 3, dk('#b9bdb9', 0.25)));
     parts.push(car(R, gx + gw + 4, GY + 6, null, 1));
-    if (R.chance(0.6)) parts.push(`<g opacity=".9">${circ(gx - 8, GY - 3, 3, 'none', ' stroke="#333" stroke-width=".8"')}${circ(gx - 1, GY - 3, 3, 'none', ' stroke="#333" stroke-width=".8"')}${lin(gx - 8, GY - 3, gx - 4, GY - 7, '#c0392b', 1)}${lin(gx - 4, GY - 7, gx - 1, GY - 3, '#c0392b', 1)}</g>`);
+    // Palette mit Kisten vor der Halle
+    if (R.chance(0.6)) parts.push(`<g opacity=".95">${rect(gx - 12, GY - 2, 11, 2, '#a5794a')}${rect(gx - 11, GY - 7, 4, 5, '#c49a62')}${rect(gx - 6.5, GY - 6, 4.5, 4, '#b98c55')}</g>`);
     box = { x, y: GY - h, w, h, gx, gw };
   } else if (stage === 1) {
     const w = R.range(78, 96), h = R.range(52, 66), x = cx - w / 2;

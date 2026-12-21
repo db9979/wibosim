@@ -9,6 +9,7 @@
 //   Mittel zurückläuft.
 // Spielerfirmen (s.firm) sind nie betroffen: Für sie liefern alle Haken die neutralen Werte.
 import { clamp } from './util.js';
+import { effNd } from './fundamentals.js';
 
 let M = null;
 try {
@@ -70,9 +71,11 @@ export function isAcquirer(s) {
  * Rückfall der Übernahmeneigung: Schwäche aus Bewertung (Kurs unter innerem Wert), Rating (spekulativ, schlechter als
  * zum Start), den letzten drei Quartalen (unter den Erwartungen) und einem schwachen Wachstum. 0 = keine Schwäche, 1 = sehr schwach.
  */
-export function weakness(s) {
+export function weakness(s) { return weaknessParts(s).w; }
+/** Schwächezahl mit ihren Teilen (je 0..1), Ergebnis {w, cheap, rating, misses, slow, hit} (Diagnose: firmsim) */
+export function weaknessParts(s) {
   const f = s?.fund;
-  if (!f) return 0;
+  if (!f) return { w: 0, cheap: 0, rating: 0, misses: 0, slow: 0, hit: 0 };
   const cheap = s.fv > 0 && s.last > 0 ? clamp(s.fv / s.last - 1, 0, 0.4) / 0.4 : 0;
   const n = f.cr?.n, ref = f.cr?.ref ?? n;
   const rating = Number.isFinite(n) ? clamp((n - 9) / 6, 0, 1) * 0.6 + clamp((n - ref) / 3, 0, 1) * 0.4 : 0;
@@ -80,7 +83,7 @@ export function weakness(s) {
   const misses = qs.filter((q) => (q.surprise ?? 0) < -0.005).length / 3;
   const slow = clamp((0.03 - (f.g ?? s.growth ?? 0.05)) / 0.05, 0, 1);
   const hit = clamp((f.streak?.hit ?? 0) / 0.05, 0, 1);
-  return clamp(0.3 * cheap + 0.25 * rating + 0.3 * misses + 0.1 * slow + 0.05 * hit, 0, 1);
+  return { w: clamp(0.3 * cheap + 0.25 * rating + 0.3 * misses + 0.1 * slow + 0.05 * hit, 0, 1), cheap, rating, misses, slow, hit };
 }
 
 /** Übernahmeneigung 0..1 (npcstrat.js oder Schwächezahl) */
@@ -148,6 +151,20 @@ export function acquirerScore(s) {
 
 /** Übernahmeneigung eines Ziels 0..1 – Spielerfirmen nach der Schwächezahl (npcstrat.js kennt sie nicht) */
 export const targetScore = (s) => (s?.firm ? weakness(s) : isTarget(s));
+
+/**
+ * Größe eines Ziels für die Auswahl von Fusionen und Übernahmen (kleinere Ziele häufiger). Spielerfirmen nach dem
+ * Unternehmenswert: Börsenwert plus Nettoschulden (die Kasse samt Reserve aus dem Börsengang abgezogen), mindestens ein
+ * Viertel des Börsenwerts. Ein Käufer übernimmt die Schulden mit und bekommt die Kasse dazu: Eine Firma, die ihre
+ * Reserve für Erweiterungen und Tilgung ausgegeben hat, ist bei gleichem Börsenwert kein kleineres Ziel als eine mit
+ * voller Kasse (Paket 8). Computerfirmen wie bisher nach dem Börsenwert (bitgleich).
+ */
+export function targetSize(s) {
+  const mcap = s.last * s.shares;
+  if (!s.firm) return mcap;
+  const b = s.fund?.bs, nd = b && !b.bank ? effNd(b) : 0;
+  return Number.isFinite(nd) ? Math.max(0.25 * mcap, mcap + nd) : mcap;
+}
 
 const RATING_TXT = ['AAA', 'AA+', 'AA', 'AA−', 'A+', 'A', 'A−', 'BBB+', 'BBB', 'BBB−', 'BB+', 'BB', 'BB−', 'B+', 'B', 'B−', 'CCC+', 'CCC', 'CCC−', 'CC', 'C'];
 const QWORD = ['', 'einem', 'zwei', 'drei'];

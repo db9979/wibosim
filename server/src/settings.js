@@ -504,7 +504,7 @@ const GAME_SCHEMA = {
   firmScB2bShare:    [0.3, { group: 'Spielerfirmen: Rollen und Handel', label: 'Anteil eines Vorprodukts, den Spielerfirmen höchstens liefern', unit: 'Anteil', min: 0, max: 1 }],
   firmScB2bVolE:     [0.08, { group: 'Spielerfirmen: Rollen und Handel', label: 'Volumen eines Liefervertrags je Quartal höchstens (Quartalsgewinne der kleineren Firma)', unit: 'Quartalsgewinne', min: 0, max: 1 }],
   firmScB2bPen:      [0.05, { group: 'Spielerfirmen: Rollen und Handel', label: 'Vertragsstrafe des Lieferanten je fehlender Menge (höchstens netDefaultCapPct des Eigenkapitals je Quartal)', unit: 'Anteil', min: 0, max: 0.5 }],
-  firmScB2bMinTier:  [1, { group: 'Spielerfirmen: Rollen und Handel', label: 'Handel zwischen Spielerfirmen ab dieser Firmenstufe (0 Startup, 1 Mittelstand, 2 Konzern)', unit: 'Stufe', min: 0, max: 2 }],
+  firmScB2bMinTier:  [1, { group: 'Spielerfirmen: Rollen und Handel', label: 'Handel zwischen Spielerfirmen ab dieser Firmenstufe (0 Kleinbetrieb, 1 Mittelstand, 2 Konzern)', unit: 'Stufe', min: 0, max: 2 }],
   // Spielerfirmen: Finanzierung vor dem Börsengang (firmmarket.js)
   firmPreFinance:    [true, { group: 'Spielerfirmen: Finanzierung', label: 'Vor dem Börsengang: Gewinnausschüttung an die Inhaber und Nachschuss von Einlagen' }],
   firmPreDivMax:     [0.5, { group: 'Spielerfirmen: Finanzierung', label: 'Ausschüttungsquote höchstens (Anteil des Quartalsgewinns: 0, 0,25 oder 0,5)', unit: 'Anteil', min: 0, max: 0.5 }],
@@ -594,7 +594,7 @@ const GAME_SCHEMA = {
   firmLaborCostK:    [0.5, { group: 'Spielerfirmen: Strategie', label: 'Tarifabschluss: Gewinnniveau je Prozentpunkt über der Inflation', unit: '%', min: 0, max: 2 }],
   firmLaborAdhoc:    [0.06, { group: 'Spielerfirmen: Strategie', label: 'Streik: ab diesem Produktionsausfall (Anteil des Quartalsgewinns) Pflicht zur Ad-hoc-Meldung', unit: 'Anteil', min: 0.01, max: 0.5 }],
   // Spielerfirmen: Wachstum über Saisons (firmgrowth.js) – Langzeitprojekte, Firmenstufen, WIBO-10, Saisonthemen
-  firmGrowth:        [true, { group: 'Spielerfirmen: Wachstum', label: 'Langzeitprojekte, Firmenstufen (Startup bis Indexkandidat) und Indexüberprüfung zum Saisonwechsel' }],
+  firmGrowth:        [true, { group: 'Spielerfirmen: Wachstum', label: 'Langzeitprojekte, Firmenstufen (Kleinbetrieb bis Indexkandidat) und Indexüberprüfung zum Saisonwechsel' }],
   firmLongMax:       [2, { group: 'Spielerfirmen: Wachstum', label: 'Langzeitprojekte je Firma gleichzeitig höchstens (Mittelstand 1, Konzern 2)', unit: 'Projekte', min: 0, max: 2 }],
   firmLongDelay:     [1, { group: 'Spielerfirmen: Wachstum', label: 'Langzeitprojekte: Verzögerungsrisiko je Quartal (Faktor auf 20–30 %)', unit: '×', min: 0, max: 3 }],
   firmLongCapK:      [25, { group: 'Spielerfirmen: Wachstum', label: 'Deckel: alle Langzeitprojekte einer Firma zusammen höchstens so viel Gewinnniveau', unit: '%', min: 0, max: 100 }],

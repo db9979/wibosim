@@ -1744,7 +1744,7 @@ export class Firms {
       employees: Z.staffOf(this, pf, s), consensus: f?.consensus ?? null, streak: f ? streakText(f) : '',
       // Gewinnniveau in € je Quartal (erwarteter Quartalsgewinn): Bezugsgröße, um Wirkungen „in % des Gewinnniveaus“ als € zu zeigen
       levelE: f ? Math.round(C.qE(s)) : null,
-      lobbyCost: f ? Math.round(M.LOBBY_COST * Math.max(0, f.bs?.eq ?? 0)) : null,
+      lobbyCost: f ? Math.round(M.lobbyCostOf(f.bs)) : null,
       valuation: val, ipoCheck: !listed && pf.status === 'startup' ? this.ipoCheck(pf) : null, ipo: pf.ipo ?? null,
       listedInfo: listed && s ? { last: s.last, mcap: s.last * s.shares, ipoPrice: pf.ipoPrice, ipoDay: pf.ipoDay, lockUntil: pf.lockUntil, payoutNow: payoutNow(s), eps: epsTTM(f), groupPct: this.groupShares(pf) / s.shares, analysts: f.analysts ? { target: f.analysts.target, buy: f.analysts.buy, hold: f.analysts.hold, sell: f.analysts.sell } : null } : null,
       window: { open: !window, why: window, used, max: listed && s ? Math.floor(((this.cfg.firmDealMaxPct ?? 2) / 100) * s.shares) : 0, sellPx: listed && s ? r2(s.last * (1 - DEAL_DISC)) : null, buyPx: listed && s ? r2(s.last * (1 + DEAL_DISC)) : null },
@@ -1799,7 +1799,7 @@ export class Firms {
       offer: o ? { id: o.id, kind: 'angebot', bidder: g.stocks.get(o.bidder)?.name ?? o.bidder, price: o.price, premium: o.premium ?? null, endDay: o.endDay ?? null, p: o.p, rec: pf.offerRec?.id === o.id ? pf.offerRec.rec : null, tendered: !!pf.offerTender?.[p.id] }
         : d ? { id: d.id, kind: 'fusion', bidder: d.buyerName, ratio: d.ratio, premium: d.premium ?? null, voteDay: d.voteDay ?? null, rec: pf.offerRec?.id === d.id ? pf.offerRec.rec : null } : null,
       withdraw: wq ? { ...wq, why: wWhy } : null,
-      lobbyCost: Math.round(M.LOBBY_COST * Math.max(0, s?.fund?.bs?.eq ?? 0)),
+      lobbyCost: Math.round(M.lobbyCostOf(s?.fund?.bs)),
     };
   }
 

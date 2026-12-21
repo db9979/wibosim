@@ -213,6 +213,30 @@ test('Verwerfen: kein Foto im Spiel und keine Neubestellung; Neu erzeugen ersetz
   await assert.rejects(gen.adminAct({ name: 'Admin' }, gen.db.prepare("INSERT INTO genimages (key, kind, ref, sha256, bytes, prompt, status, created, variant) VALUES ('x', 'firmszenen', 'firmszene|nope|1|halle|0', 'ab', NULL, 'p', 'ok', 0, 0)").run().lastInsertRowid, 'regen'), /Firmenszene unbekannt/);
 });
 
+test('Beschreibung geändert (Stufe 0 seit Paket 8: übernommener Betrieb statt Garage): altes Foto bleibt bis zum neuen', async () => {
+  const m = await mockModel();
+  const { gen } = world({}, m);
+  gen.backfill();
+  await gen.drain();
+  const ref = gen.fsc.view(S1).scenes.halle, file = gen.fsc.view(S1).map[ref];
+  // Foto aus der Zeit der alten Beschreibung (erster Satz anders)
+  gen.db.prepare("UPDATE genimages SET prompt = 'Press photo of a converted garage used as a start-up workspace: two young founders. Rest' WHERE kind = 'firmszenen' AND ref = ? AND status = 'ok'").run(ref);
+  const n = m.gens().length;
+  const r = gen.backfill();
+  assert.equal(r.firmszenen.queued, 1, 'nur das veraltete Foto');
+  assert.equal(gen.fsc.view(S1).map[ref], file, 'altes Foto bleibt sichtbar, bis das neue da ist');
+  await gen.drain();
+  assert.equal(m.gens().length, n + 1);
+  assert.notEqual(gen.fsc.view(S1).map[ref], file, 'neues Foto gilt');
+  assert.equal(gen.backfill().firmszenen.queued, 0, 'danach nichts mehr');
+  // Stufe 0: Betrieb eines eingeführten Mittelständlers, keine Gründer in der Garage
+  for (const sector of Object.keys(FS_SECTOR)) for (const [mo] of FS_MOTIFS) for (let v = 0; v < FS_VARIANTS; v++) {
+    const pr = fsPrompt(fsRef(sector, 0, mo, v)).prompt;
+    assert.ok(!/garage|founder|start-up|startup|young/i.test(pr), `${sector}/${mo}: ${pr.slice(0, 120)}`);
+  }
+  assert.match(fsPrompt(fsRef('industry', 0, 'halle', 0)).prompt, /established small/);
+});
+
 test('Budget: höchstens der Anteil am Stundenbudget, im Nachtlauf ohne Grenze; Schalter aus liefert nichts', async () => {
   // 10:00 Uhr Ortszeit (Europe/Berlin, Winter = UTC+1)
   let t = Date.UTC(2026, 11, 20, 9, 0, 0);

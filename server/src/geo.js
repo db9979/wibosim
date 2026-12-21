@@ -12,7 +12,7 @@ import { tierOf } from './firmgrowth.js';
 
 const safe = (fn, d = null) => { try { return fn(); } catch { return d; } };
 const r2 = (x) => Math.round(x * 100) / 100;
-/** Stufe der Gebäude-Illustration (0 Garage … 4 Campus) einer Computerfirma aus Mitarbeitenden und Börsenwert */
+/** Stufe der Gebäude-Illustration (0 kleiner Betrieb … 4 Campus; Computerfirmen ab 1) einer Computerfirma aus Mitarbeitenden und Börsenwert */
 export function npcStage(s, mcap) {
   if (INDEX_SYMBOLS.has(s.symbol)) return 4;
   const e = s.employees ?? 0;
@@ -21,7 +21,7 @@ export function npcStage(s, mcap) {
   if (e >= 1500 || mcap >= 1e9) return 2;
   return 1;
 }
-/** Stufe einer Spielerfirma: Startup ohne Mitarbeitende → Garage, Startup → Büro, Mittelstand, Konzern, Indexkandidat */
+/** Stufe einer Spielerfirma: Kleinbetrieb, nicht notiert und unter 60 Beschäftigten: kleiner Betrieb (Bild Stufe 0), sonst Kleinbetrieb: Büro; Mittelstand, Konzern, Indexkandidat */
 export function firmStage(F, pf, s) {
   const t = safe(() => tierOf(F, pf), 0) ?? 0;
   if (t === 0) return (s?.employees ?? 0) >= 60 || pf.status === 'listed' ? 1 : 0;
