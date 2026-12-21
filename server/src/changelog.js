@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.253.0', date: '2026-12-21', title: 'Kleinbetrieb statt Startup, faire Übernahmeziele', items: [
+    { type: 'besser', text: 'Die erste Firmenstufe heißt jetzt Kleinbetrieb, weil deine Firma durch eine Übernahme entsteht. Bilder und Zeichnung dieser Stufe zeigen einen eingesessenen kleinen Betrieb statt einer Garage. Ältere Fotos werden nach und nach ersetzt.' },
+    { type: 'fix', text: 'Übernahmen und Fusionen bewerten eine Spielerfirma jetzt nach Börsenwert plus Nettoschulden. Eine Firma, die ihr Geld in den Ausbau gesteckt oder Kredite getilgt hat, gilt dadurch nicht mehr als billiger als eine mit voller Kasse.' },
+    { type: 'fix', text: 'Lobbykosten sinken nicht mehr, wenn der Firmenwert abgeschrieben wird.' },
+  ] },
   { version: '0.252.0', date: '2026-12-21', title: 'Durchschnitte mit Vorlauf, Trendlinien in allen Ansichten', items: [
     { type: 'besser', text: 'MA20, MA50 und Bollinger-Bänder rechnen jetzt mit früheren Kerzen und beginnen dadurch schon am linken Rand. Fehlen trotzdem Kerzen, steht oben im Chart, wie viele.' },
     { type: 'besser', text: 'Trendlinien liegen in jeder Ansicht an derselben Stelle wie dort, wo du sie gezeichnet hast, zum Beispiel eine Linie aus dem Jahreschart auch im Monatschart. Der Alarm prüft genau diese Linie.' },
