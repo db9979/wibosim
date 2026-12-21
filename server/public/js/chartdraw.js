@@ -17,6 +17,13 @@ const okP = (p) => Number.isFinite(p) && p > 0 && p < 1e9;
 const okT = (t) => Number.isFinite(t) && t > 0 && t < 1e14;
 const pt = (x) => (x && okT(Number(x.t)) && okP(Number(x.p)) ? { t: Math.round(Number(x.t)), p: Math.round(Number(x.p) * 1e6) / 1e6 } : null);
 
+/**
+ * Raster, auf dem eine Trendlinie gezeichnet wurde (x): 'c' = Minutenkerzen (1T, 1W aus Minutenkerzen), 'd' = Tageskerzen
+ * und daraus gebündelte (1W bis Max). Der Chart zeichnet die Linie gerade über die Kerzenpositionen – Nächte und
+ * Wochenenden ohne Kerzen zählen nicht mit; der Linienalarm rechnet auf demselben Raster (linePriceAt mit Kerzen).
+ */
+export const GRIDS = ['c', 'd'];
+
 /** Kann diese Art einen Linienalarm tragen? */
 export const alertable = (k) => k === 'hline' || k === 'trend';
 
@@ -38,6 +45,7 @@ export function cleanDrawing(d) {
   }
   const c = Math.round(Number(d.c));
   if (c > 0 && c < DRAW_COLORS.length) out.c = c;
+  if (d.k === 'trend' && GRIDS.includes(d.x)) out.x = d.x;
   if (alertable(d.k) && d.al && (d.al.dir === 'up' || d.al.dir === 'down')) {
     out.al = { dir: d.al.dir, st: d.al.st === 'fired' ? 'fired' : 'armed' };
     if (okT(Number(d.al.at))) out.al.at = Number(d.al.at);
@@ -61,7 +69,7 @@ export function cleanDrawings(list) {
 }
 
 /** Gleiche Lage (Anker) zweier Zeichnungen? */
-export const sameGeom = (x, y) => !!x && !!y && x.k === y.k && x.a.t === y.a.t && x.a.p === y.a.p && (x.b?.t ?? 0) === (y.b?.t ?? 0) && (x.b?.p ?? 0) === (y.b?.p ?? 0);
+export const sameGeom = (x, y) => !!x && !!y && x.k === y.k && x.a.t === y.a.t && x.a.p === y.a.p && (x.b?.t ?? 0) === (y.b?.t ?? 0) && (x.b?.p ?? 0) === (y.b?.p ?? 0) && (x.x ?? '') === (y.x ?? '');
 
 /**
  * Neue Liste des Clients mit dem gespeicherten Stand zusammenführen. Der Alarmzustand gehört dem Server: Ein ausgelöster
@@ -82,12 +90,24 @@ export function mergeDrawings(prev, next) {
 /** Zahl der scharfen Linienalarme in einer Liste */
 export const armedCount = (list) => (list ?? []).filter((d) => d.al?.st === 'armed').length;
 
-/** Kurs der Linie zum Zeitpunkt t: waagerecht konstant, Trendlinie zeitlinear durch beide Anker (nach rechts verlängert) */
-export function linePriceAt(d, t) {
+/**
+ * Kurs der Linie zum Zeitpunkt t: waagerecht konstant, Trendlinie gerade durch beide Anker (nach rechts verlängert).
+ * Mit bars (Kerzen des Rasters, auf dem die Linie gezeichnet ist, aufsteigend, {t|ts}) wie im Chart über die
+ * Kerzenpositionen (xOfTime): Zeiten ohne Kerzen (Nacht, Wochenende) lassen die Linie nicht weiterlaufen. Ohne
+ * (genug) Kerzen zeitlinear.
+ */
+export function linePriceAt(d, t, bars = null) {
   if (d?.k === 'hline') return d.a.p;
-  if (d?.k === 'trend' && d.b && d.b.t !== d.a.t) return d.a.p + ((d.b.p - d.a.p) * (t - d.a.t)) / (d.b.t - d.a.t);
-  return NaN;
+  if (d?.k !== 'trend' || !d.b || d.b.t === d.a.t) return NaN;
+  if (bars?.length >= 2) {
+    const xa = xOfTime(bars, d.a.t), xb = xOfTime(bars, d.b.t), xt = xOfTime(bars, t);
+    if ([xa, xb, xt].every(Number.isFinite) && Math.abs(xb - xa) > 1e-9) return d.a.p + ((d.b.p - d.a.p) * (xt - xa)) / (xb - xa);
+  }
+  return d.a.p + ((d.b.p - d.a.p) * (t - d.a.t)) / (d.b.t - d.a.t);
 }
+
+/** Raster einer Trendlinie aus den Kerzen des Charts: Minutenkerzen tragen t, Tageskerzen nur ts/day */
+export const gridOf = (bars) => (bars?.[0]?.t != null ? 'c' : 'd');
 
 /** Hat der Kurs die Linie in Alarmrichtung gekreuzt? prev/px = Kurs vorher/jetzt, level = Linienkurs */
 export function crossed(dir, prev, px, level) {

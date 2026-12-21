@@ -32,7 +32,7 @@ function wdh(id, { mode = 'memo', daten = (d) => d } = {}) {
   return { anteil: rep / n, fail };
 }
 
-for (const art of ['klumpen', 'stopp', 'gut', 'short', 'start', 'branche', 'wenige', 'hebel', 'gebuehren', 'absicherung', 'verlust', 'trefferquote', 'bargeld', 'ok']) {
+for (const art of ['klumpen', 'stopp', 'gut', 'short', 'start', 'branche', 'wenige', 'hebel', 'gebuehren', 'absicherung', 'verlust', 'trefferquote', 'bargeld', 'kaufkraft', 'ok']) {
   test(`Eröffnungen coachTipp.${art}: unter 30 % gleich (500 Beispiele, wie im Coach ohne Gedächtnis)`, () => {
     const r = wdh(`coachTipp.${art}`, { mode: 'seed' });
     assert.equal(r.fail, 0, 'kein Ausfall');

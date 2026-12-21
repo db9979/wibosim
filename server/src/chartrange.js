@@ -5,6 +5,8 @@
 export const RANGES = ['1T', '1W', '1M', '1Q', '1J', 'Max'];
 export const MAX_BARS = 150;
 export const WEEK_DAYS = 5;
+/** Vorlauf für die Unterfenster (RSI, MACD …): so viele Kerzen vor dem Zeitraum liefert buildRange mit warm: true */
+export const WARM_BARS = 150;
 
 /** Handelstage je Zeitraum (null = alles, 0 = heute als Minutenkerzen) */
 export function rangeDays(range, cfg) {
@@ -53,6 +55,17 @@ export function aggregate(bars, days) {
   return out.map(({ k, ...b }) => b);
 }
 
+/**
+ * Zusätzliche Handelstage vor dem Zeitraum, die für den Vorlauf geladen werden müssen (n = Handelstage des Zeitraums).
+ * 1T und Max: 0 (Minutenkerzen aus dem Speicher bzw. ohnehin alles).
+ */
+export function warmDays(n, cfg) {
+  if (!n) return 0;
+  const ls = levels(cfg);
+  const l = ls.find((x) => n / x.days + 1 <= MAX_BARS) ?? ls[ls.length - 1];
+  return (WARM_BARS + 2) * l.days;
+}
+
 /** Stufe so wählen, dass höchstens MAX_BARS Balken entstehen */
 export function pickLevel(bars, cfg, max = MAX_BARS) {
   const ls = levels(cfg);
@@ -62,6 +75,18 @@ export function pickLevel(bars, cfg, max = MAX_BARS) {
   }
   const l = ls[ls.length - 1];
   return { ...l, bars: aggregate(bars, l.days).slice(-max) };
+}
+
+/** Minutenkerzen in feste Zeitraster von ms bündeln (Blockbeginn t, letzte Kerze te) */
+function bucketCandles(candles, ms) {
+  const out = [];
+  for (const c of candles) {
+    const t = Math.floor(c.t / ms) * ms;
+    const cur = out[out.length - 1];
+    if (cur && cur.t === t) { cur.h = Math.max(cur.h, c.h); cur.l = Math.min(cur.l, c.l); cur.c = c.c; cur.v += c.v ?? 0; cur.te = c.t; }
+    else out.push({ t, te: c.t, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v ?? 0 });
+  }
+  return out;
 }
 
 /** Minutenkerzen zu Blöcken zusammenfassen (feste Zeitraster, höchstens `max` Balken) */
@@ -75,23 +100,17 @@ export function aggregateCandles(candles, candleMs, max = MAX_BARS) {
     return cnt;
   };
   for (const n of steps) { k = n; if (fit(n) <= max) break; }
-  const ms = k * candleMs;
-  const out = [];
-  for (const c of candles) {
-    const t = Math.floor(c.t / ms) * ms;
-    const cur = out[out.length - 1];
-    if (cur && cur.t === t) { cur.h = Math.max(cur.h, c.h); cur.l = Math.min(cur.l, c.l); cur.c = c.c; cur.v += c.v ?? 0; cur.te = c.t; }
-    else out.push({ t, te: c.t, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v ?? 0 });
-  }
-  return { bars: out.slice(-max), mins: k };
+  return { bars: bucketCandles(candles, k * candleMs).slice(-max), mins: k };
 }
 
 /**
  * Verlauf für einen Zeitraum berechnen.
- * @param {{range: string, cfg: any, day: number, phase: string, stock: any, stored: any[], now?: number}} a
- *   stored: alle gespeicherten Tagesbalken des Symbols ab (mindestens) dem Tag vor dem Zeitraum, aufsteigend
+ * @param {{range: string, cfg: any, day: number, phase: string, stock: any, stored: any[], now?: number, warm?: boolean}} a
+ *   stored: alle gespeicherten Tagesbalken des Symbols ab (mindestens) dem Tag vor dem Zeitraum, aufsteigend (für warm
+ *   ab warmDays() Tagen vor dem Zeitraum). warm: zusätzlich bis zu WARM_BARS Kerzen derselben Stufe vor dem Zeitraum
+ *   (Vorlauf, damit RSI, MACD usw. auch in kurzen Ansichten eingeschwungen sind; gezeigt werden sie nicht).
  */
-export function buildRange({ range, cfg, day, phase, stock: s, stored, now = Date.now() }) {
+export function buildRange({ range, cfg, day, phase, stock: s, stored, now = Date.now(), warm = false }) {
   const n = rangeDays(range, cfg);
   const prevBar = (d) => { let r = null; for (const b of stored) if (b.day < d) r = b; return r; };
   const head = { range, days: n, day, dated: cfg.timeMode !== 'turbo', candleMs: cfg.candleMs };
@@ -126,10 +145,13 @@ export function buildRange({ range, cfg, day, phase, stock: s, stored, now = Dat
       const closes = inRange.filter((b) => !b.live);
       for (const b of bars) b.day = closes.find((x) => x.ts >= b.te)?.day ?? lastDay;
       if (live) bars[bars.length - 1].live = true;
-      return { ...head, level: 'minute', unit: mins, from, to: lastDay, wantFrom, partial: false, base, bars, live: !!live };
+      const pre = warm ? bucketCandles(s.candles.filter((c) => c.t < Math.floor(bars[0].t / (mins * cfg.candleMs)) * mins * cfg.candleMs), mins * cfg.candleMs).slice(-WARM_BARS) : null;
+      return { ...head, level: 'minute', unit: mins, from, to: lastDay, wantFrom, partial: false, base, bars, live: !!live, ...(pre ? { warm: pre } : {}) };
     }
   }
 
   const pick = pickLevel(inRange, cfg);
-  return { ...head, level: pick.level, unit: pick.days, from, to: from === null ? null : lastDay, wantFrom, partial, base, bars: pick.bars, live: !!live };
+  // Vorlauf: Tage vor dem Zeitraum in derselben Stufe gebündelt (Blockgrenzen wie oben an der Tagesnummer)
+  const pre = warm && n !== null && from !== null ? aggregate(stored.filter((b) => b.day < from), pick.days).slice(-WARM_BARS) : null;
+  return { ...head, level: pick.level, unit: pick.days, from, to: from === null ? null : lastDay, wantFrom, partial, base, bars: pick.bars, live: !!live, ...(pre ? { warm: pre } : {}) };
 }

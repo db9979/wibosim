@@ -18,7 +18,7 @@ const skew = { pct: SKEW_PCTS.includes(store.get('bookSkewPct')) ? store.get('bo
 /**
  * @param {import('./candlechart.js').CandleChart} chart
  * @param {{request, toast, loggedIn: () => boolean, redraw: () => void, planCtx: () => object, applyPlan: (p) => void,
- *   label: (b) => string, bars: () => object[]|null, key: () => string}} env
+ *   label: (b) => string, bars: () => object[]|null, warm?: () => object[], key: () => string}} env
  */
 export function initChartHub(chart, env) {
   const tools = new ChartTools(chart, { request: env.request, toast: env.toast, loggedIn: env.loggedIn, onChange: () => syncHub() });
@@ -114,7 +114,7 @@ export function hubAct(act, a) {
     case 'chartPlan': plan.toggle(); syncHub(); return true;
     case 'chartReplay':
       if (replay.on) replay.stop();
-      else if (!replay.start(env.bars(), env.key())) env.toast('Für den Rückblick braucht der Zeitraum mindestens drei Kerzen.', 'info');
+      else if (!replay.start(env.bars(), env.key(), env.warm?.())) env.toast('Für den Rückblick braucht der Zeitraum mindestens drei Kerzen.', 'info');
       else tools.setTool(null);
       syncHub(); env.redraw();
       return true;
@@ -135,9 +135,10 @@ export const replayOn = () => !!H?.replay.on;
 
 /**
  * Zusätze für chart.set(): Unterfenster, Overlay, Orderbuch-Schieflage als Unterfenster (nur 1T, wenn eingeschaltet).
- * @param {object[]} bars gezeigte Kerzen @param {{range: string, symbol: string, ms: number}} o
+ * warm: Kerzen vor den gezeigten (Vorlauf der Unterfenster); im Rückblick der beim Start gemerkte Vorlauf.
+ * @param {object[]} bars gezeigte Kerzen @param {{range: string, symbol: string, ms: number, warm?: object[]}} o
  */
-export function hubOpts(bars, { range, symbol, ms }) {
+export function hubOpts(bars, { range, symbol, ms, warm = [] }) {
   if (!H) return {};
   const panes = [];
   if (skew.chart && range === '1T' && !H.replay.on) {
@@ -150,7 +151,7 @@ export function hubOpts(bars, { range, symbol, ms }) {
   H.tools.cut = H.replay.on ? (barTime(bars[bars.length - 1]) ?? null) : null;   // Rückblick: keine Zeichnungen aus der verborgenen Zukunft
   const n = oscCount() + panes.length;
   H.chart.c.parentElement?.style.setProperty('--cc-panes', String(n));
-  return { osc, panes, overlay: H.tools.overlay };
+  return { osc, warm: H.replay.on ? H.replay.warm : warm, panes, overlay: H.tools.overlay };
 }
 
 /** Texte für Screenreader (Zeichnungen, Planer) */

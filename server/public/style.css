@@ -5050,6 +5050,13 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
 .cc-al-st { white-space: nowrap; font-size: 12px; color: var(--accent); }
 .cc-al-st.fired { color: var(--gold); }
 .cc-x { width: 32px; height: 32px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; }
+.cc-x .ico { width: 18px; height: 18px; }
+.cc-sel .cc-sb { display: inline-flex; align-items: center; gap: 5px; }
+.cc-sel .cc-sb .ico, .cc-al .ico { width: 16px; height: 16px; flex: 0 0 auto; }
+.cc-sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--line); }
+.cc-al { display: inline-flex; align-items: center; gap: 4px; position: relative; color: var(--muted); }
+.cc-al[data-st="armed"] { color: var(--accent); }
+.cc-al[data-st="fired"] { color: var(--gold); }
 .cc-x:hover { color: var(--text); background: var(--row-hover); }
 .cc-panel { margin: 0 6px 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-soft, transparent); }
 .cc-panel[hidden] { display: none; }
@@ -5092,8 +5099,15 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
   .stock-col .chart-wrap:has(> .cc-evl:not(:empty)) { height: calc(276px + var(--cc-panes, 0) * 80px); }
   .cc-rp-h > .muted { order: 5; flex-basis: 100%; }
   .cc-plan-in { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cc-sel { max-width: calc(100% - 16px); }
-  .cc-sel select { max-width: 100%; }
+  /* Auswahlleiste am Handy: schmale Pille unten über der Zeitachse, nur Symbole (Texte für Screenreader) */
+  .cc-sel { top: auto; bottom: 3px; left: 50%; transform: translateX(-50%); flex-wrap: nowrap; gap: 2px; max-width: calc(100% - 16px); padding: 1px 3px; border-radius: 999px; }
+  .cc-sel-k, .cc-sel-t, .cc-sel .cc-al-st { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .cc-sel .cc-sb, .cc-sel .cc-x { width: 38px; min-width: 38px; height: 30px; min-height: 30px; padding: 0; justify-content: center; border: 0; }
+  .cc-sel .cc-x { display: inline-flex; align-items: center; justify-content: center; }
+  .cc-al { width: 38px; height: 30px; justify-content: center; }
+  .cc-al .ico { width: 18px; height: 18px; }
+  .cc-al select { position: absolute; inset: 0; width: 100%; max-width: none; min-height: 0; height: 100%; opacity: 0; cursor: pointer; }   /* Auswahl öffnet beim Tippen auf die Glocke */
+  .cc-al:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 999px; }
   .cc-hint { right: 8px; }
   .cc-draw-pop { min-width: 230px; }
 }

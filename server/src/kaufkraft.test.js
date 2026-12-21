@@ -202,6 +202,34 @@ test('Rangliste: reale Rendite je Zeile und eigene Ansicht „Real“; Reihenfol
   assert.ok(dp.data.kaufkraft && Number.isFinite(dp.data.kaufkraft.realReturnPct) && /reale Rendite/.test(dp.text));
 });
 
+test('Coach-Hinweis Kaufkraft: Fassungen aus dem Offline-Korpus mit den eigenen Zahlen, wechselnd je Tag', async () => {
+  const { g } = setup();
+  const p = await reg(g, 'Zahlenfreund');
+  p.cash = g.cfg.startCash;
+  for (let i = 0; i < cashDaysHint(g.cfg.daysPerYear) + 2; i++) trackCash(g);
+  g.macro.published.inflation = 3.5;
+  g.macro.cpi = 1.02;
+  p.cpiStart = 1;
+  const de0 = (x) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }).format(x);
+  const texts = new Set(), kurz = new Set();
+  const day0 = g.day;
+  for (let d = 0; d < 8; d++) {
+    g.day = day0 + d;
+    const kt = g.coach.tips(p).find((t) => t.id === 'kaufkraft');
+    assert.ok(kt, 'Hinweis da');
+    const kk = portfolio(g, p).kaufkraft;
+    assert.match(kt.text, /Kaufkraft/);
+    assert.ok(kt.detail.includes(de0(kk.cashLossYear)), `Verlust im Jahr in der Erklärung: ${kt.detail}`);
+    assert.ok(kt.detail.includes(de0(p.cash)), 'Bargeld in der Erklärung');
+    assert.doesNotMatch(`${kt.title} ${kt.text} ${kt.detail}`, /[\u{1F300}-\u{1FAFF}\u{2190}-\u{21FF}]/u);
+    assert.deepEqual(g.coach.tips(p).find((t) => t.id === 'kaufkraft'), kt, 'gleicher Tag: gleicher Text (kein Flackern)');
+    texts.add(kt.detail); kurz.add(kt.text);
+  }
+  g.day = day0;
+  assert.ok(texts.size >= 4, `nur ${texts.size} verschiedene Erklärungen`);
+  assert.ok(kurz.size >= 2, 'Kurztext wechselt');
+});
+
 test('Saisonwechsel: Depots und Saison beziehen sich auf den Index zum Saisonstart', async () => {
   const { g } = setup();
   const p = await reg(g, 'Wechsel');

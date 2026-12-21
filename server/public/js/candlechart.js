@@ -94,7 +94,8 @@ function roundRect(ctx, x, y, w, h, r) {
  *       levels [{p, kind: 'stop'|'tp'|'limit', side, label, tip}] aktive eigene Orders als Linien,
  *       events [{i, kind, items [{title, text?}]}] Ereignisse (chartevents.js) als antippbare Marken in einer Leiste über der Zeitachse,
  *       baseLabel (Text zur Veränderung im Tooltip, Standard „im Zeitraum“),
- *       osc (Einstellungen der Unterfenster, chartosc.js cleanOsc), panes [Unterfenster von außen, z. B. Orderbuch-Schieflage],
+ *       osc (Einstellungen der Unterfenster, chartosc.js cleanOsc), warm (Kerzen vor bars in derselben Kerzenlänge: Vorlauf
+ *       der Unterfenster, nicht gezeigt), panes [Unterfenster von außen, z. B. Orderbuch-Schieflage],
  *       overlay(ctx, G, layer) (zeichnet Zusätzliches: layer 'plot' in der Kursfläche, 'axis' an der Preisachse; G = Lage, auch als chart.geom),
  *       liveBar (letzte Kerze läuft noch: Anzeige-Zwischenkurse bewegen auch sie), minBars (Mindestanzahl sichtbarer Balken), res {ms, levels [ms grob → fein], from {ms: erste Zeit}, base (Kerzenlänge des Spiels; gröbere Stufen sind gebündelt), max (höchstens
  *       so viele Kerzen im Bild, sonst gröber bündeln), full (Stufe für „Alles“), onRes(ms, win)}:
@@ -379,7 +380,7 @@ export class CandleChart {
   /** Unterfenster für die aktuellen Daten (nur neu gerechnet, wenn sich Kerzen, Einstellungen oder fremde Fenster ändern) */
   panes() {
     const o = this.opt, key = `${this.seq}|${JSON.stringify(o.osc ?? null)}`;
-    if (this.pc?.key !== key) this.pc = { key, list: o.osc ? oscPanes(this.bars, o.osc) : [] };
+    if (this.pc?.key !== key) this.pc = { key, list: o.osc ? oscPanes(this.bars, o.osc, o.warm) : [] };
     return [...this.pc.list, ...(o.panes ?? [])];
   }
 

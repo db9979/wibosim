@@ -375,7 +375,7 @@ export async function loadChart() {
   if (cdLoading === key) return;
   cdLoading = key;
   try {
-    const res = await request('chart', { symbol: sym, range: r });
+    const res = await request('chart', { symbol: sym, range: r, warm: true });   // warm: Vorlauf für RSI, MACD usw.
     if (sym === S.symbol && r === range) { cd = res.chart; cdAt = Date.now(); drawChart(); }
   } catch (e) { if (!/Verbindung/.test(e.message)) toast(e.message, 'err'); }
   finally { if (cdLoading === key) cdLoading = ''; }
@@ -414,6 +414,26 @@ function rangeBars() {
     else if (cd.level !== 'minute') lb.v = (lb.vPrev ?? 0) + (t.volume ?? 0);
   }
   return bars;
+}
+
+/**
+ * Vorlauf der Unterfenster (RSI, MACD …): Kerzen vor den gezeigten in derselben Kerzenlänge – im 1T die Minutenkerzen
+ * (bzw. 5-Sekunden-Kerzen) vor dem Handelsbeginn, sonst die vom Server mitgelieferten (chartrange.js warm).
+ * Gemerkt, solange sich Wert, Zeitraum, Kerzenlänge und Datenstand nicht ändern.
+ */
+const WARM_MAX = 150;
+let warmC = { key: '', bars: [] };
+function warmBars() {
+  if (range !== '1T') return cd && cd.symbol === S.symbol && cd.range === range ? cd.warm ?? [] : [];
+  const since = cd && cd.range === '1T' && cd.symbol === S.symbol ? cd.since : 0;
+  const ms = shownRes(), src = ms < baseMs() ? fine.bars : S.candles;
+  const key = `${S.symbol}|${since}|${ms}|${src.length}|${src[0]?.t ?? 0}`;
+  if (warmC.key !== key) {
+    const pre = [];
+    for (const c of src) { if (c.t >= since) break; pre.push(c); }
+    warmC = { key, bars: (ms === baseMs() ? pre : bucketBars(pre, ms)).slice(-WARM_MAX) };
+  }
+  return warmC.bars;
 }
 
 // ---------------------------------------------------------------- Eigene Trades und Orders im Chart (chartmarks.js)
@@ -553,7 +573,7 @@ function drawChart() {
   const bars = rangeBars();
   // Kurschart setzen – mit Unterfenstern und Zeichnungen; im Rückblick nur die Kerzen bis zur aktuellen, ohne Live-Kurs
   const put = (b, opt) => {
-    if (!replayOn()) { chart.set(b, { ...opt, ...hubOpts(b ?? [], { range, symbol: S.symbol, ms: range === '1T' ? shownRes() : 0 }) }); return; }
+    if (!replayOn()) { chart.set(b, { ...opt, ...hubOpts(b ?? [], { range, symbol: S.symbol, ms: range === '1T' ? shownRes() : 0, warm: warmBars() }) }); return; }
     const rb = hubBars(b);
     chart.set(rb, { ...opt, ...hubOpts(rb, { range, symbol: S.symbol, ms: 0 }), viewKey: `${opt.viewKey}|rb`, last: undefined, daily: true, liveBar: false, indicative: null, prevClose: undefined,
       res: undefined, off: null, mid: undefined, marks: [], levels: [], events: (opt.events ?? []).filter((e) => e.i < rb.length), fit: false, base: rb[0]?.o, baseLabel: 'seit Beginn des Rückblicks',
@@ -2224,7 +2244,7 @@ export function initTrade(nav) {
   chart = new CandleChart($('#chart'));
   initChartHub(chart, {
     request, toast, loggedIn, redraw: () => drawChart(), planCtx, applyPlan,
-    bars: () => rangeBars(), key: () => `${S.symbol}|${range}`,
+    bars: () => rangeBars(), warm: () => warmBars(), key: () => `${S.symbol}|${range}`,
     label: (b) => (range === '1T' ? time(b.t) : cd?.level === 'minute' ? `${barLbl(b.day, b.t)} ${time(b.t)}` : barLbl(b.day, b.ts)),
   });
   on('drawings', hubRemote);   // Linienalarm ausgelöst: neuer Stand der Zeichnungen

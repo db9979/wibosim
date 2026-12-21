@@ -12,7 +12,7 @@ export class ChartReplay {
    */
   constructor(box, env) {
     this.box = box; this.env = env;
-    this.on = false; this.src = []; this.k = 0; this.key = '';
+    this.on = false; this.src = []; this.warm = []; this.k = 0; this.key = '';
     this.playing = false; this.speed = 2; this.timer = 0;
     this.trades = [];
     box.addEventListener('click', (e) => this.click(e));
@@ -20,10 +20,11 @@ export class ChartReplay {
     box.addEventListener('change', (e) => { if (e.target.dataset.rp === 'speed') { this.speed = REPLAY_SPEEDS.includes(Number(e.target.value)) ? Number(e.target.value) : 2; if (this.playing) this.play(); } });
   }
 
-  /** Rückblick starten: Kerzen einfrieren (key = Wert|Zeitraum; wechselt er, endet der Rückblick) */
-  start(bars, key) {
+  /** Rückblick starten: Kerzen einfrieren (key = Wert|Zeitraum; wechselt er, endet der Rückblick), warm = Vorlauf der Unterfenster */
+  start(bars, key, warm = []) {
     if (!bars?.length || bars.length < 3) return false;
     this.src = bars.map((b) => ({ ...b, live: false }));
+    this.warm = Array.isArray(warm) ? warm : [];
     this.key = key; this.k = replayStart(this.src.length); this.trades = []; this.on = true;
     this.box.hidden = false;
     this.renderPanel(true);
@@ -33,7 +34,7 @@ export class ChartReplay {
   stop() {
     if (!this.on) return;
     this.pause();
-    this.on = false; this.src = []; this.trades = []; this.key = '';
+    this.on = false; this.src = []; this.warm = []; this.trades = []; this.key = '';
     this.box.hidden = true;
     this.box.innerHTML = '';
   }

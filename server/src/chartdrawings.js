@@ -2,8 +2,10 @@
 // einer eigenen kleinen Tabelle (chart_drawings, store.js), damit sie Neuladen und Gerätewechsel überstehen. Linien können
 // einen Linienalarm tragen: Kreuzt der Kurs die Linie in der gewählten Richtung, meldet der Server das einmalig über
 // denselben Weg wie Kursalarme (notify -> Posteingang, Hinweis, Push nach den Einstellungen) und markiert den Alarm als
-// ausgelöst. Geprüft wird wie bei Kursalarmen: Börsenwerte nur im Börsenhandel, Krypto rund um die Uhr. Regeln und
-// Grenzen stehen in public/js/chartdraw.js (Client und Server gleich).
+// ausgelöst. Geprüft wird wie bei Kursalarmen: Börsenwerte nur im Börsenhandel, Krypto rund um die Uhr. Eine Trendlinie
+// rechnet der Server auf demselben Kerzenraster weiter, auf dem sie gezeichnet wurde (d.x: Minuten- bzw. Tageskerzen),
+// damit Alarm und gezeichnete Linie übereinstimmen – Nächte und Wochenenden ohne Kerzen schieben sie nicht weiter.
+// Regeln und Grenzen stehen in public/js/chartdraw.js (Client und Server gleich).
 import { fmt } from './util.js';
 import {
   cleanDrawings, mergeDrawings, armedCount, linePriceAt, crossed,
@@ -18,6 +20,8 @@ export class ChartDrawings {
     this.g = g;
     /** scharfe Linienalarme: Schlüssel `${pid}|${sym}|${id}` -> {pid, sym, d, prev (Seite des Kurses zuletzt: −1/0/+1)} */
     this.armed = new Map();
+    /** Tageskerzen-Raster je Wert (nur Zeitpunkte) für Trendlinien auf Tageskerzen: sym -> {key, bars} */
+    this.days = new Map();
     this.load();
   }
 
@@ -39,10 +43,39 @@ export class ChartDrawings {
     return sym;
   }
 
+  /**
+   * Kerzen des Rasters, auf dem eine Trendlinie liegt (wie der Chart sie zeigt): 'c' Minutenkerzen aus dem Speicher,
+   * 'd' gespeicherte Tageskerzen samt laufendem Handelstag (Zeitpunkt jetzt, wie chartrange.js). Ohne Angabe (ältere
+   * Zeichnungen): Minutenkerzen, wenn sie bis zum ersten Anker zurückreichen, sonst Tageskerzen.
+   */
+  #grid(sym, d) {
+    if (d?.k !== 'trend') return null;
+    const g = this.g, s = g.stocks.get(sym);
+    const cs = s?.candles ?? [];
+    const x = d.x ?? (cs.length >= 2 && cs[0].t <= Math.min(d.a.t, d.b.t) ? 'c' : 'd');
+    if (x === 'c') return cs;
+    const phase = g.market?.phase;
+    const key = `${g.day}|${phase}`;
+    let c = this.days.get(sym);
+    if (c?.key !== key) {
+      let rows = [];
+      try { rows = g.store.dailyBarsFrom?.(sym, 0) ?? []; } catch { rows = []; }
+      const live = (phase === 'continuous' || phase === 'closing') && !rows.some((b) => b.day === g.day);
+      c = { key, bars: rows.map((b) => ({ ts: b.ts })), live };
+      if (live) c.bars.push({ ts: 0 });   // laufender Handelstag: Zeitpunkt wird je Prüfung auf jetzt gesetzt
+      this.days.set(sym, c);
+    }
+    if (c.live) c.bars[c.bars.length - 1].ts = g.clock.now();
+    return c.bars;
+  }
+
+  /** Kurs der Linie jetzt (Trendlinie auf ihrem Kerzenraster) */
+  #level(sym, d) { return linePriceAt(d, this.g.clock.now(), this.#grid(sym, d)); }
+
   /** Seite des Kurses zur Linie: −1 darunter, +1 darüber, 0 unbekannt */
   #side(sym, d) {
     const s = this.g.stocks.get(sym);
-    const lv = linePriceAt(d, this.g.clock.now());
+    const lv = this.#level(sym, d);
     if (!(s?.last > 0) || !Number.isFinite(lv)) return 0;
     return s.last > lv ? 1 : s.last < lv ? -1 : 0;
   }
@@ -120,7 +153,7 @@ export class ChartDrawings {
       const p = g.players.get(a.pid);
       if (!s || !p) { this.armed.delete(key); continue; }
       if (!s.allDay && !live) continue;
-      const lv = linePriceAt(a.d, now);
+      const lv = this.#level(a.sym, a.d);
       if (!Number.isFinite(lv) || !(s.last > 0)) continue;
       const side = s.last > lv ? 1 : s.last < lv ? -1 : 0;
       // erst wenn der Kurs einmal auf der anderen Seite war, zählt das Kreuzen (prev = Seite beim letzten Prüfen)

@@ -18,7 +18,7 @@ test('Coach: mindestens 20 Themen für freie Fragen, alle Hinweisarten mit eigen
   assert.ok(FRAGE_THEMEN.length >= 20, `nur ${FRAGE_THEMEN.length} Themen`);
   assert.ok(FRAGE.includes('coachFrage.allgemein'));
   for (const t of FRAGE_THEMEN) assert.ok(FRAGE.includes(`coachFrage.${t}`), t);
-  for (const a of ['start', 'stopp', 'klumpen', 'branche', 'wenige', 'hebel', 'short', 'gebuehren', 'absicherung', 'verlust', 'trefferquote', 'gut', 'bargeld', 'ok']) {
+  for (const a of ['start', 'stopp', 'klumpen', 'branche', 'wenige', 'hebel', 'short', 'gebuehren', 'absicherung', 'verlust', 'trefferquote', 'gut', 'bargeld', 'kaufkraft', 'ok']) {
     assert.ok(TIPP_ARTEN.includes(a), a);
   }
 });

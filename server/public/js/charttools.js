@@ -4,9 +4,10 @@
 // Linienalarm tragen (Kreuzen nach oben/unten, einmalig). Weitere greifbare Elemente (Chance-Risiko-Planer) melden sich
 // über extras an. Gezeichnet wird über den Overlay-Haken des Kurscharts (candlechart.js opt.overlay), nur bei Bedarf.
 import { $, esc, num, store, time, date } from './util.js';
+import { icon } from './icons.js';
 import {
   DRAW_LABEL, DRAW_COLORS, MAX_DRAW_PER_SYMBOL, alertable, cleanDrawing, cleanDrawings, fibLevels,
-  xOfTime, timeOfX, hitDrawing, moveDrawing, drawId,
+  xOfTime, timeOfX, hitDrawing, moveDrawing, drawId, gridOf,
 } from './chartdraw.js';
 
 const LOCAL = 'chartDrawLocal';
@@ -134,14 +135,18 @@ export class ChartTools {
     if (!d) { sel.innerHTML = ''; return; }
     const li = this.env.loggedIn();
     const al = d.al;
+    // Am Handy schmale Leiste unten im Chart nur mit Symbolen (Texte bleiben für Screenreader und am Computer sichtbar)
+    const btn = (dt, ico, label, short, cls = '') => `<button type="button" class="btn ghost small cc-sb${cls}" data-dt="${dt}" aria-label="${esc(label)}" title="${esc(label)}">${icon(ico)}<span class="cc-sel-t">${esc(short)}</span></button>`;
     let alHtml = '';
     if (alertable(d.k)) {
       const opt = (v, t) => `<option value="${v}"${(al?.dir ?? '') === v ? ' selected' : ''}>${t}</option>`;
-      alHtml = `<label class="cc-al"><span class="sr">Linienalarm</span><select data-dt="al"${li ? '' : ' disabled title="Linienalarme nur angemeldet"'}>${opt('', 'Kein Alarm')}${opt('up', 'Alarm: steigt darüber')}${opt('down', 'Alarm: fällt darunter')}</select></label>`;
-      if (al?.st === 'fired') alHtml += `<span class="cc-al-st fired">Ausgelöst${al.at ? ` ${date(al.at)} ${time(al.at)}` : ''}${al.px ? ` bei ${num(al.px, 2)} €` : ''}</span><button type="button" class="btn ghost small" data-dt="rearm">Neu scharf</button>`;
+      const st = al?.st === 'fired' ? 'fired' : al ? 'armed' : 'off';
+      alHtml = `<label class="cc-al" data-st="${st}">${icon('bell')}<span class="sr">Linienalarm</span><select data-dt="al"${li ? '' : ' disabled title="Linienalarme nur angemeldet"'}>${opt('', 'Kein Alarm')}${opt('up', 'Alarm: steigt darüber')}${opt('down', 'Alarm: fällt darunter')}</select></label>`;
+      if (al?.st === 'fired') alHtml += `<span class="cc-al-st fired">Ausgelöst${al.at ? ` ${date(al.at)} ${time(al.at)}` : ''}${al.px ? ` bei ${num(al.px, 2)} €` : ''}</span>${btn('rearm', 'refresh', 'Alarm neu scharf stellen', 'Neu scharf')}`;
       else if (al) alHtml += '<span class="cc-al-st">Alarm scharf</span>';
     }
-    sel.innerHTML = `<b>${esc(DRAW_LABEL[d.k])}</b>${alHtml}<button type="button" class="btn ghost small" data-dt="color" title="Farbe wechseln">Farbe</button><button type="button" class="btn ghost small cc-del" data-dt="del">Löschen</button><button type="button" class="cc-x" data-dt="close" aria-label="Auswahl aufheben">×</button>`;
+    const sw = this.chart.geom?.col?.[DRAW_COLORS[d.c ?? 0]] ?? '';
+    sel.innerHTML = `<b class="cc-sel-k">${esc(DRAW_LABEL[d.k])}</b>${alHtml}<button type="button" class="btn ghost small cc-sb" data-dt="color" aria-label="Farbe wechseln" title="Farbe wechseln"><i class="cc-sw" style="background:${esc(sw)}" aria-hidden="true"></i><span class="cc-sel-t">Farbe</span></button>${btn('del', 'trash', 'Zeichnung löschen', 'Löschen', ' cc-del')}<button type="button" class="cc-x" data-dt="close" aria-label="Auswahl aufheben" title="Auswahl aufheben">${icon('close')}</button>`;
   }
 
   click(e) {
@@ -213,7 +218,7 @@ export class ChartTools {
     const G = this.chart.geom;
     if (!G || !G.bars.length) return;
     const { x, y } = this.pos(e);
-    if (x > G.plotW || y > G.plotH) return;
+    if (x > G.plotW || y > G.plotH) { if (this.sel && !this.tool) this.select(null); return; }   // Achse, Unterfenster: Auswahl aufheben
     const touch = e.pointerType !== 'mouse', tol = touch ? 14 : 7;
     if (this.tool) {
       this.take(e);
@@ -287,7 +292,10 @@ export class ChartTools {
     if (dr.ex) { if (dr.moved) dr.ex.end?.(dr.part); return; }
     if (dr.moved) {
       const d = this.list.find((x) => x.id === dr.id);
-      if (d?.k === 'trend' && d.b.t < d.a.t) this.list = this.list.map((x) => (x === d ? { ...d, a: d.b, b: d.a } : x));
+      if (d?.k === 'trend') {   // Raster der Ansicht, in der die Linie zuletzt gesetzt wurde (für den Linienalarm)
+        const x = gridOf(this.chart.geom?.bars);
+        this.list = this.list.map((q) => (q === d ? { ...d, ...(d.b.t < d.a.t ? { a: d.b, b: d.a } : {}), x } : q));
+      }
       if (d?.al) this.list = this.list.map((x) => (x.id === dr.id ? { ...x, al: { dir: x.al.dir, arm: true } } : x));   // verschoben: Alarm neu scharf
       this.update();
     }
@@ -303,7 +311,7 @@ export class ChartTools {
       if (b.t === a.t) b = { ...b, t: b.t + 1000 };
       if (b.t < a.t) [a, b] = [b, a];
     }
-    const d = cleanDrawing(p.k === 'hline' ? { id: drawId(), k: 'hline', a: b } : { id: drawId(), k: p.k, a, b });
+    const d = cleanDrawing(p.k === 'hline' ? { id: drawId(), k: 'hline', a: b } : { id: drawId(), k: p.k, a, b, ...(p.k === 'trend' ? { x: gridOf(this.chart.geom?.bars) } : {}) });
     this.tool = null;
     if (!d) { this.syncUi(); this.chart.redraw(); return; }
     this.list = [...this.list, d];

@@ -712,6 +712,85 @@ const ARTEN = [
     beispiel(d) { const a = d.int(70, 100); const eq = d.int(30000, 250000); return { anteilT: `${a} %`, cashT: eur(eq * a / 100), equityT: eur(eq) }; },
   }),
 
+  // ---------------------------------------------------------------- lange überwiegend Bargeld bei steigenden Preisen (kaufkraft.js)
+  tipp('kaufkraft', {
+    label: 'Kaufkraft des Bargelds', len: [120, 1500],
+    vars: (d) => ({ zins: !!d.zinsT, deckt: !!d.zinsT && d.deckt === true }),
+    rules: {
+      titel: [
+        'Seit {tageT} überwiegend Bargeld', '[Schon seit|Seit] {tageT} [größtenteils|vor allem|überwiegend] in bar', 'Bargeld und Teuerung: rund {verlustT} im Spieljahr',
+        'Kaufkraft: {anteilT} deines Depots in bar', '{anteilT} Bargeld bei {inflT} Inflation', 'Die Teuerung nagt am Bargeld',
+      ],
+      kurz: [
+        'Bargeld schwankt nicht, verliert bei {inflT} Inflation aber still an Kaufkraft: auf ein Spieljahr gerechnet rund {verlustT}.',
+        '[Bei|Mit] {inflT} Inflation [kostet|nimmt] dein Bargeld [auf ein Spieljahr gerechnet|übers Spieljahr|im Spieljahr] rund {verlustT} an Kaufkraft[ – leise, aber stetig| – ohne dass der Kontostand sinkt|].',
+        '[Der Kontostand bleibt gleich|Auf dem Konto ändert sich nichts], die Kaufkraft [sinkt|schrumpft] [trotzdem|dennoch]: [bei|mit] {inflT} Inflation [rund|etwa] {verlustT} [je Spieljahr|im Spieljahr].',
+        '{anteilT} deines Depots [liegen in bar|sind Bargeld] – bei {inflT} Inflation kostet das [rund|etwa] {verlustT} Kaufkraft [im Spieljahr|je Spieljahr][, still und ohne Kursschwankung|].',
+      ],
+      text: [
+        '<anfE> <sEin>\n\n[~<sTeuer>|<sStill>] [?zins:<sZins> ]<schrittE>',
+        '<anfE> <sEin>\n\n<sTeuer> [?zins:<sZins>\n\n][?!zins:<sStill>\n\n]<sMittel> <schrittE>',
+        '<anfE> <sEin> <sKeinFehler>\n\n<sTeuer> [?zins:<sZins> ]<schrittE>',
+      ],
+      sEin: [
+        '[Du hältst|Auf deinem Konto liegen|Dein Depot führt] {cashT} Bargeld bei {equityT} Depotwert ({anteilT})[, und das seit {schluesseT}| – so schon seit {tageT}|; gezählt habe ich {schluesseT} in dieser Lage].',
+        '[Seit|Schon seit|Bereits seit] {tageT} [liegt|steckt|ruht] [der größte Teil|das meiste|der Löwenanteil] deines Depots [in bar|auf dem Konto|als Bargeld]: {cashT} von {equityT}[, also {anteilT}| – {anteilT}| ({anteilT})].',
+        '[Von|Bei] {equityT} Depotwert [sind|liegen|stecken] {cashT} [Bargeld|in bar|auf dem Konto] – {anteilT}[, seit {schluesseT} in dieser Höhe| und das seit {tageT}|; so geht das seit {tageT}].',
+        '{anteilT} deines Depotwerts [sind Bargeld|liegen auf dem Konto|ruhen in bar|stecken in bar]: {cashT} von {equityT}[, gezählt über {schluesseT}| – so seit {schluesseT}|; das zeigt sich seit {tageT}].',
+        '[Dein Bargeld macht|Der Kontostand macht|Das Konto macht] {cashT} von {equityT} Depotwert aus – [{anteilT}, und das schon seit {tageT}|seit {schluesseT} rund {anteilT}|{anteilT} über {schluesseT} hinweg].',
+        '[Gezählt|Nachgezählt|Mitgezählt] habe ich {schluesseT} [mit überwiegend Bargeld|mit viel Bargeld|in bar|mit hoher Bargeldquote]: [zurzeit|aktuell|heute|derzeit] {cashT} von {equityT} ({anteilT}).',
+        '[Überwiegend|Größtenteils|Zum großen Teil] [Bargeld|in bar] – so [sieht|präsentiert sich] dein Depot [seit|nun schon seit|bereits seit] {tageT}[, heute mit {cashT} von {equityT}|: {cashT} bei {equityT} Depotwert| ({cashT} von {equityT})].',
+      ],
+      sKeinFehler: [
+        '[Das ist kein Fehler|Falsch ist das nicht|Ein Fehler ist das nicht|Verkehrt ist das nicht]: [Bargeld ist sicher vor Kursschwankungen|auf dem Konto schwankt nichts|Kursstürze treffen Bargeld nicht|ein Börsenrutsch lässt das Konto kalt][ – das hat seinen Wert| – das beruhigt|].',
+        '[Vorsichtig ist das allemal|Ruhig ist das auf jeden Fall|Sicher vor Kursschwankungen ist es|Gegen Kursstürze schützt das] – [nur eben nicht vor der Teuerung|die Teuerung allerdings trifft auch Bargeld|vor steigenden Preisen schützt es aber nicht|gegen steigende Preise hilft es aber nicht].',
+        '[Bargeld hat seinen Platz|Eine Reserve ist sinnvoll|Ein Polster schadet nicht][ im Depot| in jedem Depot|] – [die Frage ist nur, wie groß sie sein muss|entscheidend ist die Größe|es kommt auf die Menge an][ und wie lange|, gerade über lange Zeit|].',
+      ],
+      sTeuer: [
+        '[Die Preise steigen aber|Nur steigen die Preise|Zugleich ziehen die Preise an|Die Preise bleiben aber nicht stehen]: seit deinem Start um {preisT}, und [auf ein Spieljahr|übers Spieljahr|im Spieljahr gerechnet] [kostet die Teuerung dein Bargeld|nimmt die Teuerung deinem Bargeld|zehrt die Teuerung an deinem Bargeld:] rund {verlustT} Kaufkraft.',
+        '[Mit|Bei] {inflT} Inflation [verliert|büßt] [dein Bargeld|dein Kontostand|das Geld auf dem Konto|deine Reserve] [auf ein Spieljahr gerechnet|übers Spieljahr|im Spieljahr] rund {verlustT} an Kaufkraft ein[, obwohl die Zahl auf dem Konto gleich bleibt| – sichtbar wird das nirgends|].',
+        '[Rechne|Gerechnet|Hochgerechnet] auf ein Spieljahr: {inflT} Inflation [machen|ergeben|bedeuten] bei {cashT} [rund|etwa|ungefähr] {verlustT} weniger Kaufkraft[ – ohne dass ein Cent vom Konto geht|; auf dem Konto sieht man davon nichts| – leise, aber stetig|].',
+        '[Seit deinem Start|Seit Saisonbeginn für dich|Seit du dabei bist|Seit deinem Einstieg ins Spiel] [sind die Preise um {preisT} gestiegen|haben sich die Preise um {preisT} verändert|liegt die Teuerung bei {preisT}][ – im Jahr gerechnet kostet das dein Bargeld rund {verlustT}|; aufs Spieljahr sind das rund {verlustT} Kaufkraft| – bei {cashT} auf dem Konto rund {verlustT} im Spieljahr].',
+        '[Was die Teuerung ausmacht|Was die Inflation bewirkt|Der Effekt der Teuerung|Die Rechnung dazu]: [bei|mit] {inflT} [im Jahr|jährlich|pro Jahr] [schrumpft|sinkt|schmilzt] die Kaufkraft von {cashT} [um rund|um etwa|um gut] {verlustT}[ je Spieljahr| im Spieljahr|].',
+      ],
+      sStill: [
+        '[Das passiert leise|Das geschieht unauffällig|Man merkt es kaum|Das fällt im Alltag kaum auf]: [der Kontostand bleibt stehen, nur bekommt man dafür weniger|die Zahl bleibt gleich, die Preise laufen davon|auf dem Konto bewegt sich nichts, in den Läden schon|der Betrag bleibt, sein Wert nicht].',
+        '[Anders als ein Kursrutsch|Anders als bei Aktien|Anders als ein schlechter Börsentag|Anders als ein Verlusttrade] [zeigt sich dieser Verlust nicht im Depot|taucht dieser Verlust in keiner Liste auf|sieht man diesen Verlust nicht auf dem Konto|meldet sich dieser Verlust nirgends][ – er steckt in den Preisen| – er steckt in dem, was man sich dafür leisten kann|; er zeigt sich erst beim Einkauf|].',
+        '[Inflation ist ein stiller Verlust|Die Teuerung arbeitet still|Kaufkraftverlust kommt ohne Meldung|Die Teuerung schickt keine Warnung][: kein roter Tag im Depot, und trotzdem weniger wert| – kein Minus auf dem Konto, aber weniger dahinter|; man sieht ihn erst im Rückblick|].',
+      ],
+      sZins: [
+        { if: 'deckt', t: [
+          '[Der Guthabenzins bringt dagegen etwa {zinsT} im Jahr|Dagegen steht der Guthabenzins mit etwa {zinsT} im Jahr|Auf der anderen Seite zahlt der Guthabenzins rund {zinsT} im Jahr] und gleicht die Teuerung [derzeit|im Moment|zurzeit] aus.',
+          '[Den Ausgleich bringt der Guthabenzins|Ausgleich schafft der Guthabenzins]: [etwa|rund] {zinsT} im Jahr [decken|reichen für] [den Kaufkraftverlust derzeit|die Teuerung im Moment|den Verlust zurzeit][ vollständig| ganz|].',
+        ] },
+        { if: '!deckt', t: [
+          '[Der Guthabenzins bringt dagegen etwa {zinsT} im Jahr|Dagegen steht der Guthabenzins mit etwa {zinsT} im Jahr|Der Guthabenzins bringt rund {zinsT} im Jahr][ – das mildert die Teuerung, gleicht sie aber nicht aus|; das fängt nur einen Teil davon auf|].',
+          '[Ein Teil kommt über den Guthabenzins zurück|Etwas fängt der Guthabenzins auf|Der Guthabenzins dämpft das]: [etwa|rund] {zinsT} im Jahr[, weniger als die Teuerung kostet| – nicht genug für einen vollen Ausgleich|].',
+        ] },
+      ],
+      sMittel: [
+        '[Anleihen und breit gestreute ETFs|Anleihen oder breit gestreute Fonds|Anleihen und Indexfonds] [sind|gelten als|bieten] [ein ruhiger Mittelweg|eine ruhige Mitte|einen ruhigeren Weg] zwischen Konto und Einzelaktie[ – sie schwanken weniger als einzelne Firmen| – mit weniger Ausschlag als Einzelwerte|].',
+        '[Zwischen Konto und Einzelaktie|Zwischen ganz sicher und ganz riskant|Zwischen Bargeld und Einzelwerten] [liegen Abstufungen|gibt es Zwischenstufen|ist Platz]: [etwa Anleihen und breit gestreute ETFs|Anleihen oder Indexfonds zum Beispiel|Anleihen, Fonds und breite Indexwerte][ mit weniger Schwankung als Einzelwerte| – ruhiger als einzelne Firmen|].',
+        '[Wer weniger Schwankung will als bei Einzelaktien|Wer zwischen Konto und Aktie sucht|Wer es ruhig mag, aber nicht ganz ohne Ertrag], [findet|hat] [Anleihen und breit gestreute Fonds|Anleihen oder ETFs|Anleihen und Indexfonds][ im Spiel| an der Börse von Wiborien|].',
+      ],
+      pT: [
+        'was die Karte „Inflation & Kaufkraft“ im Depot [zu deinem Bargeld|über deine Kaufkraft|zu Preisindex und realer Rendite] zeigt',
+        'wie hoch deine reale Rendite [nach Abzug der Teuerung|im Vergleich zur gewöhnlichen|in der Karte „Inflation & Kaufkraft“] ausfällt',
+        'welche Anleihen oder ETFs [im Spiel|an der Börse|in der Übersicht] [notiert sind|zu finden sind|gehandelt werden] und wie stark sie schwanken',
+        'wie viel Bargeld du als Reserve [behalten willst|wirklich brauchst|für Gebühren und Gelegenheiten halten möchtest]',
+        'wie sich der Preisindex [seit deinem Start|in den letzten Wochen|in dieser Saison] [entwickelt hat|verändert hat][ – er steht in der Karte „Inflation & Kaufkraft“|]',
+      ],
+    },
+    beispiel(d) {
+      const eq = d.int(30000, 250000), a = d.int(70, 100), cash = eq * a / 100, infl = d.num(1, 6, 1), loss = cash * infl / 100;
+      const tage = d.int(8, 60), z = d.r() < 0.5 ? cash * d.num(0.005, 0.05, 3) : 0;
+      return {
+        tageT: `${tage} Handelstagen`, schluesseT: `${tage} Handelsschlüssen`, inflT: pT(infl), verlustT: eur(loss), cashT: eur(cash), equityT: eur(eq), anteilT: `${a} %`,
+        preisT: sp(d.num(0.2, 8, 2), 2), ...(z >= 1 ? { zinsT: eur(z), deckt: z >= loss } : {}),
+      };
+    },
+  }),
+
   // ---------------------------------------------------------------- nichts Auffälliges
   tipp('ok', {
     label: 'nichts Auffälliges',

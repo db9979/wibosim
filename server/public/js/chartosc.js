@@ -1,6 +1,7 @@
 // Oszillatoren für die Unterfenster des Kurscharts (reine Rechnung, ohne DOM, auch im Node-Test nutzbar):
 // RSI, MACD, Stochastik und ATR aus den Kerzen {o, h, l, c}. Jede Reihe ist so lang wie die Kerzen; Werte vor dem
-// Einschwingen sind NaN. Der Chart rechnet nur neu, wenn sich Kerzen oder Einstellungen ändern (nicht je Bild).
+// Einschwingen sind NaN. Gerechnet wird über Vorlauf (Kerzen vor dem Zeitraum, chartrange.js warm) plus gezeigte Kerzen,
+// gezeichnet nur der gezeigte Teil. Der Chart rechnet nur neu, wenn sich Kerzen oder Einstellungen ändern (nicht je Bild).
 
 const clampInt = (x, lo, hi, d) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 
@@ -113,27 +114,51 @@ export const OSC_HELP = {
 };
 export const OSC_NOTE = 'Indikatoren beschreiben vergangene Kurse – sie sind keine Anlageberatung und sagen die Zukunft nicht voraus.';
 
+/** Mindestzahl Kerzen (Vorlauf plus gezeigte), ab der eine Reihe ihren ersten Wert hat */
+export function oscNeed(key, cfg) {
+  const c = cleanOsc(cfg);
+  if (key === 'rsi') return { RSI: c.rsi.p + 1 };
+  if (key === 'macd') return { MACD: c.macd.s, Signal: c.macd.s + c.macd.sig - 1 };
+  if (key === 'stoch') return { '%K': c.stoch.k, '%D': c.stoch.k + c.stoch.d - 1 };
+  if (key === 'atr') return { ATR: c.atr.p };
+  return {};
+}
+
+/** Hinweis für ein Unterfenster, dessen Reihen (ganz oder teilweise) mangels Kerzen leer bleiben, sonst '' */
+function shortNote(key, label, need, have) {
+  const miss = Object.entries(need).filter(([, k]) => have < k);
+  if (!miss.length) return '';
+  const most = Math.max(...miss.map(([, k]) => k));
+  const what = miss.length === Object.keys(need).length ? label : `${label}-${miss.map(([l]) => (l === 'Signal' ? 'Signallinie' : l)).join(', ')}`;
+  return `zu wenig Kerzen für ${what} (${have} da, ${most} nötig)`;
+}
+
 /**
- * Unterfenster für den Chart: je eingeschaltetem Oszillator {key, title, lo, hi, guides, series [{vals, color, kind, label}], fmt}.
- * Farben sind CSS-Variablennamen (der Chart löst sie auf).
+ * Unterfenster für den Chart: je eingeschaltetem Oszillator {key, title, lo, hi, guides, series [{vals, color, kind, label}],
+ * note?}. Gerechnet über warm (Kerzen vor den gezeigten, gleiche Kerzenlänge) und bars; die Reihen sind so lang wie bars.
+ * note: kurzer Hinweis, wenn auch mit Vorlauf zu wenig Kerzen für eine Reihe da sind. Farben sind CSS-Variablennamen.
  */
-export function oscPanes(bars, cfg) {
+export function oscPanes(bars, cfg, warm = null) {
   const c = cleanOsc(cfg), out = [];
   if (!bars?.length) return out;
-  if (c.rsi.on) out.push({ key: 'rsi', title: oscLabel('rsi', c), lo: 0, hi: 100, guides: [30, 50, 70], band: [30, 70], dec: 1,
-    series: [{ vals: rsiOf(bars, c.rsi.p), color: 'ma1', kind: 'line', label: 'RSI' }] });
+  const pre = Array.isArray(warm) ? warm.filter((b) => Number.isFinite(b?.c) && Number.isFinite(b?.h) && Number.isFinite(b?.l)) : [];
+  const all = pre.length ? [...pre, ...bars] : bars, cut = pre.length;
+  const vis = (vals) => (cut ? vals.slice(cut) : vals);
+  const add = (key, pane, series) => {
+    const note = shortNote(key, key === 'stoch' ? 'Stochastik' : key.toUpperCase(), oscNeed(key, c), all.length);
+    out.push({ key, ...pane, title: oscLabel(key, c), series: series.map((x) => ({ ...x, vals: vis(x.vals) })), ...(note ? { note } : {}) });
+  };
+  if (c.rsi.on) add('rsi', { lo: 0, hi: 100, guides: [30, 50, 70], band: [30, 70], dec: 1 }, [{ vals: rsiOf(all, c.rsi.p), color: 'ma1', kind: 'line', label: 'RSI' }]);
   if (c.macd.on) {
-    const m = macdOf(bars, c.macd.f, c.macd.s, c.macd.sig);
-    out.push({ key: 'macd', title: oscLabel('macd', c), auto: true, zero: true, guides: [0], dec: 3,
-      series: [{ vals: m.hist, color: 'hist', kind: 'hist', label: 'Hist' }, { vals: m.line, color: 'ma1', kind: 'line', label: 'MACD' }, { vals: m.signal, color: 'ma2', kind: 'line', label: 'Signal' }] });
+    const m = macdOf(all, c.macd.f, c.macd.s, c.macd.sig);
+    add('macd', { auto: true, zero: true, guides: [0], dec: 3 },
+      [{ vals: m.hist, color: 'hist', kind: 'hist', label: 'Hist' }, { vals: m.line, color: 'ma1', kind: 'line', label: 'MACD' }, { vals: m.signal, color: 'ma2', kind: 'line', label: 'Signal' }]);
   }
   if (c.stoch.on) {
-    const s = stochOf(bars, c.stoch.k, c.stoch.d);
-    out.push({ key: 'stoch', title: oscLabel('stoch', c), lo: 0, hi: 100, guides: [20, 50, 80], band: [20, 80], dec: 1,
-      series: [{ vals: s.k, color: 'ma1', kind: 'line', label: '%K' }, { vals: s.d, color: 'ma2', kind: 'line', label: '%D' }] });
+    const s = stochOf(all, c.stoch.k, c.stoch.d);
+    add('stoch', { lo: 0, hi: 100, guides: [20, 50, 80], band: [20, 80], dec: 1 }, [{ vals: s.k, color: 'ma1', kind: 'line', label: '%K' }, { vals: s.d, color: 'ma2', kind: 'line', label: '%D' }]);
   }
-  if (c.atr.on) out.push({ key: 'atr', title: oscLabel('atr', c), auto: true, floor0: true, guides: [], dec: 2,
-    series: [{ vals: atrOf(bars, c.atr.p), color: 'bb', kind: 'line', label: 'ATR' }] });
+  if (c.atr.on) add('atr', { auto: true, floor0: true, guides: [], dec: 2 }, [{ vals: atrOf(all, c.atr.p), color: 'bb', kind: 'line', label: 'ATR' }]);
   return out;
 }
 

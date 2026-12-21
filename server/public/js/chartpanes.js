@@ -5,7 +5,7 @@ import { num } from './util.js';
 
 /**
  * @param {CanvasRenderingContext2D} ctx
- * @param {object[]} panes Unterfenster {title, lo?, hi?, auto?, guides, band?, marks?, dec, series [{vals, color, kind, label}]}
+ * @param {object[]} panes Unterfenster {title, lo?, hi?, auto?, guides, band?, marks?, dec, series [{vals, color, kind, label}], note?}
  * @param {object} L Lage: {top, ph, plotW, axisW, from, to, k, n, X(i), bw, col, alpha(c, a), font, mono, hover (Index|null), snap(v), hair}
  */
 export function drawPanes(ctx, panes, L) {
@@ -47,6 +47,13 @@ export function drawPanes(ctx, panes, L) {
         if (started) ctx.lineTo(X(i), y(v)); else { ctx.moveTo(X(i), y(v)); started = true; }
       }
       ctx.strokeStyle = col[s.color] ?? col.accent; ctx.lineWidth = 1.4; ctx.stroke(); ctx.lineWidth = 1;
+    }
+    // zu wenig Kerzen (auch mit Vorlauf): kurzer Hinweis statt eines leeren Fensters
+    if (pane.note) {
+      ctx.font = L.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tw = Math.min(plotW - 12, ctx.measureText(pane.note).width + 14), cy = top + L.ph / 2 + 6;
+      ctx.fillStyle = alpha(col.bg, 0.85); ctx.fillRect(plotW / 2 - tw / 2, cy - 9, tw, 18);
+      ctx.fillStyle = col.text; ctx.fillText(pane.note, plotW / 2, cy, plotW - 16);
     }
     ctx.restore();
     // Achsenwerte rechts: Leitlinien (bzw. oben/unten bei automatischer Skala)

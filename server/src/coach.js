@@ -511,7 +511,11 @@ export class Coach {
       const zins = z >= 1 ? ` Der Guthabenzins bringt dagegen etwa ${eur(z)} im Jahr${z >= kk.cashLossYear ? ' und gleicht die Teuerung derzeit aus' : ''}.` : '';
       add({ id: 'kaufkraft', level: 'hint', topic: 'bargeld', title: `Seit ${mehrzahl(kk.cashDays, 'Handelstag', 'Handelstagen')} überwiegend Bargeld`,
         text: `Bargeld schwankt nicht, verliert bei ${pc(kk.inflationPct)} Inflation aber still an Kaufkraft: auf ein Spieljahr gerechnet rund ${eur(kk.cashLossYear)}.`,
-        detail: `Du hältst ${eur(pf.cash)} Bargeld bei ${eur(eq)} Depotwert (${pc(pf.cash / eq * 100, 0)}), und das seit ${mehrzahl(kk.cashDays, 'Handelsschluss', 'Handelsschlüssen')}. Das ist kein Fehler: Bargeld ist sicher vor Kursschwankungen. Die Preise steigen aber: seit deinem Start um ${sgn(kk.priceChangePct, 2)}, und auf ein Spieljahr kostet die Teuerung dein Bargeld rund ${eur(kk.cashLossYear)} Kaufkraft.${zins} Anleihen und breit gestreute ETFs sind ein ruhiger Mittelweg zwischen Konto und Einzelaktie. Die Karte „Inflation & Kaufkraft“ im Depot zeigt die Zahlen.` });
+        detail: `Du hältst ${eur(pf.cash)} Bargeld bei ${eur(eq)} Depotwert (${pc(pf.cash / eq * 100, 0)}), und das seit ${mehrzahl(kk.cashDays, 'Handelsschluss', 'Handelsschlüssen')}. Das ist kein Fehler: Bargeld ist sicher vor Kursschwankungen. Die Preise steigen aber: seit deinem Start um ${sgn(kk.priceChangePct, 2)}, und auf ein Spieljahr kostet die Teuerung dein Bargeld rund ${eur(kk.cashLossYear)} Kaufkraft.${zins} Anleihen und breit gestreute ETFs sind ein ruhiger Mittelweg zwischen Konto und Einzelaktie. Die Karte „Inflation & Kaufkraft“ im Depot zeigt die Zahlen.`,
+        // Fassungen aus dem Offline-Korpus (coachTipp.kaufkraft) mit denselben Zahlen
+        off: { tageT: mehrzahl(kk.cashDays, 'Handelstag', 'Handelstagen'), schluesseT: mehrzahl(kk.cashDays, 'Handelsschluss', 'Handelsschlüssen'), inflT: pc(kk.inflationPct),
+          verlustT: eur(kk.cashLossYear), cashT: eur(pf.cash), equityT: eur(eq), anteilT: pc(pf.cash / eq * 100, 0), preisT: sgn(kk.priceChangePct, 2),
+          ...(z >= 1 ? { zinsT: eur(z), deckt: z >= kk.cashLossYear } : {}) } });
     }
 
     // Bargeld
