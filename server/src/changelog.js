@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.249.1', date: '2026-12-21', title: 'Prüfung der Gewinnbrücke robuster', items: [
+    { type: 'fix', text: 'Ein Test der Gewinnbrücke scheiterte gelegentlich an einem Euro Rundungsdifferenz; damit kommt 0.249.0 (Inflation) auf den Server.' },
+  ] },
   {
     version: '0.249.0',
     date: '2026-12-21',

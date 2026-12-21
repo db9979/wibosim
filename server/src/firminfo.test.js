@@ -69,7 +69,9 @@ test('Gewinnbrücke im Spiel: Ursachen aus der Steuerung, Summe stimmt, öffentl
   assert.equal(sumRows(b), b.to - b.from, 'Summe der Teile = Veränderung');
   const keys = b.rows.map((r) => r.k);
   for (const k of ['absicherung', 'personal', 'marke', 'markt']) assert.ok(keys.includes(k), `Ursache ${k}`);
-  assert.equal(b.special, Math.round(Object.values(pf.bridge.prev.bk).reduce((a, x) => a + x, 0)));
+  // prev.bk hält je Ursache gerundete Werte: die Summe der gerundeten Teile darf um höchstens 1 € je Teil abweichen
+  const pbk = Object.values(pf.bridge.prev.bk);
+  assert.ok(Math.abs(b.special - Math.round(pbk.reduce((a, x) => a + x, 0))) <= Math.max(1, pbk.length / 2), 'Sondereffekte = Summe der Ursachen (bis auf Rundung)');
   // Startups zeigen öffentlich keine Brücke; die Gründergruppe sieht sie in der Ansicht
   assert.equal(g.firm.publicInfo(pf.symbol).info.bridge, null);
   assert.equal(g.firm.view(p).firm.info.bridge[0].label, b.label);
