@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.250.0', date: '2026-12-21', title: 'Charts am Handy, Oszillatoren, Trendlinien-Alarm', items: [
+    { type: 'besser', text: 'Charts am Handy: Ist eine Zeichnung ausgewählt, erscheint unten nur noch eine schmale Leiste mit Symbolen für Alarm, Farbe, Löschen und Schließen. Sie verdeckt den Kursbereich nicht mehr. Ein Tippen auf eine leere Stelle, ein Unterfenster oder die Achse schließt sie.' },
+    { type: 'besser', text: 'RSI, MACD, Stochastik und ATR rechnen mit bis zu 150 früheren Kerzen. Dadurch erscheint die MACD-Signallinie auch in der Jahresansicht. Reicht die Vorgeschichte nicht, steht im Unterfenster, wie viele Kerzen fehlen.' },
+    { type: 'fix', text: 'Alarm an einer Trendlinie: Er löst jetzt genau an der gezeichneten Linie aus. Nächte und Wochenenden verschieben die Linie nicht mehr.' },
+    { type: 'neu', text: 'Coach-Hinweis zur Kaufkraft: mehrere Textvarianten mit deinen echten Zahlen, auch wenn kein Sprachmodell verfügbar ist.' },
+  ] },
   { version: '0.249.1', date: '2026-12-21', title: 'Prüfung der Gewinnbrücke robuster', items: [
     { type: 'fix', text: 'Ein Test der Gewinnbrücke scheiterte gelegentlich an einem Euro Rundungsdifferenz; damit kommt 0.249.0 (Inflation) auf den Server.' },
   ] },
