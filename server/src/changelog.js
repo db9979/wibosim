@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.252.0', date: '2026-12-21', title: 'Durchschnitte mit Vorlauf, Trendlinien in allen Ansichten', items: [
+    { type: 'besser', text: 'MA20, MA50 und Bollinger-Bänder rechnen jetzt mit früheren Kerzen und beginnen dadurch schon am linken Rand. Fehlen trotzdem Kerzen, steht oben im Chart, wie viele.' },
+    { type: 'besser', text: 'Trendlinien liegen in jeder Ansicht an derselben Stelle wie dort, wo du sie gezeichnet hast, zum Beispiel eine Linie aus dem Jahreschart auch im Monatschart. Der Alarm prüft genau diese Linie.' },
+    { type: 'fix', text: 'Am Handy sitzt die Leiste einer ausgewählten Zeichnung jetzt über den Umsatzbalken und verdeckt keine Ereignismarken an der Zeitachse mehr.' },
+  ] },
   { version: '0.251.0', date: '2026-12-21', title: 'Firmenwert-Test, Übernahme-Geschichte, Reserve freigeben', items: [
     { type: 'neu', text: 'Werthaltigkeitstest für den Firmenwert: einmal im Jahr zum vierten Quartal und außer der Reihe nach zwei Verlustquartalen oder einem Wertverlust von über 30 %. Liegt der erzielbare Wert unter dem Buchwert, wird der Firmenwert abgeschrieben, aber nie wieder zugeschrieben. Die Abschreibung ist nicht zahlungswirksam, ändert die Steuer nicht und steht als eigene Zeile in der Gewinnbrücke und in der Bilanz.' },
     { type: 'neu', text: 'Reserve aus dem Börsengang: Der Vorstand kann 25, 50, 75 oder 100 % freigeben. Vorher fragt das Spiel nach, denn die Freigabe lässt sich nicht zurücknehmen. Das Geld finanziert zuerst den Ausbau und tilgt dann Kredite.' },
