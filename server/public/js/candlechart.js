@@ -11,7 +11,7 @@ import { oscPanes } from './chartosc.js';      // Unterfenster: RSI, MACD, Stoch
 import { drawPanes } from './chartpanes.js';
 import {
   visibleRange, indexAt, xOf, aggregate, bucketSize, priceRange, scaleRange, niceStep, stepDecimals,
-  timeTicks, tickEvery, smaInto, bollingerInto, recalcFrom, headKeys, droppedFront, isFull, barKey, glideAt, glideTo,
+  timeTicks, tickEvery, indicatorsInto, indState, indNote, recalcFrom, headKeys, droppedFront, isFull, barKey, glideAt, glideTo,
   MIN_BARS, RES_MIN, pickRes, bodyWidth, remapView, timeAtIndex, indexAtTime, monoCurve, placeTags,
 } from './chartview.js';
 
@@ -95,7 +95,7 @@ function roundRect(ctx, x, y, w, h, r) {
  *       events [{i, kind, items [{title, text?}]}] Ereignisse (chartevents.js) als antippbare Marken in einer Leiste über der Zeitachse,
  *       baseLabel (Text zur Veränderung im Tooltip, Standard „im Zeitraum“),
  *       osc (Einstellungen der Unterfenster, chartosc.js cleanOsc), warm (Kerzen vor bars in derselben Kerzenlänge: Vorlauf
- *       der Unterfenster, nicht gezeigt), panes [Unterfenster von außen, z. B. Orderbuch-Schieflage],
+ *       der Unterfenster und der gleitenden Durchschnitte/Bollinger, nicht gezeigt), panes [Unterfenster von außen, z. B. Orderbuch-Schieflage],
  *       overlay(ctx, G, layer) (zeichnet Zusätzliches: layer 'plot' in der Kursfläche, 'axis' an der Preisachse; G = Lage, auch als chart.geom),
  *       liveBar (letzte Kerze läuft noch: Anzeige-Zwischenkurse bewegen auch sie), minBars (Mindestanzahl sichtbarer Balken), res {ms, levels [ms grob → fein], from {ms: erste Zeit}, base (Kerzenlänge des Spiels; gröbere Stufen sind gebündelt), max (höchstens
  *       so viele Kerzen im Bild, sonst gröber bündeln), full (Stufe für „Alles“), onRes(ms, win)}:
@@ -116,7 +116,7 @@ export class CandleChart {
     this.visible = true;       // im Bild (IntersectionObserver); sonst wird erst beim Einblenden gezeichnet
     this.dirty = false;
     this.layout = { w: 100, axis: 60 };
-    this.ind = { ma20: { a: [], from: 0 }, ma50: { a: [], from: 0 }, bb: { a: { mid: [], up: [], lo: [] }, from: 0 } };
+    this.ind = indState();     // MA 20, MA 50, Bollinger über Vorlauf und gezeigte Kerzen (chartview.js indicatorsInto)
     charts.add(this);
     canvas.ccChart = this;     // für Prüfungen im Browser (Ausschnitt lesen)
     this.zoom = new ZoomCtl(canvas, {
@@ -204,7 +204,7 @@ export class CandleChart {
       rf = recalcFrom(dropped >= 0, this.n0, dropped);
       same = dropped >= 0;
     }
-    for (const k of Object.keys(this.ind)) this.ind[k].from = Math.min(this.ind[k].from, rf);
+    for (const k of ['ma20', 'ma50', 'bb']) this.ind[k].from = Math.min(this.ind[k].from, rf);
     this.bars = bars; this.opt = opt; this.n0 = n; this.head = headKeys(bars); this.resMs = ms;
     this.seq = (this.seq ?? 0) + 1;   // neue Daten: Unterfenster bei Bedarf neu rechnen (panes())
     if (this.snap && n) { this.fade = { img: this.snap.img, w: this.snap.w, h: this.snap.h, t0: performance.now() }; this.snap = null; }
@@ -369,13 +369,8 @@ export class CandleChart {
 
   xLabel() { const o = this.opt; return o.xLabel ?? ((b) => (o.daily ? (b.label ?? date(b.t)) : time(b.t))); }
 
-  /** Indikatoren bei Bedarf fortschreiben (nur ab dem ersten geänderten Balken) */
-  indicators() {
-    const on = this.opt.ind ?? {}, bars = this.bars, n = bars.length, I = this.ind;
-    if (on.ma20 && I.ma20.from < n) { smaInto(bars, 20, I.ma20.a, I.ma20.from); I.ma20.from = n; }
-    if (on.ma50 && I.ma50.from < n) { smaInto(bars, 50, I.ma50.a, I.ma50.from); I.ma50.from = n; }
-    if (on.bb && I.bb.from < n) { bollingerInto(bars, 20, 2, I.bb.a, I.bb.from); I.bb.from = n; }
-  }
+  /** Indikatoren bei Bedarf fortschreiben (nur ab dem ersten geänderten Balken; anderer Vorlauf: alles neu) */
+  indicators() { indicatorsInto(this.ind, this.bars, this.opt.warm, this.opt.ind ?? {}); }
 
   /** Unterfenster für die aktuellen Daten (nur neu gerechnet, wenn sich Kerzen, Einstellungen oder fremde Fenster ändern) */
   panes() {
@@ -446,6 +441,10 @@ export class CandleChart {
     const fp = fd ? Math.min(1, (performance.now() - fd.t0) / FADE_MS) : 1;
     if (this.fade && (!fd || fp >= 1)) this.fade = null;
     this.layout = { w: plotW, axis: plotW };
+    // Abstand der Kursfläche vom unteren Rand (Unterfenster, Ereignisleiste, Zeitachse): die Auswahlleiste am Handy sitzt
+    // darüber, damit Ereignismarken und Zeitachse frei bleiben (style.css .cc-sel)
+    const plotB = h - plotH;
+    if (wrap && this.plotB !== plotB) { this.plotB = plotB; wrap.style.setProperty('--cc-plot-b', `${plotB}px`); }
     const v = this.zoom.get();
     wrap?.classList.toggle('cc-zoomed', !isFull(v, n));
     const { from, to } = visibleRange(v, n);
@@ -594,6 +593,14 @@ export class CandleChart {
     if (fp < 1) ctx.restore();
     if (on.ma50) indPath(I.ma50.a, col.ma2, 1.5);
     if (on.ma20) indPath(I.ma20.a, col.ma1, 1.5);
+    // zu wenig Kerzen auch mit Vorlauf (junger Wert, kurzer Zeitraum): kurzer Hinweis wie in den Unterfenstern
+    const iNote = indNote(on, I.have ?? n);
+    if (iNote) {
+      ctx.font = FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tw = Math.min(plotW - 12, ctx.measureText(iNote).width + 14), cy = padT + 10;
+      ctx.fillStyle = alpha(col.bg, 0.85); ctx.fillRect(plotW / 2 - tw / 2, cy - 9, tw, 18);
+      ctx.fillStyle = col.text; ctx.fillText(iNote, plotW / 2, cy, plotW - 16);
+    }
     // ---- Mitte des Market Makers über den außerbörslichen Bereich (dünne Linie „Mitte“): daran wird das Depot abends
     // bewertet; ein einzelner Abschluss zu Geld oder Brief liegt sichtbar neben ihr statt als Kurssprung zu wirken
     const midPts = [];

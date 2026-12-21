@@ -135,11 +135,15 @@ export const replayOn = () => !!H?.replay.on;
 
 /**
  * Zusätze für chart.set(): Unterfenster, Overlay, Orderbuch-Schieflage als Unterfenster (nur 1T, wenn eingeschaltet).
- * warm: Kerzen vor den gezeigten (Vorlauf der Unterfenster); im Rückblick der beim Start gemerkte Vorlauf.
- * @param {object[]} bars gezeigte Kerzen @param {{range: string, symbol: string, ms: number, warm?: object[]}} o
+ * warm: Kerzen vor den gezeigten (Vorlauf der Unterfenster und gleitenden Durchschnitte); im Rückblick der beim Start
+ * gemerkte Vorlauf. grids: Kerzenraster der Trendlinien ({c, d}, chartdraw.js unpackGrid), damit eine Linie in jeder
+ * Ansicht dort liegt, wo der Server den Linienalarm prüft; unit: Minutenkerzen je Balken (1W, gebündelter 1T).
+ * @param {object[]} bars gezeigte Kerzen @param {{range: string, symbol: string, ms: number, warm?: object[], grids?: object, unit?: number}} o
  */
-export function hubOpts(bars, { range, symbol, ms, warm = [] }) {
+export function hubOpts(bars, { range, symbol, ms, warm = [], grids = null, unit = 1 }) {
   if (!H) return {};
+  H.tools.grids = grids;   // Kerzenraster der Trendlinien (chartdraw.js trendPath)
+  H.tools.unit = unit;     // Minutenkerzen je Balken (gebündelt) – Raster neuer Trendlinien
   const panes = [];
   if (skew.chart && range === '1T' && !H.replay.on) {
     const hist = skew.hist.get(symbol) ?? [];

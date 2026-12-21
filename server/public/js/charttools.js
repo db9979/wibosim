@@ -7,7 +7,7 @@ import { $, esc, num, store, time, date } from './util.js';
 import { icon } from './icons.js';
 import {
   DRAW_LABEL, DRAW_COLORS, MAX_DRAW_PER_SYMBOL, alertable, cleanDrawing, cleanDrawings, fibLevels,
-  xOfTime, timeOfX, hitDrawing, moveDrawing, drawId, gridOf,
+  xOfTime, timeOfX, hitDrawing, moveDrawing, drawId, gridOf, gridFor, trendPath, pathAt, anchorView,
 } from './chartdraw.js';
 
 const LOCAL = 'chartDrawLocal';
@@ -189,7 +189,47 @@ export class ChartTools {
   }
 
   // ---------------------------------------------------------------- Koordinaten
-  S(G) { return { X: (t) => G.xAt(xOfTime(G.bars, t)), Y: G.y, w: G.plotW }; }
+  /** Raster der aktuellen Ansicht für eine neue bzw. verschobene Trendlinie: x und bei gebündelten Minutenkerzen u */
+  gridTag() {
+    const x = gridOf(this.chart.geom?.bars);
+    return x === 'c' && this.unit > 1 ? { x, u: this.unit } : { x };
+  }
+
+  /** Kerzen der Ansicht für die Lage der Zeichnungen (laufende Tageskerze am festen Zeitpunkt, chartdraw.js anchorView) */
+  vb(G) {
+    const d = this.grids?.d ?? null;
+    if (this.vbc?.src !== G.bars || this.vbc.g !== d) this.vbc = { src: G.bars, g: d, bars: anchorView(G.bars, d) };
+    return this.vbc.bars;
+  }
+
+  S(G) {
+    const vb = this.vb(G);
+    const X = (t) => G.xAt(xOfTime(vb, t));
+    // Trendlinie auf ihrem Raster (Minuten- bzw. Tageskerzen), in diese Ansicht übertragen: Linienzug in Bildpunkten
+    const path = (d) => {
+      const f = this.trendF(d, G);
+      return f ? f.map(([x, p]) => [G.xAt(x), G.y(p)]) : null;
+    };
+    return { X, Y: G.y, w: G.plotW, path };
+  }
+
+  /**
+   * Punkte [f, p] einer Trendlinie in der Ansicht G (chartdraw.js trendPath) oder null (kein Raster: gerade auf der
+   * Ansicht wie bisher). Gemerkt je Bild, solange sich Linie, Kerzen und Ausschnitt nicht ändern.
+   */
+  trendF(d, G) {
+    if (d.k !== 'trend' || d.pend) return null;
+    const g = gridFor(d, this.grids);
+    if (!g) return null;
+    const right = G.fAt(G.plotW) + 1;
+    const key = `${d.a.t}|${d.a.p}|${d.b.t}|${d.b.p}|${d.x ?? ''}|${G.bars.length}|${G.from}|${G.to}|${Math.round(right)}|${g.bars.length}|${g.bars[g.bars.length - 1]?.t ?? g.bars[g.bars.length - 1]?.ts}|${g.live ?? 0}`;
+    const c = (this.pc ??= new Map()).get(d.id);
+    if (c?.key === key && c.bars === G.bars) return c.pts;
+    const pts = trendPath(d, this.vb(G), g, { from: G.from, to: G.to, right });
+    if (this.pc.size > 60) this.pc.clear();
+    this.pc.set(d.id, { key, bars: G.bars, pts });
+    return pts;
+  }
 
   /** Punkt unter dem Zeiger; Magnet: in der Nähe von Hoch, Tief, Eröffnung oder Schluss der Kerze rastet der Kurs ein */
   ptAt(x, y, G, magnet = true) {
@@ -201,7 +241,7 @@ export class ChartTools {
       let best = 9;
       for (const q of [b.h, b.l, b.o, b.c]) { const dy = Math.abs(G.y(q) - y); if (dy < best) { best = dy; p = q; } }
     }
-    return { t: Math.round(timeOfX(G.bars, f)), p: Math.max(0.0001, Math.round(p * 1e4) / 1e4) };
+    return { t: Math.round(timeOfX(this.vb(G), f)), p: Math.max(0.0001, Math.round(p * 1e4) / 1e4) };
   }
 
   pos(e) { const r = this.cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
@@ -263,7 +303,7 @@ export class ChartTools {
     if (!dr.moved && Math.hypot(x - dr.x0, y - dr.y0) < 4) return;
     dr.moved = true;
     if (dr.ex) { dr.ex.drag(dr.part, x, y, G); this.chart.redraw(); return; }
-    const dt = timeOfX(G.bars, G.fAt(x)) - timeOfX(G.bars, G.fAt(dr.x0));
+    const dt = timeOfX(this.vb(G), G.fAt(x)) - timeOfX(this.vb(G), G.fAt(dr.x0));
     const dp = G.pAt(y) - G.pAt(dr.y0);
     const nd = moveDrawing(dr.orig, dr.part, dt, dp, dr.part === 'a' || dr.part === 'b' ? this.ptAt(x, y, G) : null);
     this.list = this.list.map((d) => (d.id === dr.id ? nd : d));
@@ -293,8 +333,8 @@ export class ChartTools {
     if (dr.moved) {
       const d = this.list.find((x) => x.id === dr.id);
       if (d?.k === 'trend') {   // Raster der Ansicht, in der die Linie zuletzt gesetzt wurde (für den Linienalarm)
-        const x = gridOf(this.chart.geom?.bars);
-        this.list = this.list.map((q) => (q === d ? { ...d, ...(d.b.t < d.a.t ? { a: d.b, b: d.a } : {}), x } : q));
+        const { u, ...rest } = d;
+        this.list = this.list.map((q) => (q === d ? { ...rest, ...(d.b.t < d.a.t ? { a: d.b, b: d.a } : {}), ...this.gridTag() } : q));
       }
       if (d?.al) this.list = this.list.map((x) => (x.id === dr.id ? { ...x, al: { dir: x.al.dir, arm: true } } : x));   // verschoben: Alarm neu scharf
       this.update();
@@ -311,7 +351,7 @@ export class ChartTools {
       if (b.t === a.t) b = { ...b, t: b.t + 1000 };
       if (b.t < a.t) [a, b] = [b, a];
     }
-    const d = cleanDrawing(p.k === 'hline' ? { id: drawId(), k: 'hline', a: b } : { id: drawId(), k: p.k, a, b, ...(p.k === 'trend' ? { x: gridOf(this.chart.geom?.bars) } : {}) });
+    const d = cleanDrawing(p.k === 'hline' ? { id: drawId(), k: 'hline', a: b } : { id: drawId(), k: p.k, a, b, ...(p.k === 'trend' ? this.gridTag() : {}) });
     this.tool = null;
     if (!d) { this.syncUi(); this.chart.redraw(); return; }
     this.list = [...this.list, d];
@@ -349,7 +389,11 @@ export class ChartTools {
       // Preisschilder an der Achse: Linien (und Trendlinien mit Alarm, am rechten Rand)
       let p = NaN;
       if (d.k === 'hline') p = d.a.p;
-      else if (d.k === 'trend' && d.al && bx !== ax) p = G.pAt(ay + ((by - ay) * (G.plotW - ax)) / (bx - ax));
+      else if (d.k === 'trend' && d.al) {
+        const f = this.trendF(d, G);
+        if (f) p = pathAt(f, G.fAt(G.plotW));
+        else if (bx !== ax) p = G.pAt(ay + ((by - ay) * (G.plotW - ax)) / (bx - ax));
+      }
       const yy = G.y(p);
       if (!Number.isFinite(p) || yy < G.padT - 2 || yy > G.priceBot + 2) return;
       ctx.font = `600 ${G.font}`;
@@ -371,11 +415,23 @@ export class ChartTools {
       handles.push([28, ay]);
       if (d.al) this.alLabel(ctx, G, d, 36, ay, col);
     } else if (d.k === 'trend') {
-      let ex = bx, ey = by;
-      if (bx !== ax) { ex = Math.max(bx, G.plotW + 4); ey = ay + ((by - ay) * (ex - ax)) / (bx - ax); }
-      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.stroke();
+      const path = S.path(d);
+      let ly = by;
+      if (path?.length > 1) {
+        // auf dem Raster der Linie gerechnet (in anderer Ansicht: Knicke an Nächten, Stufen je Handelstag)
+        ctx.beginPath(); ctx.moveTo(path[0][0], path[0][1]);
+        for (let j = 1; j < path.length; j++) ctx.lineTo(path[j][0], path[j][1]);
+        ctx.stroke();
+        const f = this.trendF(d, G);
+        const lp = pathAt(f, G.fAt(Math.max(0, Math.min(G.plotW - 1, bx))));
+        if (Number.isFinite(lp)) ly = G.y(lp);
+      } else {
+        let ex = bx, ey = by;
+        if (bx !== ax) { ex = Math.max(bx, G.plotW + 4); ey = ay + ((by - ay) * (ex - ax)) / (bx - ax); }
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.stroke();
+      }
       handles.push([ax, ay], [bx, by]);
-      if (d.al) this.alLabel(ctx, G, d, Math.max(6, Math.min(G.plotW - 190, bx + 8)), by, col);
+      if (d.al) this.alLabel(ctx, G, d, Math.max(6, Math.min(G.plotW - 190, bx + 8)), ly, col);
     } else if (d.k === 'rect') {
       const x0 = Math.min(ax, bx), y0 = Math.min(ay, by);
       ctx.globalAlpha = (fired ? 0.55 : 1) * 0.13; ctx.fillRect(x0, y0, Math.abs(bx - ax), Math.abs(by - ay));

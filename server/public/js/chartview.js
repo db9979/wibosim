@@ -215,6 +215,56 @@ export function bollingerInto(bars, p, k, out = { mid: [], up: [], lo: [] }, sta
   return out;
 }
 
+// ---------------------------------------------------------------- Gleitende Durchschnitte und Bollinger mit Vorlauf
+/** Perioden der Indikatoren in der Kursfläche (Mindestzahl Kerzen für den ersten Wert) */
+export const IND_NEED = { ma20: 20, ma50: 50, bb: 20 };
+const IND_NAME = { ma20: 'MA20', ma50: 'MA50', bb: 'Bollinger' };
+
+/** Leerer Rechenstand für indicatorsInto */
+export const indState = () => ({ wkey: '', ma20: { full: [], a: [], from: 0 }, ma50: { full: [], a: [], from: 0 }, bb: { full: { mid: [], up: [], lo: [] }, a: { mid: [], up: [], lo: [] }, from: 0 } });
+
+/** Schlüssel des Vorlaufs (andere Vorlaufkerzen: alles neu rechnen) */
+export const warmKey = (w) => (w?.length ? `${w.length}|${w[0].t ?? w[0].ts}|${w[w.length - 1].t ?? w[w.length - 1].ts}|${w[w.length - 1].c}` : '');
+
+/**
+ * MA 20, MA 50 und Bollinger (20, 2) über Vorlauf plus gezeigte Kerzen fortschreiben – wie die Unterfenster (chartosc.js):
+ * die Linien beginnen so am linken Rand des Zeitraums statt erst nach 20 bzw. 50 Kerzen. I.x.a ist so lang wie bars
+ * (gezeigter Teil); gerechnet wird je Indikator nur ab I.x.from (neue Kerzen), bei anderem Vorlauf alles neu.
+ * @param {object} I Rechenstand (indState) @param {object[]} bars @param {object[]} warm @param {{ma20?, ma50?, bb?}} on
+ */
+export function indicatorsInto(I, bars, warm, on) {
+  const pre = Array.isArray(warm) ? warm.filter((b) => Number.isFinite(b?.c)) : [];
+  const wk = warmKey(pre);
+  if (wk !== I.wkey) { I.wkey = wk; I.ma20.from = I.ma50.from = I.bb.from = 0; }
+  const W = pre.length, n = bars.length;
+  I.have = W + n;   // für den Hinweis bei zu wenig Kerzen (indNote)
+  let all = null;
+  const get = () => (all ??= W ? [...pre, ...bars] : bars);
+  for (const [k, p] of [['ma20', 20], ['ma50', 50]]) {
+    if (!on?.[k] || I[k].from >= n) continue;
+    smaInto(get(), p, I[k].full, W + I[k].from);
+    I[k].a = W ? I[k].full.slice(W) : I[k].full;
+    I[k].from = n;
+  }
+  if (on?.bb && I.bb.from < n) {
+    const F = bollingerInto(get(), 20, 2, I.bb.full, W + I.bb.from);
+    I.bb.a = W ? { mid: F.mid.slice(W), up: F.up.slice(W), lo: F.lo.slice(W) } : F;
+    I.bb.from = n;
+  }
+  return I;
+}
+
+/**
+ * Hinweis, wenn auch mit Vorlauf zu wenig Kerzen für einen eingeschalteten Indikator da sind (wie bei den Unterfenstern):
+ * „zu wenig Kerzen für MA50 (32 da, 50 nötig)“, sonst ''. have = Vorlauf plus gezeigte Kerzen.
+ */
+export function indNote(on, have) {
+  const miss = Object.keys(IND_NEED).filter((k) => on?.[k] && have < IND_NEED[k]);
+  if (!miss.length) return '';
+  const groups = [...new Set(miss.map((k) => IND_NEED[k]))].sort((a, b) => a - b).map((need) => ({ need, names: miss.filter((k) => IND_NEED[k] === need).map((k) => IND_NAME[k]) }));
+  return `zu wenig Kerzen für ${groups.map((g, i) => `${g.names.join(' und ')} (${i ? '' : `${have} da, `}${g.need} nötig)`).join(', ')}`;
+}
+
 /** Ab welchem Index müssen Indikatoren neu gerechnet werden? (gleiche Daten: nur der letzte alte Balken und neue) */
 export const recalcFrom = (sameData, oldN, removed) => (sameData && removed === 0 ? Math.max(0, oldN - 1) : 0);
 

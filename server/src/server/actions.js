@@ -105,7 +105,7 @@ export function createActions({ game, guard }) {
     // Markt & Information
     marketWhy: (p) => ({ marketWhy: game.mwhy?.view('spieler', p ?? null) ?? null }),   // ohne Kontonamen und Konzentration (marketwhy.js); mine: nur eigene Positionen
     company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)), why: safeWhy(game, String(m.symbol), p) } }; },
-    chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M'), { fine: m.fine === true, warm: m.warm === true }) }),
+    chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M'), { fine: m.fine === true, warm: m.warm === true, grid: m.grid === true }) }),
     curve: () => ({ curve: game.assets.curveView() }),
     sparks: (p, m) => ({ sparks: sparkCloses(game, m?.symbols, m?.days) }),   // letzte Tagesschlüsse je Wert (Depot-Sparklines)
     mstats: () => ({ mstats: marketStats(game) }),   // Woche/Monat/Saison, RSI, Tagesverlauf je Wert (Handelsansichten)

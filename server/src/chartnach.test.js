@@ -110,7 +110,7 @@ test('Linienalarm einer Trendlinie: löst dort aus, wo die Linie im Chart liegt 
   // Minutenkerzen: zehn am Vortag, Nacht, fünf heute; die Linie steigt um 1 € je Kerze
   s.candles = [...Array.from({ length: 10 }, (_, i) => ({ t: t0 + i * M, o: 100, h: 100, l: 100, c: 100, v: 1 })),
     ...Array.from({ length: 5 }, (_, i) => ({ t: t0 + 9 * M + night + (i + 1) * M, o: 100, h: 100, l: 100, c: 100, v: 1 }))];
-  clock.t = s.candles.at(-1).t + 30_000;   // in der letzten Kerze: Linie bei rund 114 (wie im Chart rechts der letzten Kerzenmitte)
+  clock.t = s.candles.at(-1).t + Math.min(30_000, g.cfg.candleMs / 2);   // in der letzten Kerze: Linie bei 114 (Kerzenmitte wie im Chart)
   s.last = 112;
   g.draw.save(p, 'NRDW', [{ id: 'trnach', k: 'trend', a: { t: t0, p: 100 }, b: { t: t0 + 9 * M, p: 109 }, x: 'c', al: { dir: 'up' } }]);
   g.draw.check();
@@ -153,7 +153,7 @@ test('Linienalarm auf Tageskerzen: laufender Handelstag ist die nächste Kerze, 
 test('Auswahlleiste: am Handy schmal unten, nur Symbole mit Beschriftung für Screenreader; leere Fläche schließt sie', () => {
   const css = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
   const mob = css.slice(css.indexOf('/* Auswahlleiste am Handy'));
-  assert.match(mob, /\.cc-sel \{ top: auto; bottom: 3px;/);
+  assert.match(mob, /\.cc-sel \{ top: auto; bottom: calc\(var\(--cc-plot-b, 22px\) \+ 3px\);/, 'über der Kursflächen-Unterkante, nicht über Ereignisleiste und Zeitachse');
   assert.match(mob, /\.cc-sel-k, \.cc-sel-t, \.cc-sel \.cc-al-st \{ position: absolute !important;/);
   const js = fs.readFileSync(new URL('../public/js/charttools.js', import.meta.url), 'utf8');
   for (const l of ['Farbe wechseln', 'Zeichnung löschen', 'Auswahl aufheben', 'Alarm neu scharf stellen']) assert.ok(js.includes(`'${l}'`) || js.includes(`"${l}"`), l);

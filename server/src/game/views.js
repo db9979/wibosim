@@ -7,6 +7,7 @@ import { ASSET_CLASSES } from '../assets.js';
 import { streakText, epsTTM, payoutNow } from '../fundamentals.js';
 import { buildRange, rangeDays, warmDays } from '../chartrange.js';
 import { fineLevels } from '../finecandles.js';
+import { packGrid } from '../../public/js/chartdraw.js';
 import { ARCHETYPES } from '../bots.js';
 import { publicOrder, COND_LABEL } from '../exchange.js';
 import { indication, afterView, indexIndication, dayChangeShown, sessionChangePct, markView } from '../offex.js';
@@ -204,7 +205,23 @@ export function chartRange(g, symbol, range = '1M', opt = {}) {
   const out = { symbol, ...buildRange({ range, cfg: g.cfg, day: g.day, phase: g.market.phase, stock: s, stored, now: g.clock.now(), warm }) };
   if (n === 0) out.fineLevels = fineLevels(g.cfg.candleMs);
   if (n === 0 && opt.fine && g.fine) out.fine = g.fine.packed(symbol, out.since);
+  if (opt.grid) out.grid = chartGrid(g, s);
   return out;
+}
+
+/** Tagesschlüsse, die der Browser höchstens als Raster für Trendlinien bekommt (chart mit grid: true) */
+export const GRID_DAYS = 1000;
+
+/**
+ * Kerzenraster für Trendlinien in anderen Ansichten (chartdraw.js trendPath): Zeitpunkte der gespeicherten Tageskerzen
+ * (die letzten GRID_DAYS), laufender Handelstag und die Minutenkerzen im Speicher – dieselben Daten, mit denen der Server
+ * den Linienalarm prüft (chartdrawings.js). Verpackt als Abstände bzw. Läufe.
+ */
+export function chartGrid(g, s) {
+  const rows = g.store.dailyBarsFrom(s.symbol, Math.max(0, g.day - GRID_DAYS));
+  const phase = g.market?.phase;
+  const live = (phase === 'continuous' || phase === 'closing') && !rows.some((b) => b.day === g.day);
+  return packGrid(rows, s.candles ?? [], g.cfg.candleMs, live);
 }
 
 /**

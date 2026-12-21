@@ -5099,8 +5099,10 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
   .stock-col .chart-wrap:has(> .cc-evl:not(:empty)) { height: calc(276px + var(--cc-panes, 0) * 80px); }
   .cc-rp-h > .muted { order: 5; flex-basis: 100%; }
   .cc-plan-in { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* Auswahlleiste am Handy: schmale Pille unten über der Zeitachse, nur Symbole (Texte für Screenreader) */
-  .cc-sel { top: auto; bottom: 3px; left: 50%; transform: translateX(-50%); flex-wrap: nowrap; gap: 2px; max-width: calc(100% - 16px); padding: 1px 3px; border-radius: 999px; }
+  /* Auswahlleiste am Handy: schmale Pille unten in der Kursfläche (über der Volumenzone), nur Symbole (Texte für
+     Screenreader) – Ereignismarken, Unterfenster und Zeitachse darunter bleiben sichtbar und antippbar (--cc-plot-b setzt
+     der Chart: Abstand der Kursfläche vom unteren Rand) */
+  .cc-sel { top: auto; bottom: calc(var(--cc-plot-b, 22px) + 3px); left: 50%; transform: translateX(-50%); flex-wrap: nowrap; gap: 2px; max-width: calc(100% - 16px); max-height: 15%; padding: 1px 3px; border-radius: 999px; }
   .cc-sel-k, .cc-sel-t, .cc-sel .cc-al-st { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .cc-sel .cc-sb, .cc-sel .cc-x { width: 38px; min-width: 38px; height: 30px; min-height: 30px; padding: 0; justify-content: center; border: 0; }
   .cc-sel .cc-x { display: inline-flex; align-items: center; justify-content: center; }

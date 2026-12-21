@@ -4,11 +4,13 @@
 // denselben Weg wie Kursalarme (notify -> Posteingang, Hinweis, Push nach den Einstellungen) und markiert den Alarm als
 // ausgelöst. Geprüft wird wie bei Kursalarmen: Börsenwerte nur im Börsenhandel, Krypto rund um die Uhr. Eine Trendlinie
 // rechnet der Server auf demselben Kerzenraster weiter, auf dem sie gezeichnet wurde (d.x: Minuten- bzw. Tageskerzen),
-// damit Alarm und gezeichnete Linie übereinstimmen – Nächte und Wochenenden ohne Kerzen schieben sie nicht weiter.
+// damit Alarm und gezeichnete Linie übereinstimmen – Nächte und Wochenenden ohne Kerzen schieben sie nicht weiter. Der
+// Kurs zählt zur Kerze, in der er liegt (chartdraw.js trendLevel); andere Ansichten zeichnen die Linie mit denselben
+// Regeln über ihre eigenen Kerzen (trendPath), das Raster dafür liefert chart mit grid: true (game/views.js).
 // Regeln und Grenzen stehen in public/js/chartdraw.js (Client und Server gleich).
 import { fmt } from './util.js';
 import {
-  cleanDrawings, mergeDrawings, armedCount, linePriceAt, crossed,
+  cleanDrawings, mergeDrawings, armedCount, linePriceAt, trendLevel, dayGrid, gridFor, bucketGrid, crossed,
   MAX_DRAW_SYMBOLS, MAX_LINE_ALERTS, DRAW_LABEL,
 } from '../public/js/chartdraw.js';
 
@@ -22,6 +24,8 @@ export class ChartDrawings {
     this.armed = new Map();
     /** Tageskerzen-Raster je Wert (nur Zeitpunkte) für Trendlinien auf Tageskerzen: sym -> {key, bars} */
     this.days = new Map();
+    /** Minutenraster je Wert (s.candles, gebündelte Fassungen gemerkt): sym -> {cs, grid} */
+    this.mins = new Map();
     this.load();
   }
 
@@ -45,7 +49,7 @@ export class ChartDrawings {
 
   /**
    * Kerzen des Rasters, auf dem eine Trendlinie liegt (wie der Chart sie zeigt): 'c' Minutenkerzen aus dem Speicher,
-   * 'd' gespeicherte Tageskerzen samt laufendem Handelstag (Zeitpunkt jetzt, wie chartrange.js). Ohne Angabe (ältere
+   * 'd' gespeicherte Tageskerzen samt laufendem Handelstag (fester Zeitpunkt, chartdraw.js dayGrid). Ohne Angabe (ältere
    * Zeichnungen): Minutenkerzen, wenn sie bis zum ersten Anker zurückreichen, sonst Tageskerzen.
    */
   #grid(sym, d) {
@@ -53,7 +57,12 @@ export class ChartDrawings {
     const g = this.g, s = g.stocks.get(sym);
     const cs = s?.candles ?? [];
     const x = d.x ?? (cs.length >= 2 && cs[0].t <= Math.min(d.a.t, d.b.t) ? 'c' : 'd');
-    if (x === 'c') return cs;
+    if (x === 'c') {
+      const c = this.mins.get(sym);
+      const grid = c?.cs === cs ? c.grid : { x: 'c', bars: cs, ms: g.cfg?.candleMs };
+      if (c?.cs !== cs) this.mins.set(sym, { cs, grid });
+      return gridFor({ ...d, x: 'c' }, { c: grid }) ?? bucketGrid(grid, d.u);   // gebündelt (d.u) wie im Chart, gemerkt am Raster
+    }
     const phase = g.market?.phase;
     const key = `${g.day}|${phase}`;
     let c = this.days.get(sym);
@@ -61,16 +70,15 @@ export class ChartDrawings {
       let rows = [];
       try { rows = g.store.dailyBarsFrom?.(sym, 0) ?? []; } catch { rows = []; }
       const live = (phase === 'continuous' || phase === 'closing') && !rows.some((b) => b.day === g.day);
-      c = { key, bars: rows.map((b) => ({ ts: b.ts })), live };
-      if (live) c.bars.push({ ts: 0 });   // laufender Handelstag: Zeitpunkt wird je Prüfung auf jetzt gesetzt
+      c = { key, live, grid: dayGrid(rows, live ? g.clock.now() : 0) };   // laufender Handelstag mit festem Zeitpunkt
       this.days.set(sym, c);
     }
-    if (c.live) c.bars[c.bars.length - 1].ts = g.clock.now();
-    return c.bars;
+    if (c.live && c.grid.live) c.grid.live = g.clock.now();
+    return c.grid;
   }
 
-  /** Kurs der Linie jetzt (Trendlinie auf ihrem Kerzenraster) */
-  #level(sym, d) { return linePriceAt(d, this.g.clock.now(), this.#grid(sym, d)); }
+  /** Kurs der Linie jetzt (Trendlinie auf ihrem Kerzenraster: Kerze, in der „jetzt“ liegt) */
+  #level(sym, d) { return d?.k === 'trend' ? trendLevel(d, this.g.clock.now(), this.#grid(sym, d)) : linePriceAt(d, this.g.clock.now()); }
 
   /** Seite des Kurses zur Linie: −1 darunter, +1 darüber, 0 unbekannt */
   #side(sym, d) {

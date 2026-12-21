@@ -3,6 +3,7 @@ import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
 import { request, on, api } from './net.js';
 import { paint, curveChart, lineChart } from './charts.js';
 import { CandleChart, fullscreen } from './candlechart.js';   // interaktiver Kurschart (Zoom, Fadenkreuz, Indikatoren)
+import { unpackGrid } from './chartdraw.js';   // Kerzenraster der Trendlinien über Ansichten hinweg
 import { cleanInd, bucketBars, RES_MIN, BUNDLE_MAX, bundleLevels, bundleFor, levelNote } from './chartview.js';   // levelNote: Linie und Fläche zeigen Schlusskurse
 import { roundTick, ceilTick, floorTick, onTick, tickError, tickInput, tickOf, tickText, tickDec } from './ticksize.js';   // Kursraster nach Preis
 import { toast, ask, gl, coarse } from './ui.js';
@@ -375,7 +376,10 @@ export async function loadChart() {
   if (cdLoading === key) return;
   cdLoading = key;
   try {
-    const res = await request('chart', { symbol: sym, range: r, warm: true });   // warm: Vorlauf für RSI, MACD usw.
+    // warm: Vorlauf für RSI, MACD und gleitende Durchschnitte; grid: Kerzenraster der Trendlinien (einmal je Wert und Handelstag)
+    const gk = `${sym}|${cdKey}`, wantGrid = gridC.key !== gk;
+    const res = await request('chart', { symbol: sym, range: r, warm: true, ...(wantGrid ? { grid: true } : {}) });
+    if (res.chart?.grid) gridC = { key: gk, pk: res.chart.grid, at: '', grids: null };
     if (sym === S.symbol && r === range) { cd = res.chart; cdAt = Date.now(); drawChart(); }
   } catch (e) { if (!/Verbindung/.test(e.message)) toast(e.message, 'err'); }
   finally { if (cdLoading === key) cdLoading = ''; }
@@ -414,6 +418,24 @@ function rangeBars() {
     else if (cd.level !== 'minute') lb.v = (lb.vPrev ?? 0) + (t.volume ?? 0);
   }
   return bars;
+}
+
+/**
+ * Kerzenraster der Trendlinien (chartdraw.js unpackGrid): Tagesschlüsse und Minutenkerzen vom Server, neuere Minutenkerzen
+ * aus dem Abo angehängt. Neu entpackt nur bei neuen Kerzen oder jede Minute (laufender Handelstag endet „jetzt“).
+ */
+let gridC = { key: '', pk: null, at: '', grids: null };
+/** Minutenkerzen je Balken der Ansicht (1T gebündelt, 1W aus Minutenkerzen), sonst 1 */
+function gridUnit() {
+  if (range === '1T') return shownRes() > baseMs() ? Math.round(shownRes() / baseMs()) : 1;
+  return cd?.level === 'minute' && cd.unit > 1 ? cd.unit : 1;
+}
+function trendGrids() {
+  if (!gridC.pk || !gridC.key.startsWith(`${S.symbol}|`)) return null;
+  const t = now(), lc = S.candles[S.candles.length - 1];
+  const at = `${S.candles.length}|${lc?.t ?? 0}|${Math.floor(t / 60_000)}`;
+  if (gridC.at !== at) gridC = { ...gridC, at, grids: unpackGrid(gridC.pk, S.candles, t) };
+  return gridC.grids;
 }
 
 /**
@@ -573,9 +595,9 @@ function drawChart() {
   const bars = rangeBars();
   // Kurschart setzen – mit Unterfenstern und Zeichnungen; im Rückblick nur die Kerzen bis zur aktuellen, ohne Live-Kurs
   const put = (b, opt) => {
-    if (!replayOn()) { chart.set(b, { ...opt, ...hubOpts(b ?? [], { range, symbol: S.symbol, ms: range === '1T' ? shownRes() : 0, warm: warmBars() }) }); return; }
+    if (!replayOn()) { chart.set(b, { ...opt, ...hubOpts(b ?? [], { range, symbol: S.symbol, ms: range === '1T' ? shownRes() : 0, warm: warmBars(), grids: trendGrids(), unit: gridUnit() }) }); return; }
     const rb = hubBars(b);
-    chart.set(rb, { ...opt, ...hubOpts(rb, { range, symbol: S.symbol, ms: 0 }), viewKey: `${opt.viewKey}|rb`, last: undefined, daily: true, liveBar: false, indicative: null, prevClose: undefined,
+    chart.set(rb, { ...opt, ...hubOpts(rb, { range, symbol: S.symbol, ms: 0, grids: trendGrids() }), viewKey: `${opt.viewKey}|rb`, last: undefined, daily: true, liveBar: false, indicative: null, prevClose: undefined,
       res: undefined, off: null, mid: undefined, marks: [], levels: [], events: (opt.events ?? []).filter((e) => e.i < rb.length), fit: false, base: rb[0]?.o, baseLabel: 'seit Beginn des Rückblicks',
       xLabel: opt.xLabel ?? (range === '1T' ? (x) => time(x.t) : undefined) });
   };
