@@ -20,6 +20,7 @@ const C = await import('./firmops.js');
 const P = await import('./firmplay.js');
 const GR = await import('./firmgrowth.js');
 const { neighbors } = await import('./firmmodel.js');
+const { firmStage } = await import('./geo.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0, firmCrisisRate: 0, firmAbroadTariff: 0 });
 settings.news.enabled = false;
@@ -148,9 +149,12 @@ test('Firmenstufen: Aufstieg nach Umsatz, Wert und Dauer; Konzern schaltet Proje
   const { pf, s } = await listed(g);
   const F = g.firm;
   assert.equal(GR.ensure(pf).tier, 0);
-  // erste Stufe heißt seit Paket 8 „Kleinbetrieb“ (Kennung bleibt 'startup')
-  assert.equal(GR.view(F, pf).label, 'Kleinbetrieb');
+  // erste Stufe heißt seit Paket 9 „Kleiner Mittelstand“ (Paket 8 „Kleinbetrieb“; Kennung bleibt 'startup')
+  assert.equal(GR.view(F, pf).label, 'Kleiner Mittelstand');
   assert.equal(GR.TIERS[0].id, 'startup');
+  // Paket 9: Bild des Firmensitzes folgt der Stufe – die übernommene, schon notierte Firma zeigt Stufe 0
+  s.employees = 390;
+  assert.equal(firmStage(F, pf, s), 0);
   // Mittelstand: Jahresumsatz ≥ 12 Mio. €, Wert ≥ 60 Mio. €, 4 Berichte
   for (const q of s.fund.quarters.slice(-4)) q.revenue = 5;
   pf.reports = Math.max(pf.reports, 4);
@@ -159,7 +163,8 @@ test('Firmenstufen: Aufstieg nach Umsatz, Wert und Dauer; Konzern schaltet Proje
   assert.ok(GR.checkTier(F, pf, s));
   assert.equal(pf.growth.tier, 1);
   assert.ok(pf.decisions.some((d) => /Mittelstand/.test(d.text)));
-  assert.ok(g.news.some((n) => /Mittelständler/.test(n.title)));
+  assert.ok(g.news.some((n) => /steigt in den Mittelstand auf/.test(n.title)));
+  assert.equal(firmStage(F, pf, s), 2, 'Mittelstand: Bild Stufe 2');
   // Konzern: notiert, Jahresumsatz ≥ 30 Mio. €, Börsenwert ≥ 150 Mio. €, zwei Saisonwechsel seit der Gründung
   for (const q of s.fund.quarters.slice(-4)) q.revenue = 9;
   s.last = 200e6 / s.shares;

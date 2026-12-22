@@ -1802,13 +1802,158 @@ Wertminderung), `merger.test.js` (`targetSize`).
 
 ### Offene Punkte nach Abschnitt 23
 
-1. **Stufe 0 selten sichtbar:** Bilder und Ansicht der Stufe 0 erscheinen nur unter 60 Beschäftigten; die übernommene
-   Firma hat meist mehr und beginnt im Bild als „Kleines Büro“ (Stufe 1). Ebenso trägt eine Firma mit mehreren hundert
-   Beschäftigten die Stufe „Kleinbetrieb“, solange der Umsatz unter der Schwelle für den Mittelstand liegt. Ob die
-   Schwelle (Beschäftigte) oder die Bezeichnung angepasst wird, ist eine Spielentscheidung.
-2. **Wertminderungen häufig:** Rund die Hälfte der Firmen mindert im ersten Jahr den Firmenwert. Prüfen, ob der
-   Kaufpreis der Übernahme (Paket 6) zum Wert nach dem Börsengang passt oder der erzielbare Betrag (Abschnitt 22,
-   Punkt 5) zu streng ist.
-3. **Erzielbarer Betrag** als eigener Nutzungswert (Abschnitt 22, Punkt 5) bleibt offen.
-4. firmsim je Seed reproduzierbar machen (Abschnitt 17, Punkt 7): Unterschiede zwischen zwei Läufen bleiben sonst
-   weitgehend Rauschen.
+1. ~~**Stufe 0 selten sichtbar:**~~ erledigt in Abschnitt 24 (Stufe „Kleiner Mittelstand“, Bild Stufe 0 für die ganze
+   Stufe).
+2. ~~**Wertminderungen häufig:**~~ erledigt in Abschnitt 24 (Ursache: Buchwert nach dem Börsengang; Nutzungswert,
+   Nachprüfung und 10 % Wesentlichkeit).
+3. ~~**Erzielbarer Betrag** als eigener Nutzungswert~~ erledigt in Abschnitt 24.
+4. ~~firmsim je Seed reproduzierbar machen~~ erledigt in Abschnitt 24.
+
+## 24. Paket 9 – Kleiner Mittelstand, Nutzungswert und Nachprüfung im Werthaltigkeitstest, firmsim mit festem Zufall
+
+Paket 9 schließt die vier offenen Punkte aus Abschnitt 23.
+
+### Firmenstufe 0: „Kleiner Mittelstand“
+
+**Befund.** Die Gründung übernimmt einen bestehenden Betrieb; seine Größe folgt der Einlage. Bei der Mindesteinlage
+(25.000 €, 50 Mio. € Eigenkapital im Firmenmaßstab) hat er je nach Branche rund 80 (Software) bis 220 (Grundstoffe)
+Beschäftigte und 10 bis 120 Mio. € Jahresumsatz, bei 50.000 € doppelt so viel (Industrie 340 Beschäftigte, 81 Mio. €).
+Nach den üblichen Größenklassen für Unternehmen (klein unter 50 Beschäftigten und 10 Mio. € Umsatz, mittel unter 250
+Beschäftigten und 50 Mio. € Umsatz) ist das ein mittleres, bei mehr Einlage ein großes, nie ein kleines Unternehmen. Die
+Bezeichnung „Kleinbetrieb“ passte dazu nicht, und das Bild zeigte wegen der Regel „Stufe 0 nur unter 60
+Beschäftigten“ fast immer Stufe 1 („Kleines Büro“), obwohl die Firmenstufe 0 war.
+
+**Änderung.**
+
+1. Firmenstufe 0 heißt **„Kleiner Mittelstand“** (`firmgrowth.TIERS[0].label`); die Kennung `startup`,
+   `status: 'startup'` und alle Texte über Computerfirmen („Startups“, „-Startup aus“) bleiben. Die Meldung beim
+   Aufstieg lautet „… steigt in den Mittelstand auf“ bzw. „… in die Liga der Konzerne auf“.
+2. **Bild = Firmenstufe:** `geo.firmStage` gibt für Spielerfirmen der Firmenstufe 0 immer Bild Stufe 0
+   („Übernommener Betrieb“), danach Firmenstufe + 1 (Mittelstand 2, Konzern 3, Indexkandidat 4) – ohne Schwelle nach
+   Beschäftigten und unabhängig von der Notierung. Ebenso `art/hq.js` (`hqStage`, Zeichnung) und `art/v3/firma.js`.
+   Stufe 1 („Kleines Büro“) bleibt den Computerfirmen; `npcStage` ist unverändert (Computerfirmen bitgleich).
+3. Die Beschreibungen der Fotos der Stufe 0 (Paket 8: übernommener Betrieb eines kleinen Mittelständlers) bleiben,
+   damit keine Fotos neu bestellt werden.
+4. Hilfe (Firmenstufe, Gründung), Einstellungen und `docs/BILDMODELL.md`, `docs/LIEFERKETTE.md` angepasst.
+
+### Werthaltigkeitstest: warum so viele Wertminderungen
+
+firmsim mit Diagnose je Test (`wt`: Wert der Firma, Mittel, Nutzungswert, Buchwert je Test; `found`: Eigenkapital,
+Firmenwert, Umsatz und Beschäftigte bei der Gründung). Vorher-Lauf: 24 Seeds, ein Jahr, zwei Firmen je Strategie
+(`--strats gierig,holding,anleihepleite,pump,vorsichtig,ehrlich --years 1 --seeds 24 --per 2 --set
+'{"firmAcc":5,"firmAcc4b":true,"firmAcc6":true}'`):
+
+1. **Bei der Gründung** liegt der Wert der Firma bei 1,01 bis 1,16 × Buchwert; der Kaufpreis ist also nicht zu hoch.
+2. **Nach dem Börsengang** verdoppelt sich der Buchwert ungefähr (Erlös der neuen Aktien, Median 1,95 × Eigenkapital
+   der Gründung), der Wert der Firma steigt nur auf etwa das 1,5-Fache: Der Erlös liegt als Kasse und Reserve in der
+   Bilanz, die Bewertung des Spiels (Gewinn × KGV) rechnet ihn nur über die erwarteten Zinsen und Gewinne ein.
+3. **Zum ersten Jahresabschluss** liegt der Wert der Firma im Median bei 0,82 × Buchwert (P10 0,53, P90 1,13), das
+   Mittel der letzten vier Abschlüsse bei 0,81. Mit 5 % Wesentlichkeit schrieb deshalb gut die Hälfte ab: 156 von 288
+   Firmen, Ehrlich 25 von 48 – unabhängig von der Strategie.
+4. Wirtschaftlich ist die Wertminderung neutral: Die Renditen der Läufe mit und ohne neue Regeln sind für 287 von 288
+   Firmen bitgleich (siehe unten).
+
+### Änderung: Nutzungswert, Nachprüfung, 10 % Wesentlichkeit
+
+Erzielbarer Betrag = das Höchste aus Wert der Firma heute, Mittel der letzten vier Abschlüsse und **Nutzungswert**
+(`firmacc.viuFirm`, Regel `accrules.VIU_RULE`, Rechnung `accrules.viuOf`; Einstellung `firmAccViu`, Vorgabe an):
+
+1. **Gewinn E** = erwarteter Jahresgewinn aus dem Konsens (4 × Konsens je Aktie × Aktien), **ohne den Aufschlag der
+   eigenen Prognose** (`gbias` herausgerechnet): Eine optimistische Prognose hebt den Nutzungswert nicht.
+2. **Trefferquote:** Haben die letzten (bis zu vier, mindestens zwei) Quartalsberichte die Erwartung verfehlt, wird E
+   auf Σ Ergebnis / Σ Erwartung × 1,25 gekürzt (`real`). Verluste: kein Nutzungswert (0).
+3. **Barwert:** fünf Planjahre mit dem erwarteten Wachstum der Firma (begrenzt auf −5 % bis +6 %), danach Endwert mit
+   langfristigem Wachstum 0,3 × g + 2,1 % (0 bis 4,5 %); Zinssatz 1 / KGV + langfristiges Wachstum, KGV der Branche mit
+   Wachstumsaufschlag beim neutralen Zins. Wächst die Firma wie langfristig, ist der Nutzungswert genau E × KGV.
+4. **Obergrenze:** höchstens das 1,5-Fache (`mkt`) des Werts der Firma heute – sonst trüge der Nutzungswert auch einen
+   Einbruch der Bewertung (Prüfung in `firmacc8.test.js`).
+5. **Nachprüfung** (`WM_RULE.keep = 2`): Zum Jahresabschluss wird erst abgeschrieben, wenn die Lücke schon zum
+   vorigen Quartalsabschluss bestand („voraussichtlich dauernd“). Eine neue Lücke wird vorgemerkt (Karte: „Lücke
+   erstmals festgestellt, wird zum nächsten Quartalsabschluss nachgeprüft“) und zum nächsten Abschluss nachgeprüft
+   (Anlass `folge`). Nach Verlustquartalen in Folge oder einem Einbruch des Werts um 30 % wird wie bisher sofort
+   abgeschrieben. Dazu wird der erzielbare Betrag jetzt zu jedem Quartalsabschluss gerechnet (`wt.h`, `wt.low`).
+6. **Wesentlichkeit** 10 % statt 5 % (`WM_RULE.mat`): Der Wert der Firma schwankt mit Kurs und Stimmung um mehr als
+   5 %.
+7. Karte „Werthaltigkeitstest Firmenwert“: Wert der Firma, Mittel, Nutzungswert und Buchwert als Liste, Erklärung
+   mit allen Regeln; neuer Glossareintrag „Werthaltigkeitstest“.
+
+Verworfen: Nutzungswert aus dem operativen Geschäft plus Kasse zum Nennwert – der Erlös des Börsengangs steckt über
+die Zinsen schon im Konsens und würde doppelt gezählt (Ehrlich im Median 1,7 × Buchwert). Ebenso eine Kürzung nach
+dem berichteten Gewinn der letzten vier Quartale (enthält die Quartale vor dem Börsengang mit weniger Aktien); die
+Trefferquote rechnet je Aktie.
+
+### firmsim mit festem Zufall und fester Uhr
+
+Schon vorher waren zwei Läufe derselben Einstellung bitgleich (Zufall je Seed, Kennungen aus dem Seed, `Date.now`
+ersetzt). Neu, nur in `scripts/firmsim.mjs`:
+
+1. `new Date()` ohne Argument liest die künstliche Uhr (Unterklasse von `Date`); vorher lasen Regulierer, Jahreszahl
+   der Firmen und Abspaltungen die echte Uhr.
+2. **Zufall je Takt** (`tickRng`, sfc32): Vor jedem Takt wird der Zufall aus (Seed, Takt) neu gesetzt. Zwei
+   Fassungen der Regeln ziehen damit in jedem Takt dieselben Zufallszahlen, auch wenn eine Regel zusätzliche zieht
+   (gemeinsame Zufallszahlen); Unterschiede bleiben auf ihre Folgen beschränkt.
+3. Prüfung: zwei Läufe gleicher Einstellung bitgleich (`cmp` der JSON-Ausgaben). Vorher gegen nachher (beide mit dem
+   neuen firmsim) haben 287 von 288 Firmen dieselbe Rendite; die eine Ausnahme ist eine nicht notierte Firma (unten).
+
+### Messung (firmsim, 24 Seeds, ein Jahr, je Strategie 48 Firmen)
+
+Vorher (Spielstand vor Paket 9, neues firmsim) und nachher; gepaart je Seed gegen „Ehrlich verkaufen“, Median
+(Seeds besser als Ehrlich) / Mittel (Standardfehler) in Prozentpunkten:
+
+| Strategie | vorher | nachher | Wertminderungen vorher | nachher |
+|---|---|---|---|---|
+| Gierig | −2,1 (11/24) / +3,4 (8,2) | +0,6 (12/24) / +3,7 (8,2) | 29 (639,2 Mio. €) | 8 (205,8 Mio. €) |
+| Holding | +11,4 (17/24) / +13,7 (6,6) | +11,4 (17/24) / +13,7 (6,6) | 20 (252,7) | 6 (84,2) |
+| Anleihe + Pleite | −10,5 (7/24) / −5,2 (6,1) | −10,5 (7/24) / −5,2 (6,1) | 33 (734,3) | 13 (304,1) |
+| Pump | −0,1 (12/24) / −2,8 (7,0) | −0,1 (12/24) / −2,8 (7,0) | 30 (531,3) | 9 (212,2) |
+| Vorsichtig | +1,5 (13/24) / +7,6 (6,9) | +1,5 (13/24) / +7,6 (6,9) | 19 (269,3) | 6 (103,2) |
+| Ehrlich (Rendite) | −8,2 % / −9,6 % (5,4) | −8,2 % / −9,6 % (5,4) | 25 (486,1) | **5 (124,3)** |
+| alle | | | 156 von 288, 158 Buchungen, 2.913,0 Mio. € | 47 von 288, 49 Buchungen, 1.033,9 Mio. € |
+
+1. **Wertminderungen** im ersten Jahr: Ehrlich 5 von 48 (10 %, Ziel unter 15 %), alle 47 von 288 (16 %, vorher 54 %).
+   Anlass: 47 × Jahresabschluss, 2 × Einbruch des Werts (wie vorher); 34 Jahresabschlüsse mit vorgemerkter Lücke.
+2. **Treffen die Schwachen:** Rendite der Firmen mit Wertminderung P10/P50/P90 −58 / −34 / −16 % (vorher −46 / −21 /
+   −2 %), der Firmen mit Firmenwert ohne Wertminderung −31 / −6 / +30 %. Utilities haben keinen Firmenwert (0 von 30).
+3. **Renditen unverändert:** Die Wertminderung kostet kein Geld; nur eine Firma weicht ab (Gierig, Seed 9, nicht
+   notiert: +8,6 % statt −5,4 %), weil der Beteiligungswert einer nicht notierten Firma der Buchwert je Aktie ist
+   (`firm.js` `#unitPrice`) – dort senkt eine Wertminderung den Beteiligungswert (siehe offene Punkte).
+4. **Leitplanke:** Keine Strategie schlägt Ehrlich signifikant; Gierig im Mittel +3,7 (SE 8,2), Median +0,6 bei 12 von
+   24 Seeds; Holding +13,7 (SE 6,6, rund 2 SE, wie vorher und unabhängig von dieser Änderung).
+**Zwei Jahre** (12 Seeds, je Strategie 24 Firmen; vorher 34,9 min, nachher 34,0 min). Über zwei Jahre laufen die
+Fassungen auseinander (nur 34 von 144 Firmen mit gleicher Rendite, WIBO-10 −10,8 gegen −9,0 %): Eine Wertminderung
+ändert über Lobbykosten und Bezugsgrößen den weiteren Verlauf. Gepaart gegen Ehrlich wie oben:
+
+| Strategie | vorher | nachher | Firmen mit Wertminderung vorher | nachher |
+|---|---|---|---|---|
+| Gierig | −34,5 (4/12) / −25,5 (10,3) | −29,5 (4/12) / −24,8 (10,0) | 14 (359,3 Mio. €) | 10 (279,9 Mio. €) |
+| Holding | +9,6 (7/12) / −1,4 (10,8) | +11,7 (7/12) / +1,0 (10,7) | 14 (210,3) | 7 (135,6) |
+| Anleihe + Pleite | −17,2 (1/12) / −25,1 (7,9) | −20,5 (2/12) / −24,7 (8,2) | 18 (480,1) | 15 (356,9) |
+| Pump | −23,1 (1/12) / −30,0 (7,7) | −21,5 (1/12) / −25,8 (7,5) | 17 (329,1) | 11 (246,4) |
+| Vorsichtig | +0,1 (6/12) / −14,1 (9,4) | −7,5 (5/12) / −13,8 (9,2) | 15 (297,0) | 12 (225,5) |
+| Ehrlich (Rendite) | +4,8 % / +6,6 % (8,4) | +3,6 % / +4,3 % (8,7) | 11 (305,0) | 7 (204,4) |
+| alle | | | 89 von 144, 125 Buchungen, 1.980,9 Mio. € | 62 von 144, 82 Buchungen, 1.448,8 Mio. € |
+
+Im ersten Jahr 26 statt 77 Firmen mit Wertminderung (Ehrlich 2 statt 8 von 24), im zweiten 45 statt 33: Lücken, die
+bestehen bleiben, werden später abgeschrieben (Anlässe nachher: 40 × Jahresabschluss, 7 × Nachprüfung, 35 × Einbruch des
+Werts; vorher 98 / – / 27). Keine Strategie schlägt Ehrlich über zwei Jahre; Holding +1,0 (SE 10,7).
+
+### Prüfungen
+
+Vier Test-Shards 0 Fehler (2.441 Tests: 604, 651, 569, 617), `smoke.mjs --timeout 1200` „alles in Ordnung“,
+`soak.mjs --days 20 --seed 7` „Alle Invarianten erfüllt.“ (WIBO-10 −28,9 % wie bisher). Neue oder geänderte Tests:
+`firmacc9.test.js` (neu: Rechnung des Nutzungswerts, ohne Prognose-Aufschlag, Kürzung nach verfehlten Erwartungen,
+Verluste; mäßiger Rückgang des Werts ohne Wertminderung, ohne Nutzungswert mit; Nachprüfung zum Folgeabschluss),
+`firmacc8.test.js` unverändert grün (Einbruch des Werts schreibt weiter ab), `hq.test.js` und `firmgrowth.test.js`
+(Bezeichnung „Kleiner Mittelstand“, Bild Stufe 0 auch mit 390 Beschäftigten und notiert, Computerfirmen unverändert),
+`imagegen11.test.js` (Firmenszenen der Stufe 0 auch für eine notierte Firma der Firmenstufe 0).
+
+### Offene Punkte nach Abschnitt 24
+
+1. **Nicht notierte Firmen:** Ihr Beteiligungswert ist der Buchwert je Aktie; eine Wertminderung des Firmenwerts senkt
+   ihn (und die Rangliste) unmittelbar, anders als bei notierten Firmen. Ob das gewollt ist (Buchwert als Schätzung)
+   oder der Firmenwert für den Beteiligungswert außen vor bleibt, ist eine Spielentscheidung.
+2. **Buchwert nach dem Börsengang:** Der Erlös hebt den Buchwert stärker als den Wert der Firma (Abschnitt 24,
+   Befund 2). Der Nutzungswert gleicht das für gesunde Firmen aus; ob die Bewertung des Spiels die Kasse aus dem
+   Börsengang höher ansetzen sollte, bleibt offen.
+3. **Änderungsprotokoll:** Der Eintrag 0.253.0 in `changelog.js` nennt die Stufe noch „Kleinbetrieb“; ein neuer
+   Eintrag für Paket 9 fehlt (in diesem Paket nicht angefasst).

@@ -21,11 +21,15 @@ export function npcStage(s, mcap) {
   if (e >= 1500 || mcap >= 1e9) return 2;
   return 1;
 }
-/** Stufe einer Spielerfirma: Kleinbetrieb, nicht notiert und unter 60 Beschäftigten: kleiner Betrieb (Bild Stufe 0), sonst Kleinbetrieb: Büro; Mittelstand, Konzern, Indexkandidat */
-export function firmStage(F, pf, s) {
+/**
+ * Stufe einer Spielerfirma, wie die Firmenstufe (firmgrowth.TIERS): Kleiner Mittelstand – der übernommene Betrieb (Bild
+ * Stufe 0), Mittelstand 2, Konzern 3, Indexkandidat 4. Bis Paket 8 sah Stufe 0 nur eine nicht notierte Firma unter 60
+ * Beschäftigten; die übernommene Firma hat mehr und zeigte als „Kleinbetrieb“ das Bild Stufe 1 (Paket 9). Stufe 1
+ * („Kleines Büro“) bleibt den Computerfirmen.
+ */
+export function firmStage(F, pf, s) {   // s: Aufrufer wie bisher (bis Paket 8: Beschäftigte)
   const t = safe(() => tierOf(F, pf), 0) ?? 0;
-  if (t === 0) return (s?.employees ?? 0) >= 60 || pf.status === 'listed' ? 1 : 0;
-  return Math.min(4, t + 1);
+  return t === 0 ? 0 : Math.min(4, t + 1);
 }
 
 /**

@@ -23,7 +23,7 @@ const WERK = new Set(['industry', 'auto', 'materials', 'defense', 'logistics']);
 /** Branchen mit Bankhaus statt Glasturm */
 const BANK = new Set(['banks', 'realestate']);
 const TOD = { morgen: 'dawn', tag: 'day', abend: 'dusk', nacht: 'night' };
-export const FIRM_STAGES = ['Kleiner Betrieb', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'];
+export const FIRM_STAGES = ['Übernommener Betrieb', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'];
 
 /** Art des Sitzes zu Stufe und Branche */
 export function firmKind(f) {
@@ -34,7 +34,7 @@ export function firmKind(f) {
 }
 
 /** Bezeichnung der Art des Sitzes (Steckbrief, Bildbeschreibung): dieselbe Quelle wie das Bild */
-const KIND_LBL = { garage: 'Kleiner Betrieb', klein: 'Kleines Büro', buero: 'Bürohaus', turm: 'Hochhaus', campus: 'Campus', werk: 'Werk mit Verwaltung' };
+const KIND_LBL = { garage: 'Übernommener Betrieb', klein: 'Kleines Büro', buero: 'Bürohaus', turm: 'Hochhaus', campus: 'Campus', werk: 'Werk mit Verwaltung' };
 export const firmKindLabel = (f) => KIND_LBL[firmKind(f)] ?? FIRM_STAGES[Math.max(0, Math.min(4, f?.stage | 0))];
 
 /** Umgebung des Sitzes je Art (erster Zug aus dem Startwert der Firma) */

@@ -12,6 +12,8 @@
 import * as R from './accrules.js';
 import { baseMargin } from './margins.js';   // Nettomarge je Firma (Kalibrierung wie der Umsatz der Quartalsberichte)
 import { scoreNotch } from './credit.js';   // stetige Note für die Sprungprüfung der Umstellung (Stufe 2)
+import { growthPrem } from './fundamentals.js';   // Paket 9: übliches KGV der Branche für den Nutzungswert
+import { SECTORS } from './world.js';
 import { INDICES, RT_QD } from './scrules.js';   // Bezeichnungen der Vorprodukte (Stückliste), Bezugstage der Bestände
 import * as M from './firmmodel.js';   // Hebel (Anteile am Gewinnniveau) für die Euro-Treiber der Stufe 4
 
@@ -2166,6 +2168,32 @@ function fairOf(F, s) {
   } catch { return null; }
 }
 /**
+ * Paket 9: Nutzungswert der Firma (IAS 36, vereinfacht; docs/FIRMA-BUCHHALTUNG.md Abschnitt 24). Planung: der erwartete
+ * bereinigte Jahresgewinn ohne den Aufschlag der eigenen Prognose (expE: Konsens geteilt durch 1 + Prognose-Abweichung),
+ * gekürzt, wenn die letzten Berichte (ab zwei) die Erwartung um mehr als VIU_RULE.real verfehlt haben (Planung höchstens
+ * 25 % über dem, was die Firma zuletzt im Verhältnis geliefert hat), fünf Planjahre mit dem Wachstum der Firma (begrenzt),
+ * Endwert und Abzinsung zum üblichen KGV der Branche beim neutralen Zins (ohne Stimmung, Zinsausschläge und
+ * Kursrauschen). Geplant wird der Gewinn nach Zinsen (Wert des Eigenkapitals wie die Bewertung des Spiels): Der Erlös des Börsengangs steckt schon im Konsens (firm.fundForListing hebt
+ * ihn im Verhältnis des Erlöses), Kasse und Schulden zusätzlich zum Nennwert zu zählen, rechnete sie doppelt.
+ * Liefert { v, E, Ecap } in €; v ist der Nutzungswert des Eigenkapitals (0 ohne positiven Gewinn).
+ */
+export function viuFirm(s) {
+  const f = s?.fund, sh = Math.max(0, s?.shares ?? 0);
+  if (!f || !(sh > 0) || !SECTORS[s.sector]) return { v: 0, E: 0, Ecap: null };
+  let E = 4 * expE(s);
+  // Trefferquote der letzten Berichte: berichteter Gewinn je Aktie gegen die Erwartung zum Bericht (je Aktie, daher vor und
+  // nach dem Börsengang vergleichbar). Liegt sie unter 1 / (1 + real), sinkt die Planung im selben Verhältnis; bei
+  // Verlusten wird sie 0 oder negativ (kein Nutzungswert).
+  const qs = (f.quarters ?? []).slice(-4).filter((q) => Number.isFinite(q.eps) && Number.isFinite(q.est) && q.est > 0);
+  const hit = qs.length >= 2 ? qs.reduce((t, q) => t + q.eps, 0) / qs.reduce((t, q) => t + q.est, 0) : null;
+  const Ecap = hit === null ? null : E * hit * (1 + R.VIU_RULE.real);
+  if (Ecap !== null) E = Math.min(E, Ecap);
+  const g = Number.isFinite(f.g) ? f.g : 0;
+  const gl = Math.min(0.045, Math.max(0, 0.3 * g + 0.021));   // langfristiges Wachstum wie fundamentals.valuationPe
+  const v = R.viuOf({ E, g, pe: SECTORS[s.sector].pe * growthPrem(g), gl });
+  return { v: Number.isFinite(v) ? v : 0, E, Ecap };
+}
+/**
  * Werthaltigkeitstest (im Abschluss, vor der Ergebnisverwendung; nur Spielerfirmen mit Paket 6 und einem Firmenwert aus
  * der Übernahme). Einmal je Geschäftsjahr zum Abschluss des vierten Quartals, außer der Reihe bei einem Anlass (R.WM_RULE:
  * zwei Verlustquartale in Folge oder der Wert der Firma 30 % unter dem Wert beim letzten Test). Verglichen wird der
@@ -2189,14 +2217,26 @@ function impair6(F, pf, s, q, day) {
   if (!(fv > 0)) return 0;
   const ref = wt.last?.fv ?? wt.v[0];
   const annual = /^Q4\b/.test(String(q?.label ?? ''));
-  const why = annual ? 'jahr' : wt.loss >= R.WM_RULE.lossQ ? 'verluste' : ref > 0 && fv < (1 - R.WM_RULE.drop) * ref ? 'wert' : null;
+  const why = annual ? 'jahr' : wt.loss >= R.WM_RULE.lossQ ? 'verluste' : ref > 0 && fv < (1 - R.WM_RULE.drop) * ref ? 'wert' : wt.hold ? 'folge' : null;
   wt.v = [...(wt.v ?? []), Math.round(fv)].slice(-R.WM_RULE.n);
-  if (!why || !(gw > 0)) return 0;
+  if (!(gw > 0)) { wt.hold = false; return 0; }
   const book = equity(a);
   const avg = wt.v.reduce((t, x) => t + x, 0) / wt.v.length;
-  const rec = Math.max(fv, avg);
-  const x = R.impairOf({ book, rec, gw });
-  wt.last = { day, label: q?.label ?? null, why, fv: Math.round(fv), avg: Math.round(avg), book: Math.round(book), wm: Math.round(x) };
+  // Paket 9: erzielbarer Betrag = höherer Wert aus beizulegendem Wert (heute bzw. Mittel eines Jahres) und Nutzungswert
+  // (höchstens VIU_RULE.mkt × Wert heute). Zu jedem Abschluss gerechnet: „dauernd“ ist eine Lücke erst, wenn sie schon zum
+  // vorigen Abschluss bestand (WM_RULE.keep Abschlüsse in Folge) – außer nach Verlustquartalen oder einem Einbruch des Werts
+  const vi = F.cfg?.firmAccViu === false ? null : viuFirm(s), viu = Math.min(vi?.v ?? 0, R.VIU_RULE.mkt * fv);
+  const rec = Math.max(fv, avg, viu);
+  const low = R.impairOf({ book, rec, gw }) > 0;
+  wt.low = low ? (wt.low ?? 0) + 1 : 0;
+  wt.h = [...(wt.h ?? []), { day, fv: Math.round(fv), avg: Math.round(avg), viu: Math.round(viu), book: Math.round(book) }].slice(-R.WM_RULE.n);
+  if (!why) return 0;
+  // zum Jahresabschluss erst nach WM_RULE.keep Abschlüssen in Folge; eine neue Lücke wird zum nächsten Abschluss nachgeprüft
+  const hold = low && (why === 'jahr' || why === 'folge') && wt.low < R.WM_RULE.keep;
+  wt.hold = hold;
+  const x = hold ? 0 : R.impairOf({ book, rec, gw });
+  wt.last = { day, label: q?.label ?? null, why, fv: Math.round(fv), avg: Math.round(avg), viu: Math.round(viu), book: Math.round(book), wm: Math.round(x), ...(hold ? { hold: true } : {}),
+    ...(vi ? { viu0: Math.round(vi.v), E: Math.round(vi.E), cap: vi.Ecap === null ? null : Math.round(vi.Ecap) } : {}) };
   if (wt.loss >= R.WM_RULE.lossQ) wt.loss = 0;   // ein Anlass, ein Test
   if (!(x > 1)) return 0;
   // Firmenwert anteilig je Posten mindern (Anschaffungskosten bleiben stehen, die Wertminderung wird je Posten vermerkt)
@@ -2225,7 +2265,7 @@ function pbRefWm(pf, s, x) {
   if (b && b.pbRef > 0 && eq1 > 0) b.pbRef *= (eq1 + x) / eq1;
 }
 /** Anlass des Werthaltigkeitstests in Worten */
-const TXT_WM = { jahr: 'zum Jahresabschluss', verluste: 'nach Verlustquartalen in Folge', wert: 'nach einem starken Rückgang des Werts' };
+const TXT_WM = { jahr: 'zum Jahresabschluss', verluste: 'nach Verlustquartalen in Folge', wert: 'nach einem starken Rückgang des Werts', folge: 'zum Folgeabschluss (die Lücke bestand schon zum Jahresabschluss)' };
 
 /** Abschluss auf Stufe 5 (aus close4, nach dem Quartalsbericht): offenes Ergebnis zurücksetzen, Wachstum aus Investitionen */
 function close5(F, pf, s, rep, q) {
@@ -2536,7 +2576,8 @@ function wmView(F, a) {
   if (!a?.p6) return null;
   const gw = gwOf(a), wt = a.p6.wt ?? null, wm = a.p6.wm ?? null;
   if (!(gw > 0) && !wm) return null;
-  return { gw: Math.round(gw), last: wt?.last ?? null, sum: wm?.sum ?? 0, hist: wm?.hist ?? [], mat: R.WM_RULE.mat, lossQ: R.WM_RULE.lossQ, drop: R.WM_RULE.drop, n: R.WM_RULE.n };
+  return { gw: Math.round(gw), last: wt?.last ?? null, sum: wm?.sum ?? 0, hist: wm?.hist ?? [], mat: R.WM_RULE.mat, lossQ: R.WM_RULE.lossQ, drop: R.WM_RULE.drop, n: R.WM_RULE.n, keep: R.WM_RULE.keep ?? 1,
+    viu: F.cfg?.firmAccViu === false ? null : { years: R.VIU_RULE.years, real: R.VIU_RULE.real, mkt: R.VIU_RULE.mkt } };
 }
 /** Posten der GuV in einheitlicher Form (Bericht aus dem Journal bzw. Plan-GuV aus den Treibern), gerundet auf € */
 const GUV_KEYS = ['ERL', 'MAT', 'PERS', 'ENER', 'LOG', 'FUE', 'MKT', 'STO', 'SBA', 'KAL', 'SBE', 'ebitda', 'AFA', 'WM', 'ebit', 'FIN_E', 'FIN_A', 'ebt', 'STEU', 'ni'];

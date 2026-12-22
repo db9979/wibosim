@@ -86,7 +86,8 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
 ## Firmensitze (Stufe 3)
 
 1. **Wer:** alle Firmen der Karte (`geo.js` `geoFirms`, dieselbe Liste wie `geoView`): notierte Computerfirmen und Spielerfirmen,
-   die nicht geschlossen sind. Zustand je Firma: Stufe (`npcStage` bzw. `firmStage`, 0 kleiner Betrieb … 4 Campus), Krise (Computerfirma
+   die nicht geschlossen sind. Zustand je Firma: Stufe (`npcStage` bzw. `firmStage`, 0 übernommener Betrieb … 4 Campus; Spielerfirmen seit Paket 9 Stufe 0, solange sie in der
+   Firmenstufe „Kleiner Mittelstand“ sind, danach Firmenstufe + 1), Krise (Computerfirma
    in der Phase `niedergang`, Spielerfirma mit `crisis`) und Baustelle (Phase `wachstum`/`erneuerung` bzw. laufendes Projekt).
    Krise geht vor Baustelle.
 2. **Was:** je Firma und Zustand ein Foto bei Tag. Kennung (zugleich `ref` in `genimages`, Art `firmen`):
@@ -111,7 +112,7 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
    anderer Zustand, verworfen), bekommen alle Browser `{type: 'hqImg', sym, himg}`.
 6. **Beschreibung** (`imageprompt.js` `hqPrompt`, Merkmale `hqLook`) – jede Firma bekommt ein eigenes Gebäude (seit 0.219;
    vorher sahen die Sitze fast gleich aus: Glasblock zwischen Fachwerkhäusern, Platz davor):
-   - Bauform nach `firmKind` wie in der Zeichnung (kleiner Betrieb – Schlüssel `garage` –, kleines Büro, Bürohaus, Werk für Industrie, Auto, Chemie,
+   - Bauform nach `firmKind` wie in der Zeichnung (übernommener Betrieb – Schlüssel `garage` –, kleines Büro, Bürohaus, Werk für Industrie, Auto, Chemie,
      Verteidigung und Logistik ab Stufe 2, Hochhaus, Campus). Je Bauform ein Wörterbuch von Baustilen (`HQ_STYLES`, 7 bis 12
      je Bauform): Büro- und Werkstattbau der 1970er, Backsteinwerkstatt mit Bürotrakt, Gewerbebau der 1980er, Bürohaus vor
      Werkhalle, Sheddachwerkstatt, Gewerbebau mit Blechfassade, umgebauter Hof (kleiner Betrieb seit Paket 8: der übernommene

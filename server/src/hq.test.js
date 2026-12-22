@@ -69,7 +69,7 @@ test('Vielfalt: ≥ 95 % verschiedene Kombinationen bei 1000 Firmen je Stufe', (
 
 test('Stufe, Krise, Baustelle, Tageszeit und Wetter im Bild', () => {
   const base = { seed: 'x1', sector: 'industry', phase: 'continuous', weather: 'klar' };
-  assert.match(hq({ ...base, stage: 0 }), /Firmensitz Kleiner Betrieb/);
+  assert.match(hq({ ...base, stage: 0 }), /Firmensitz Übernommener Betrieb/);
   assert.match(hq({ ...base, stage: 4 }), /Firmensitz Campus/);
   assert.match(hq({ ...base, stage: 2, crisis: true }), /hq-scaff/);
   assert.doesNotMatch(hq({ ...base, stage: 2 }), /hq-scaff/);
@@ -88,8 +88,12 @@ test('Stufe, Krise, Baustelle, Tageszeit und Wetter im Bild', () => {
 
 test('Stufe aus Firmendaten', () => {
   assert.equal(hqStage({ tier: 0, player: true }), 0);
-  assert.equal(hqStage({ tier: 0, player: true, status: 'listed' }), 1);
-  assert.equal(tierIdx('Kleinbetrieb'), 0);
+  // Paket 9: Stufe 0 folgt der Firmenstufe – auch notiert und mit mehreren hundert Beschäftigten (übernommener Betrieb)
+  assert.equal(hqStage({ tier: 0, player: true, status: 'listed' }), 0);
+  assert.equal(hqStage({ tier: 0, player: true, employees: 390 }), 0);
+  assert.equal(hqStage({ employees: 390 }), 1, 'Computerfirma: ab Stufe 1 wie bisher');
+  assert.equal(tierIdx('Kleiner Mittelstand'), 0);
+  assert.equal(tierIdx('Kleinbetrieb'), 0, 'Name in Paket 8');
   assert.equal(tierIdx('Startup'), 0, 'Name bis Paket 8');
   assert.equal(hqStage({ tier: tierIdx('Mittelstand'), player: true }), 2);
   assert.equal(hqStage({ tier: tierIdx('Konzern'), player: true }), 3);

@@ -128,7 +128,8 @@ test('Aufträge je Branche, Stufe und Motiv: gleiche Fotos geteilt, nichts doppe
   assert.equal(shared.length, 7);
   assert.ok(shared.every((x) => x.syms.includes(S1) && x.syms.includes(S2)));
   assert.ok(!refs.some((r) => fsParse(r).sector === 'industry' && fsParse(r).motif === 'hv'), 'Hauptversammlung nur notiert');
-  assert.ok(refs.includes(fsRef('tech', 1, 'hv', fsVariant('NETZ'))));
+  // Paket 9: Stufe 0 (Kleiner Mittelstand) zeigt immer Bild Stufe 0, auch notiert (bis Paket 8: notiert Stufe 1)
+  assert.ok(refs.includes(fsRef('tech', 0, 'hv', fsVariant('NETZ'))));
   assert.deepEqual(refs.slice(0, 2).map((r) => fsParse(r).motif), ['halle', 'halle'], 'erst die Halle aller Firmen');
   assert.equal(fsParse(refs[0]).stage, 2, 'Stufe aus der Firma (Wachstumsstufe 1 = Bürohaus bzw. Werk)');
 
@@ -169,11 +170,11 @@ test('Aufträge je Branche, Stufe und Motiv: gleiche Fotos geteilt, nichts doppe
   assert.ok(m.gens().every((c) => c.auth === `Bearer ${KEY}`));
   // neue Stufe einer Firma: nur deren neue Motive, die andere behält ihre Fotos
   const { list } = { list: gen.g.firm.list };
-  list.find((x) => x.symbol === S2).growth.tier = 0;   // kleiner (Stufe 1): neue Kennungen
+  list.find((x) => x.symbol === S2).growth.tier = 0;   // kleiner (Stufe 0, seit Paket 9 auch mit vielen Beschäftigten): neue Kennungen
   const r3 = gen.backfill();
   assert.equal(r3.firmszenen.queued, 7, 'nur die neue Stufe');
   const st2 = gen.fsc.firms().find((x) => x.sym === S2).stage;
-  assert.ok(st2 === 1 && jobs(gen).every((j) => fsParse(j.ref).stage === st2 && fsParse(j.ref).sector === 'industry'));
+  assert.ok(st2 === 0 && jobs(gen).every((j) => fsParse(j.ref).stage === st2 && fsParse(j.ref).sector === 'industry'));
   await gen.drain();
   // Pflege: Fotos bleiben auch nach langer Zeit
   gen.db.prepare("UPDATE genimages SET created = 0 WHERE kind = 'firmszenen'").run();

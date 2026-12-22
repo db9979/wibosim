@@ -193,8 +193,11 @@ export function cashMinOf(sector, costQ) { return ((BRANCH[sector]?.cashMin ?? B
  *          unterschreitet (voraussichtlich dauernde Wertminderung, kein Rauschen der Bewertung)
  *   lossQ  Anlass außer der Reihe: so viele Verlustquartale (Ergebnis vor Steuern) in Folge
  *   drop   Anlass außer der Reihe: Wert der Firma um diesen Anteil unter dem Wert beim letzten Test
+ *   keep   Paket 9: zum Jahresabschluss wird erst abgeschrieben, wenn die Lücke so viele Abschlüsse in Folge besteht
+ *          (voraussichtlich dauernd); eine neue Lücke wird zum nächsten Abschluss nachgeprüft („folge“). Nach
+ *          Verlustquartalen oder einem Einbruch des Werts sofort. Paket 9 hob mat von 5 auf 10 % (Abschnitt 24)
  */
-export const WM_RULE = { n: 4, mat: 0.05, lossQ: 2, drop: 0.3 };
+export const WM_RULE = { n: 4, mat: 0.1, lossQ: 2, drop: 0.3, keep: 2 };
 /**
  * Wertminderung aus dem Test (reine Rechnung): Buchwert des Eigenkapitals book, erzielbarer Betrag rec, Firmenwert gw.
  * Abgeschrieben wird die ganze Lücke book − rec, höchstens der Firmenwert, und nur, wenn sie wesentlich ist.
@@ -204,6 +207,32 @@ export function impairOf({ book, rec, gw, mat = WM_RULE.mat }) {
   if (!(G > 0) || !Number.isFinite(Rv) || !(B > 0)) return 0;
   const gap = B - Math.max(0, Rv);
   return gap > mat * B ? Math.min(G, gap) : 0;
+}
+/**
+ * Paket 9: Nutzungswert (IAS 36: Barwert der künftigen Zahlungen aus der Nutzung; Abschnitt 24).
+ *   years  Planjahre (Detailplanung), danach Endwert
+ *   gMin, gMax  Wachstum der Planjahre (Wachstum der Firma, begrenzt)
+ *   real   Deckel der Planung: höchstens so viel über dem, was die letzten Berichte im Verhältnis zur Erwartung geliefert
+ *          haben (Summe Gewinn je Aktie / Summe Erwartung) – ein hoffnungsvoller Konsens hebt den Nutzungswert nicht, die
+ *          eigene Prognose zählt ohnehin nicht (Konsens ohne ihren Aufschlag)
+ *   mkt    Abgleich mit dem Markt: Der Nutzungswert zählt höchstens bis zu diesem Vielfachen des Werts der Firma heute
+ *          (übliche Übernahmeprämien liegen bei 30 bis 40 %). Bricht der Wert ein, trägt die eigene Planung den Firmenwert
+ *          nicht weiter – ein dauerhafter Abstand zum Markt spräche gegen die Planung (IAS 36.33)
+ */
+export const VIU_RULE = { years: 5, gMin: -0.05, gMax: 0.06, real: 0.25, mkt: 1.5 };
+/**
+ * Nutzungswert (reine Rechnung): E erwarteter Jahresgewinn (bereinigt, nächstes Jahr), g Wachstum der Planjahre, pe übliches
+ * KGV der Branche beim neutralen Zins (Endwert = Gewinn × KGV), gl langfristiges Wachstum. Abgezinst wird mit dem Satz, der zu
+ * diesem KGV passt (r = 1 / KGV + gl). Fünf Planjahre E·(1 + g)^(t−1), danach Endwert E6 / (r − gl) mit E6 = E5·(1 + gl).
+ * Bei g = gl ist der Nutzungswert genau E × KGV.
+ */
+export function viuOf({ E, g = 0, pe, gl = 0, rule = VIU_RULE }) {
+  const e0 = Number(E), P = Number(pe), G = Math.min(rule.gMax, Math.max(rule.gMin, Number(g) || 0)), L = Math.max(0, Number(gl) || 0);
+  if (!(e0 > 0) || !(P > 0)) return 0;
+  const r = 1 / P + L;
+  let v = 0, e = e0, d = 1;
+  for (let t = 1; t <= rule.years; t++) { d /= 1 + r; v += e * d; if (t < rule.years) e *= 1 + G; }
+  return v + ((e * (1 + L)) / (r - L)) * d;
 }
 /**
  * Bänder der Branche als Kennzahl einordnen: 'unter' | 'im' | 'ueber' (Band [lo, hi]); null ohne Band oder Wert.

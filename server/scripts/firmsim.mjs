@@ -67,14 +67,6 @@ const LABEL = {
 };
 const SECTORS = ['tech', 'industry', 'consumer', 'utilities', 'pharma', 'logistics', 'media', 'materials', 'telecom', 'health'];
 
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
 const sd = (a) => { if (a.length < 2) return NaN; const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
 const quant = (a, q) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); const i = (s.length - 1) * q; const lo = Math.floor(i); return s[lo] + (s[Math.min(s.length - 1, lo + 1)] - s[lo]) * (i - lo); };
@@ -84,14 +76,43 @@ const pct = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${f(x * 100
 // ====================================================================== Kindprozess: ein Lauf
 // Saisonlänge in Handelstagen je Kalender (Echtzeit: 91 Kalendertage ≈ 65 Handelstage, Hybrid: 28 ≈ 20)
 const SEASON_LEN = { realtime: 65, hybrid: 20 };
+/** splitmix32: Startwert eines Takts aus Seed und Taktnummer */
+function mix32(a) { a = (a + 0x9e3779b9) | 0; a = Math.imul(a ^ (a >>> 16), 0x21f0aaad); a = Math.imul(a ^ (a >>> 15), 0x735a2d97); return (a ^ (a >>> 15)) >>> 0; }
+/**
+ * Zufall je Takt (Paket 9, FIRMA-BUCHHALTUNG.md Abschnitt 24): sfc32 mit 128 Bit Zustand, zu Beginn jedes Takts neu aus
+ * (Seed, Takt) gesetzt. Zwei Läufe mit demselben Seed sind bitgleich (wie bisher); zwei Varianten (vorher/nachher, mit und
+ * ohne Einstellung) ziehen zusätzlich in jedem Takt dieselben Zufallszahlen („gemeinsame Zufallszahlen“): Ein Unterschied,
+ * der einen Zufallszug mehr oder weniger kostet, verschiebt nur den Rest dieses Takts statt der ganzen Folge danach.
+ */
+export function tickRng(seed) {
+  let a = 0, b = 0, c = 0, d = 0;
+  const next = () => {
+    a >>>= 0; b >>>= 0; c >>>= 0; d >>>= 0;
+    const t = (a + b | 0) + d | 0;
+    d = d + 1 | 0; a = b ^ (b >>> 9); b = c + (c << 3) | 0; c = (c << 21) | (c >>> 11); c = c + t | 0;
+    return (t >>> 0) / 4294967296;
+  };
+  const set = (tick) => {
+    const k = Math.imul(seed | 0, 0x9e3779b1) ^ tick;
+    a = mix32(k); b = mix32(k ^ 0x68e31da4); c = mix32(k ^ 0xb5297a4d); d = mix32(k ^ 0x1b56c4e9);
+    for (let i = 0; i < 12; i++) next();
+  };
+  set(-1);
+  return { next, set };
+}
 async function runJob(job) {
-  Math.random = mulberry32(job.seed * 7919 + 101);
+  const R0 = tickRng(job.seed * 7919 + 101);
+  Math.random = R0.next;
   const mode = job.mode ?? 'realtime';
   process.env.TIME_MODE = mode;
   process.env.NODE_ENV = 'test';
   process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-firmsim-'));
   const clock = { t: job.t0 };
-  Date.now = () => clock.t;
+  // feste Uhr: Date.now und auch new Date() ohne Argument (Datum der Aufsicht, Gründungsjahr) folgen der Uhr des Laufs,
+  // nicht der Wanduhr (sonst hing ein Lauf über Mitternacht vom Zeitpunkt des Starts ab)
+  const RealDate = Date;
+  globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [clock.t])); } static now() { return clock.t; } };
+  job.rng = R0;
   const { settings } = await import('../src/settings.js');
   // je Seed reproduzierbar (FIRMA-BUCHHALTUNG.md, Abschnitt 18): Kennungen aus einer festen Folge statt aus dem
   // Zufall des Betriebssystems (Reihenfolge in Listen und Maps hing sonst vom Lauf ab)
@@ -166,7 +187,10 @@ async function firmJob(job, g, clock, settings, B) {
       p.xp = 5000;
       const sector = SECTORS[(n++ + job.seed) % SECTORS.length];
       g.firm.found(p, { name: `Sim${strat}${i}x${job.seed} Werke`.replace(/[^A-Za-z0-9 ]/g, ''), legal: 'AG', sector, hq: 'Kutterbrück', desc: 'Simulierte Gründerfirma für die Balancing-Rechnung in Wiborien.', capital: 25_000, levers: B.FOUND_LEVERS[strat] });
-      firms.push({ strat, pid: p.id, id: g.firm.firmOf(p.id).id, capital: 25_000, sector, d0: g.day });
+      const pf0 = g.firm.firmOf(p.id), s0 = g.firm.stockOf(pf0), o0 = pf0.acc?.open;
+      // Paket 9: Größe der Übernahme (Eigenkapital, Firmenwert, Jahresumsatz in Mio. €, Beschäftigte)
+      const found = o0 ? { eqM: (o0.eq ?? 0) / 1e6, gwM: (o0.gw ?? 0) / 1e6, revM: ((o0.U ?? 0) * 4) / 1e6, empl: s0?.employees ?? null } : null;
+      firms.push({ strat, pid: p.id, id: pf0.id, capital: 25_000, sector, d0: g.day, found, wt: [] });
       g.firm.firmOf(p.id).bot = strat;   // nur für die Simulation: jvschieb findet seine Partner
     }
   }
@@ -240,17 +264,27 @@ async function firmJob(job, g, clock, settings, B) {
       return d;
     };
   }
+  // Paket 9: jeder Werthaltigkeitstest (Anlass, Wert, Mittel, Nutzungswert, Buchwert, Wertminderung) je Firma
+  const probeWt = () => {
+    for (const fm of firms) {
+      const L = g.firm.get(fm.id)?.acc?.p6?.wt?.last;
+      if (L && L.day !== fm.wt.at(-1)?.day) fm.wt.push({ ...L, d: L.day - fm.d0 });
+      const h = g.firm.get(fm.id)?.acc?.p6?.wt?.h?.at(-1);   // jeder Abschluss (Wert, Mittel, Nutzungswert, Buchwert)
+      if (h && h.day !== fm.wh?.at(-1)?.day) (fm.wh ??= []).push({ ...h, d: h.day - fm.d0 });
+    }
+  };
   // ---- Takt
   let lastDay = g.day, days = 0, ticks = 0;
   const snaps = [];   // je Quartal: Medianwert der Beteiligungen je Strategie
   while (days < totalDays) {
     clock.t += cfg.tickMs;
+    job.rng?.set(ticks);
     g.tick();
     g.ex.pendingTrades.length = 0;
     g.drainChanged();
     ticks++;
     if (ticks % 200 === 0) await new Promise((res) => setImmediate(res));
-    if (g.day !== lastDay) { lastDay = g.day; days++; if (days % 5 === 0) { probeHold(); probeT(); } }
+    if (g.day !== lastDay) { lastDay = g.day; days++; if (days % 5 === 0) { probeHold(); probeT(); } probeWt(); }
     if (g.market.phase === 'continuous' && !g._firmActed) {
       g._firmActed = true;
       for (const fm of firms) act(fm);
@@ -305,6 +339,7 @@ async function firmJob(job, g, clock, settings, B) {
       revLedSum: (s ?? g.firm.stockOf(pf))?.fund?.quarters?.reduce((a, q) => a + (Number.isFinite(q.revLed) ? q.revLed : 0), 0) ?? null,
       d: pf.acc?.drv?.d ?? null, b4: !!pf.acc?.p4?.b, gI: pf.acc?.p5?.gI ?? null, g: (s ?? g.firm.stockOf(pf))?.fund?.g ?? null, k: pf.acc?.p5?.hist?.[0]?.kD ?? pf.acc?.p5?.hist?.[0]?.k ?? null,
       // Paket 8: Wertminderung des Firmenwerts (Werthaltigkeitstest, Paket 7) und Lage als Fusionsziel
+      found: fm.found, wt: fm.wt, wh: fm.wh ?? [],
       wmSum: pf.acc?.p6?.wm?.sum ?? 0, wmN: (pf.acc?.p6?.wm?.hist ?? []).length, rel: pf.acc?.p6?.rel?.sum ?? 0,
       tgt: tgt[fm.id] ? { n: tgt[fm.id].n, avg: Object.fromEntries(Object.entries(tgt[fm.id].sum).map(([k, v]) => [k, v / Math.max(1, tgt[fm.id].n)])), deals: tgt[fm.id].deals } : null,
       lev: (() => { const b = (s ?? g.firm.stockOf(pf))?.fund?.bs; const e = (b?.ebitdaQ ?? []).reduce((t, x) => t + x, 0); return b && e > 0 ? (b.nd ?? 0) / e : null; })(), cashM: ((s ?? g.firm.stockOf(pf))?.fund?.bs?.cash ?? 0) / 1e6, debtM: ((s ?? g.firm.stockOf(pf))?.fund?.bs?.debt ?? 0) / 1e6, accErr: pf.acc?.err ?? 0, tarifW: pf.labor?.last?.w ?? null, tarifStrikes: pf.labor?.strikes ?? 0, turnover: pf.labor?.turnover ?? null,

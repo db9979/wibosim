@@ -331,8 +331,8 @@ sind Lizenzen, Rechenzentren, Energie, kaum Logistik; Netz = Logistik ist das Ne
 | `realestate` Immobilien | teilweise | bau .60, stahl .20, gas* .20 | Wohnungsjahr 11.000 € / Gewerbejahr 60.000 € | 0,30 | 0,01 | sperrig (Baumaterial) | 0,20 | 5 / 10 / 40 | Straße |
 | `logistics` Logistik & Transport | eigene Leistung | oel* .50, teile .20, rechen .15, fracht .15 | Sendung 14 € / Ladung 1.400 € | 0,40 | – (die Firma ist selbst Spediteur) | digital (Dienstleistung) | 0,30 | 3 / 40 / 35 | eigener Fuhrpark |
 
-`*` = `via: 'energie'` bzw. `via: 'makro'` (Abschnitt 2.3). „Einheit klein“ gilt für Firmen der Stufen Kleinbetrieb
-(bis Paket 8 „Startup“) und Mittelstand (`firmgrowth.tierOf` < 2), „groß“ ab Konzern; so bleiben die Stückzahlen glaubwürdig (ein Startup verkauft
+`*` = `via: 'energie'` bzw. `via: 'makro'` (Abschnitt 2.3). „Einheit klein“ gilt für Firmen der Stufen Kleiner Mittelstand
+(bis Paket 8 „Startup“, dann „Kleinbetrieb“) und Mittelstand (`firmgrowth.tierOf` < 2), „groß“ ab Konzern; so bleiben die Stückzahlen glaubwürdig (ein Startup verkauft
 Umbausätze, kein ganzes Fahrzeug). Ein Produkt behält seine Einheit für die ganze Lebensdauer.
 
 Stückliste eines Produkts: 2–3 Vorprodukte der Branche, fest aus `scRand(F, pf, 'bill', p.id)` gewählt (das Vorprodukt
@@ -1599,7 +1599,7 @@ Abschnitt in `docs/BALANCING.md` mit den Messläufen.
 Abhängigkeit von anderen Schaltern: Stufe 1–4 nur mit `firmCtlEnabled`; Stufe 3 nutzt `firmClients` (ohne: keine
 Ausbau-Anfragen); Ausland nur mit `firmAbroad`; Rollen nur mit `firmKeyPeople`.
 
-Freischaltung nach Firmenstufe (`firmgrowth.TIERS`, Empfehlung): Einkauf und Vertrieb ab Kleinbetrieb (mit Autopilot im
+Freischaltung nach Firmenstufe (`firmgrowth.TIERS`, Empfehlung): Einkauf und Vertrieb ab Kleiner Mittelstand (mit Autopilot im
 Vorschlagsmodus), eigene Lager, Verteilzentren und Fuhrpark ab Mittelstand, Handel zwischen Spielerfirmen ab Mittelstand.
 
 ---
@@ -1652,7 +1652,7 @@ Alle in `settings.js`, Form `name: [Vorgabe, { group, label, unit, min, max }]`.
 | `firmScB2bShare` | 0,3 | G3 | Anteil eines Vorprodukts, den Spielerfirmen zusammen höchstens liefern | Anteil | 0–1 |
 | `firmScB2bVolE` | 0,08 | G3 | Volumen aller Lieferverträge einer Firma je Quartal höchstens (Quartalsgewinne der kleineren Firma) | × E | 0–1 |
 | `firmScB2bPen` | 0,05 | G3 | Vertragsstrafe je fehlender Menge (gedeckelt mit `netDefaultCapPct` des Eigenkapitals) | Anteil | 0–0,5 |
-| `firmScB2bMinTier` | 1 | G3 | Handel ab dieser Firmenstufe (0 Kleinbetrieb, 1 Mittelstand, 2 Konzern) | Stufe | 0–2 |
+| `firmScB2bMinTier` | 1 | G3 | Handel ab dieser Firmenstufe (0 Kleiner Mittelstand, 1 Mittelstand, 2 Konzern) | Stufe | 0–2 |
 | `npcSupply` | true (Test: false) | G4 | Computerfirmen spüren Engpässe und Überangebote der Einkaufsindizes (Meldungen) | – | – |
 | `npcSupplyK` | 0,06 | G4 | Wirkung auf betroffene Computerfirmen je Indexpunkt | × | 0–0,2 |
 | `npcSupplyPerWeek` | 2 | G4 | Lieferketten-Meldungen der Computerfirmen je Woche höchstens | Meldungen | 0–10 |

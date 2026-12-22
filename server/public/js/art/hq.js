@@ -51,7 +51,7 @@ const SIGNS = ['fassade', 'dach', 'stele'];
 const KIND = { tech: 'tech', telecom: 'telecom', media: 'media', banks: 'bank', realestate: 'immo', consumer: 'laden', pharma: 'labor', health: 'klinik',
   industry: 'halle', auto: 'auto', materials: 'chemie', defense: 'wehr', energy: 'energie', utilities: 'versorger', logistics: 'logistik' };
 export const HQ_SECTORS = Object.keys(KIND);
-export const HQ_STAGES = ['Kleiner Betrieb', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'];
+export const HQ_STAGES = ['Übernommener Betrieb', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'];
 const SKY = {
   morgen: ['#8db6e6', '#f7d5b4', '#fff2c4', 0.1, '#ffb070'],
   tag: ['#5b9fdf', '#cfe6f7', '#fff7d6', 0, '#ffffff'],
@@ -80,15 +80,14 @@ export function hqStage({ tier = null, status = '', employees = 0, mcap = 0, w10
   if (w10) return 4;
   if (player || tier != null) {
     const t = Number(tier) || 0;
-    if (t === 0) return status === 'listed' || employees >= 60 ? 1 : 0;
-    return Math.min(4, t + 1);
+    return t === 0 ? 0 : Math.min(4, t + 1);   // wie geo.firmStage: Stufe 0 ist der übernommene Betrieb (Paket 9)
   }
   if (employees >= 20000 || mcap >= 2e10) return 4;
   if (employees >= 6000 || mcap >= 5e9) return 3;
   if (employees >= 1500 || mcap >= 1e9) return 2;
   return 1;
 }
-const TIER_IDX = { Kleinbetrieb: 0, Startup: 0, Mittelstand: 1, Konzern: 2, Indexkandidat: 3 };   // „Startup“: Name der ersten Stufe bis Paket 8
+const TIER_IDX = { 'Kleiner Mittelstand': 0, Kleinbetrieb: 0, Startup: 0, Mittelstand: 1, Konzern: 2, Indexkandidat: 3 };   // „Startup“ bis Paket 8, „Kleinbetrieb“ in Paket 8
 /** Stufenzahl aus dem Stufennamen (firmgrowth: label) */
 export const tierIdx = (label) => TIER_IDX[label] ?? null;
 
