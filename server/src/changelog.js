@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.254.0', date: '2026-12-22', title: 'Kleiner Mittelstand, Werthaltigkeitstest mit Nutzungswert', items: [
+    { type: 'besser', text: 'Die erste Firmenstufe heißt jetzt Kleiner Mittelstand, denn die übernommene Firma hat je nach Branche etwa 80 bis 220 Mitarbeiter. Ihr Firmensitz zeigt gleich nach der Übernahme das passende Bild des übernommenen Betriebs.' },
+    { type: 'besser', text: 'Werthaltigkeitstest des Firmenwerts: Neben dem Wert der Firma zählt jetzt auch ein Nutzungswert aus den erwarteten Gewinnen, die nach der bisherigen Treffsicherheit deiner Prognosen bereinigt werden. Eine neue Lücke wird zum nächsten Quartal erneut geprüft, und erst ab 10 % Abweichung wird abgeschrieben. Nach Verlustquartalen in Folge oder einem Werteinbruch wird weiter sofort abgeschrieben.' },
+    { type: 'neu', text: 'Glossar: Eintrag Werthaltigkeitstest.' },
+  ] },
   { version: '0.253.0', date: '2026-12-21', title: 'Kleinbetrieb statt Startup, faire Übernahmeziele', items: [
     { type: 'besser', text: 'Die erste Firmenstufe heißt jetzt Kleinbetrieb, weil deine Firma durch eine Übernahme entsteht. Bilder und Zeichnung dieser Stufe zeigen einen eingesessenen kleinen Betrieb statt einer Garage. Ältere Fotos werden nach und nach ersetzt.' },
     { type: 'fix', text: 'Übernahmen und Fusionen bewerten eine Spielerfirma jetzt nach Börsenwert plus Nettoschulden. Eine Firma, die ihr Geld in den Ausbau gesteckt oder Kredite getilgt hat, gilt dadurch nicht mehr als billiger als eine mit voller Kasse.' },
