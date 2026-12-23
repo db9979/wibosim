@@ -498,10 +498,28 @@ export class Exchange {
   #activateBracket(order) {
     for (const c of this.condOrders) {
       if (c.parent !== order.id) continue;
+      const last = this.g.stocks.get(c.symbol).last;
+      // Trailing-Stopp: ab der ersten Teilausführung mitziehen, weitere Teilausführungen lockern ihn nicht wieder
+      c.ref = c.status === 'conditional' ? (c.dir === 'below' ? Math.max(c.ref, last) : Math.min(c.ref, last)) : last;
       c.qty = order.filled;
       c.status = 'conditional';
-      c.ref = this.g.stocks.get(c.symbol).last;
     }
+  }
+
+  /**
+   * Stopp oder Ziel eines Brackets hat ausgelöst, die Mutter-Order ist aber erst teilweise ausgeführt: Ihr Rest wird
+   * gestrichen und gemeldet. Beide Schutzorders sind mit der Auslösung verbraucht – ein später ausgeführter Rest läge
+   * ohne Stopp im Depot. Vor der Ausstiegsorder aufrufen (sonst träfe sie auf den eigenen Rest im Buch).
+   */
+  #dropParentRest(c, s, label) {
+    const o = c.parent ? s.book.orders.get(c.parent) : null;
+    if (!o || o.ownerId !== c.accountId) return;
+    const rest = o.qty - o.filled;
+    s.book.cancel(o.id);
+    this.#dropChildren(o.id);
+    const what = o.side === 'buy' ? 'Kauforder' : 'Verkaufsorder';
+    this.g.diag?.count('risiko', 'bracketRestGestrichen');
+    this.g.notify(c.owner, { kind: 'order', title: `Rest der ${what} ${c.symbol} gestrichen`, text: `${label} hat ausgelöst, bevor deine ${what} ganz ausgeführt war (${o.filled} von ${o.qty} Stück). Die übrigen ${rest} Stück wurden gestrichen – sie wären sonst ohne Stopp und Ziel ausgeführt worden. Wenn du weiter handeln willst, gib eine neue Order auf.`, action: { symbol: c.symbol } });
   }
 
   #dropChildren(orderId) {
@@ -601,10 +619,11 @@ export class Exchange {
       const hit = c.dir === 'below' ? s.last <= trig : s.last >= trig;
       if (!hit) { keep.push(c); continue; }
       if (c.oco) fired.add(c.oco);
+      const label = COND_LABEL[c.type];
+      this.#dropParentRest(c, s, label);
       let qty = c.qty;
       const pos = acc.positions[c.symbol]?.qty ?? 0;
       if (c.reduceOnly) qty = Math.min(qty, c.side === 'sell' ? Math.max(0, pos) : Math.max(0, -pos));
-      const label = COND_LABEL[c.type];
       if (qty <= 0) {
         this.g.notify(c.owner, { kind: 'order', title: `${label} ${c.symbol} entfällt`, text: 'Die abgesicherte Position besteht nicht mehr.' });
         this.g.markDirty(acc);   // entfallene Order auch aus dem gespeicherten Stand nehmen
@@ -704,6 +723,8 @@ export class Exchange {
   // ================================================================ Abrechnung
   #settle(s, t) {
     const g = this.g, cfg = this.cfg;
+    // zweite Schranke: nichts buchen und keinen Kurs setzen, wenn Preis oder Stückzahl keine Zahl ist
+    if (!Number.isFinite(t.price) || !Number.isFinite(t.qty)) { g.faults?.report(`abschluss ${s.symbol}`, `Abschluss verworfen (Preis ${t.price}, Stück ${t.qty})`); return; }
     const notional = t.qty * t.price;
     const buyer = isBot(t.buyerId) ? null : g.account(t.buyerId);
     const seller = isBot(t.sellerId) ? null : g.account(t.sellerId);
@@ -1121,8 +1142,11 @@ export class Exchange {
       c.ref = Math.max(MIN_TICK, c.ref - amount);
       const a = g.account(c.accountId); if (a) g.markDirty(a);    // angepasste Stopps mitspeichern
     }
+    const exPx = Math.max(MIN_TICK, roundTick(s.last - amount));
+    // Turbos: Basispreis und Schwelle sinken genau um den Abschlag, vor der Kursänderung (derivatives.js)
+    try { g.derivs?.exDividend(s, s.last - exPx, label); } catch (e) { console.warn('[hebel]', e.message); }
     s.fair = Math.max(0.5, s.fair - amount);
-    s.last = Math.max(MIN_TICK, roundTick(s.last - amount));
+    s.last = exPx;
     s.prevClose = Math.max(MIN_TICK, s.prevClose - amount);
     s.refAuction = Math.max(MIN_TICK, (s.refAuction ?? s.last) - amount);
     g.log('market', `${s.symbol} ex ${label} ${fmt(amount)} € (${holders} Depots)`);

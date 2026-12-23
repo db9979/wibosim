@@ -26,8 +26,10 @@ export function installAccount(app, ctx) {
     return { token, profile: game.profile(player) };
   }));
   app.post('/api/logout', wrap((req) => { game.logout(tokenOf(req)); }));
-  app.put('/api/me', auth, wrap(async (req) => {
-    const r = await game.updateProfile(req.player, req.body ?? {});
+  // Passwortwechsel: gleiche Bremse je Adresse wie beim Anmelden (andere Einstellungen speichern oft und bleiben frei)
+  const pwLimit = (req, res, next) => (req.body?.password ? authLimit(req, res, next) : next());
+  app.put('/api/me', auth, pwLimit, wrap(async (req) => {
+    const r = await game.updateProfile(req.player, req.body ?? {}, req.ip);
     if (r.token) {
       // Passwort geändert: Verbindungen dieser Sitzung (alle Tabs dieses Browsers) gehen mit dem neuen Token weiter,
       // alle übrigen Verbindungen des Spielers (andere Geräte) werden sofort getrennt

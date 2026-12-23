@@ -85,6 +85,7 @@ import { MktBonds } from '../mktbonds.js';
 import { DiagLog } from '../diaglog.js';
 import { MarketHealth } from '../markthealth.js';
 import { repairKiTexts } from '../kirepair.js';
+import { fillFault } from '../faults.js';
 import { uid } from '../util.js';
 import { seasonMs } from './consts.js';
 import { migratePlayer } from './players.js';
@@ -448,8 +449,19 @@ export function flush(g, force = false) {
   for (const id of g.deletedPlayers) g.dirtyPlayers.delete(id);
   w.players = [...g.dirtyPlayers].map((id) => g.players.get(id)).filter(Boolean);
   w.accounts = [...g.dirtyAccounts].map((id) => g.battleAccounts.get(id)).filter(Boolean);
+  // Bargeld, das keine Zahl ist, nie über den letzten guten Stand schreiben (nach einem Neustart gilt dieser)
+  const broken = [...w.players, ...w.accounts].filter((a) => a.cash !== undefined && !Number.isFinite(a.cash));
+  if (broken.length) {
+    for (const a of broken) g.faults.report('konto', `Bargeld von Konto ${a.id} ist keine Zahl (${a.cash}) – der letzte gespeicherte Stand bleibt stehen`);
+    w.players = w.players.filter((p) => !broken.includes(p)); w.accounts = w.accounts.filter((a) => !broken.includes(a));
+  }
   w.orders = new Map([...g.dirtyPlayers, ...g.dirtyAccounts].map((id) => [id, g.ex.ordersOf(id)]));
-  w.fills = g.pendingFills.splice(0);
+  // Eine Buchung, die die Datenbank ablehnt, ließe sonst jedes weitere Speichern für alle scheitern: aussondern und melden
+  w.fills = g.pendingFills.splice(0).filter((f) => {
+    const bad = fillFault(f);
+    if (bad) g.faults.report('buchung', `Buchung ausgesondert, ${bad}: ${JSON.stringify(f)}`);
+    return !bad;
+  });
   w.deletedPlayers = [...g.deletedPlayers];
   w.deletedAccounts = [...g.deletedAccounts];
   w.barScales = g.pendingBarScales.splice(0);   // Split: Tagesbalken bereinigen – in derselben Transaktion wie der Meta-Stand
@@ -463,7 +475,8 @@ export function flush(g, force = false) {
   // Neuer Wert (Börsengang, Abspaltung, Anleihe): sofort mitschreiben – Zuteilungen landen im selben Takt in den Depots,
   // nach einem Absturz stünde sonst eine Position in einem Wert da, den der geladene Meta-Stand nicht kennt
   const newSym = g.stocks.size !== g.metaStocksN;
-  const withMeta = force || newSym || w.barScales.length > 0 || (g.metaDirty && (linked || now - g.lastMetaAt >= (g.metaMinMs ?? META_MIN_MS))) || now - g.lastMetaAt > 60_000;
+  // Geld zwischen Spieler und Weltstand (game.js worldMoney: Einlage, Firmenanleihe, Anteile …): sofort zusammen speichern
+  const withMeta = force || newSym || g.metaNow || w.barScales.length > 0 || (g.metaDirty && (linked || now - g.lastMetaAt >= (g.metaMinMs ?? META_MIN_MS))) || now - g.lastMetaAt > 60_000;
   try {
     // im try: scheitert schon das Zusammenstellen, gehen die oben entnommenen Buchungen und Sitzungen nicht verloren
     if (withMeta) {
@@ -480,7 +493,7 @@ export function flush(g, force = false) {
     if (withMeta) g.metaDirty = true;
     throw e;
   }
-  if (withMeta) { g.metaDirty = false; g.lastMetaAt = now; g.metaStocksN = g.stocks.size; }
+  if (withMeta) { g.metaDirty = false; g.metaNow = false; g.lastMetaAt = now; g.metaStocksN = g.stocks.size; }
   for (const a of w.accounts) g.persistedAccounts?.add(a.id);
   for (const p of w.players) g.persistedPlayers?.add(p.id);
   for (const id of w.deletedAccounts) g.persistedAccounts?.delete(id);

@@ -34,7 +34,7 @@ function listIpo(g, sector, name) {
   return g.stocks.get(ipo.symbol);
 }
 /** Minimaler Spielersatz für reine Pool-Tests */
-const fakeGame = (day = 1) => ({ day, cfg: { seasonDays: 14, markLockDays: 0 }, stocks: new Map(), ipo: { pending: [] }, metaDirty: false });
+const fakeGame = (day = 1) => ({ day, cfg: { timeMode: 'turbo', seasonDays: 14, markLockDays: 0 }, stocks: new Map(), ipo: { pending: [] }, metaDirty: false });
 
 test('Pool: je Branche 6–8 Marken, Schlüssel stabil, Farben je Branche, alle Branchen abgedeckt', () => {
   assert.deepEqual(Object.keys(POOL_KEYS).sort(), Object.keys(SECTORS).sort());

@@ -9,7 +9,7 @@ import { gradesRowHtml } from './firmpub.js';
 
 const GRADE_CLS = (g) => (/^A/.test(g) ? 'g-a' : /^B/.test(g) ? 'g-b' : /^C/.test(g) ? 'g-c' : 'g-d');
 const MARK_IC = { project: 'bolt', crisis: 'warn', agm: 'users', z: 'bars' };
-const inT = (d) => (d <= 0 ? 'heute' : d === 1 ? 'morgen' : `in ${int(d)} T.`);
+const inT = (d) => (d < 0 ? 'überfällig' : d === 0 ? 'heute' : d === 1 ? 'morgen' : `in ${int(d)} T.`);
 
 /** Phasenleiste des Quartals: sechs Schritte, heute markiert, darunter die Entscheidungstage auf derselben Zeitachse */
 export function loopHtml(f) {

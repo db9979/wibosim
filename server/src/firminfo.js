@@ -366,7 +366,7 @@ export function calendar(F, pf, s) {
   }
   const agm = g.agm?.open?.find((m) => m.symbol === pf.symbol);
   if (agm) add(g.day, 'agm', 'Hauptversammlung läuft', 'Abstimmung bis zum Ende des Abendhandels.', 'hint');
-  else if (listed && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n) add(pf.agmDue, 'agm', 'Hauptversammlung', pf.agmPlan ? 'Die Anträge des Vorstands stehen – die Einladung geht an diesem Tag hinaus.' : 'Anträge des Vorstands sind bis dahin möglich (Kapitalmarkt).', pf.agmDue - g.day <= 2 ? 'hint' : null);
+  else if (listed && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n) add(pf.agmDue, 'agm', 'Hauptversammlung', pf.agmDue < g.day ? 'Der angekündigte Tag ist vorbei – die Einladung geht zum Beginn des nächsten Handelstags hinaus.' : pf.agmPlan ? 'Die Anträge des Vorstands stehen – die Einladung geht an diesem Tag hinaus.' : 'Anträge des Vorstands sind bis dahin möglich (Kapitalmarkt).', pf.agmDue - g.day <= 2 ? 'hint' : null);
   if (pf.iday && !pf.iday.report) {
     const open = (pf.iday.questions ?? []).filter((x) => !x.answer).length;
     add(pf.iday.day, 'iday', 'Investorentag', open ? `${open} ${plural(open, 'Frage', 'Fragen')} noch unbeantwortet.` : 'Fragen der Aktionäre beantworten.', open ? 'hint' : null);
@@ -507,7 +507,7 @@ export function todo(F, pf, s, p = null) {
     if (pf.preDay != null && (pf.proj ?? 0) <= M.LATE_WARN && !warned) add('duty', 'warn', 'Gewinnwarnung fällig', 'Die Hochrechnung liegt deutlich unter der Erwartung – ohne Ad-hoc-Meldung vor den Zahlen meldet sich die Börsenaufsicht.', f.nextEarningsDay, 'vorstand/kapitalmarkt');
     const agm = g.agm?.open?.find((m) => m.symbol === pf.symbol);
     if (agm && p && !agm.votes?.[p.id]) add('agm-vote', 'hint', 'Hauptversammlung: abstimmen', 'Die Abstimmung läuft bis zum Ende des Abendhandels.', g.day, 'vorstand/hv', false);
-    else if (!agm && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n && !pf.agmPlan) add('agm-plan', 'hint', 'Anträge für die Hauptversammlung', `Die Hauptversammlung ist für Handelstag ${pf.agmDue} angesetzt – bis dahin kann der Vorstand Anträge stellen.`, pf.agmDue, 'vorstand/hv');
+    else if (!agm && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season?.n && g.agm?.state?.held?.[pf.symbol] !== g.season?.n && !pf.agmPlan) add('agm-plan', 'hint', 'Anträge für die Hauptversammlung', `Die Hauptversammlung ist für Handelstag ${pf.agmDue} angesetzt${pf.agmDue < g.day ? ' und überfällig – die Einladung geht zum Beginn des nächsten Handelstags hinaus' : ' – bis dahin kann der Vorstand Anträge stellen'}.`, pf.agmDue, 'vorstand/hv');
     let deal = null, isOffer = false;
     try { const r = G.dealFor(F, pf); deal = r.o ?? r.d; isOffer = !!r.o; } catch { deal = null; }
     if (deal && pf.offerRec?.id !== deal.id) add(`offer-${deal.id}`, 'warn', isOffer ? 'Übernahmeangebot: Empfehlung abgeben' : 'Fusionsangebot: Empfehlung abgeben', 'Der Vorstand empfiehlt den Aktionären Annahme oder Ablehnung.', deal.endDay ?? deal.voteDay, 'vorstand');

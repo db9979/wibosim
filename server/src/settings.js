@@ -313,7 +313,7 @@ const GAME_SCHEMA = {
   fundManagersMax: [3, { group: 'Clans & Fonds', label: 'Höchstens so viele benannte Fondsmanager neben der Clanleitung', unit: 'Spieler', min: 0, max: 10 }],
   fundFrontMin:    [30, { group: 'Clans & Fonds', label: 'Vorlaufhandel: eigener Handel eines Managers im selben Wert und in dieselbe Richtung so kurz vor einer Fondsorder wird gemeldet (Handelsminuten; 0 = aus)', unit: 'min', min: 0, max: 600 }],
   // Abstimmungen im Clan-Fonds (clubs.js, BALANCING.md Abschnitt 55)
-  fundVoteTradePct:   [20, { group: 'Clans & Fonds', label: 'Große Fondsorder: Orders über diesem Anteil am Fondsvermögen brauchen eine angenommene Abstimmung der Anleger (nur wenn andere Anleger Anteile halten; 0 = aus)', unit: '%', min: 0, max: 100 }],
+  fundVoteTradePct:   [20, { group: 'Clans & Fonds', label: 'Große Fondsorder: Orders über diesem Anteil am Fondsvermögen brauchen eine angenommene Abstimmung der Anleger; Käufe desselben Werts am selben Handelstag zählen zusammen (nur wenn andere Anleger Anteile halten; 0 = aus)', unit: '%', min: 0, max: 100 }],
   fundVoteQuorum:     [50, { group: 'Clans & Fonds', label: 'Abstimmung im Fonds: so viel Prozent der Anteile müssen abgestimmt haben (Quorum)', unit: '%', min: 1, max: 100 }],
   fundVoteHours:      [24, { group: 'Clans & Fonds', label: 'Abstimmung im Fonds: Laufzeit in Spielstunden (Zeitraffer: Anteil am Handelstag)', unit: 'h', min: 1, max: 168 }],
   fundVoteCooldownH:  [12, { group: 'Clans & Fonds', label: 'Abstimmung im Fonds: Wartezeit nach dem Ende, bevor dieselbe Art neu gestartet werden kann', unit: 'h', min: 0, max: 168 }],

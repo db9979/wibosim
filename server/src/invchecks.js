@@ -10,7 +10,7 @@ const sgnOf = (f) => (f.side === 'buy' ? 1 : f.side === 'sell' ? -1 : 0);
 const xfer = (f) => -sgnOf(f) * f.qty * f.price - (f.fee ?? 0);
 /** Geldwirkung je Buchungsart (siehe Kopfkommentar) */
 export const MONEY = {
-  trade: xfer, auction: xfer, evening: xfer, ipo: xfer, tender: xfer, fundclose: xfer, delist: xfer, default: xfer, maturity: xfer,
+  trade: xfer, auction: xfer, evening: xfer, ipo: xfer, tender: xfer, fundclose: xfer, delist: xfer, default: (f) => f.cash ?? xfer(f), maturity: xfer,
   deriv: xfer, derivExpiry: xfer, derivKO: xfer, derivSeason: xfer, derivClose: xfer, derivDelist: xfer,
   dividend: (f) => f.realized, coupon: (f) => f.realized, tax: (f) => f.realized,
   cancel: (f) => -f.fee, borrow: (f) => -f.fee, fine: (f) => -f.fee, party: (f) => -f.fee, lobby: (f) => -f.fee,
@@ -20,7 +20,7 @@ export const MONEY = {
   admin: (f) => (f.side === 'deposit' ? 1 : -1) * (f.price ?? 0),
   split: (f) => f.cash ?? 0,
   spinoff: () => 0, merger: () => 0, spinoffCash: (f) => f.cash, mergerCash: (f) => f.cash,
-  firm: (f) => f.cash ?? 0,
+  firm: (f) => f.cash ?? 0, firmbond: (f) => f.cash ?? 0,   // Spielerfirma, Firmenanleihe (Kauf −, Verkauf +)
   pact: (f) => f.cash ?? 0,   // Stimmpakt (agmsocial.js): verfallene Kaution (−) bzw. Anteil der Treuen (+), Rest Senke
 };
 /** Buchungen, die Aktien-/Anleihebestände (acc.positions) bewegen */

@@ -8,6 +8,7 @@ import { XMLParser } from 'fast-xml-parser';
 import { analyze } from './newsanalysis.js';
 import { RECOMMENDED_FEEDS, CUSTOM_WEIGHT, feedInfo, interleaveByHost } from './feeds.js';
 import { classifyHeadline } from './npcrss.js';
+import { fetchPublic } from './safefetch.js';
 
 export { analyze };
 
@@ -161,7 +162,7 @@ export function parseFeed(xmlText, url = '') {
 export async function fetchFeed(url, { timeoutMs = 10_000 } = {}) {
   let res;
   try {
-    res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: { 'user-agent': USER_AGENT, accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5' } });
+    res = await fetchPublic(url, { signal: AbortSignal.timeout(timeoutMs), headers: { 'user-agent': USER_AGENT, accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5' } });
   } catch (e) {
     if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw new FeedError('timeout', `keine Antwort nach ${Math.round(timeoutMs / 1000)} s`);
     const code = String(e?.cause?.code ?? '');

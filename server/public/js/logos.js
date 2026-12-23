@@ -321,7 +321,7 @@ export function glossSvg(sym, name = '', u = 'g', o = {}) {
   const [c, body, light] = resolve(sym, name, o);
   const fam = logoFamily(sym, o);
   const rx = FAMILY_RX[fam];
-  const plateR = (x = 0, inset = 0) => `x="${inset}" y="${inset}" width="${40 - 2 * inset}" height="${40 - 2 * inset}" rx="${Math.max(1, rx - inset)}"${x}`;
+  const plateR = (x = '', inset = 0) => `x="${inset}" y="${inset}" width="${40 - 2 * inset}" height="${40 - 2 * inset}" rx="${Math.max(1, rx - inset)}"${x}`;
   const ring = DRK(c, light ? 0.42 : 0.5);
   if (o.small) {
     return `<defs><linearGradient id="${u}-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${LIT(c, 0.08)}"/><stop offset="1" stop-color="${DRK(c, 0.2)}"/></linearGradient></defs>`

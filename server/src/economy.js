@@ -176,6 +176,14 @@ export class Economy {
 
   /** Innerer Wert eines beliebigen Instruments (Aktie: Fundamentalwert, sonst Anleihe/Rohstoff/Devise) inkl. Unternehmensereignissen */
   valueOf(s, ctx) {
+    const v = this.#rawValue(s, ctx);
+    if (Number.isFinite(v)) return v;
+    // zweite Schranke: Eine kaputte Zahl in den Daten einer Firma darf nicht in Kurs und Depots laufen – der letzte Wert gilt weiter
+    this.g.faults?.report(`bewertung ${s.symbol}`, `innerer Wert ist keine Zahl (${v}) – der bisherige gilt weiter`);
+    return [s.fv, s.fair, s.last].find((x) => Number.isFinite(x) && x > 0) ?? v;
+  }
+
+  #rawValue(s, ctx) {
     // Anleihen am kurzen Zins mit Pfad; Rohstoffe, Dollar und Krypto an der nächsten Sitzung (unverändert gegenüber früher)
     if (s.kind && s.kind !== 'stock') return this.g.assets.value(s, { ...ctx, rateEff: (s.kind === 'bond' ? ctx.baseRate : ctx.nextRate ?? ctx.baseRate) ?? ctx.rateEff });
     const v = fundamentalValue(s, ctx);

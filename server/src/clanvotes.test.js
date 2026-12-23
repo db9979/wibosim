@@ -232,3 +232,47 @@ test('„Mein Tag“, Saisonende und Neustart: offene Abstimmung als Eintrag, Au
   assert.equal(v.status, 'abgebrochen');
   assert.match(inbox(b), /abgebrochen/);
 });
+
+test('Große Order: Stückeln am selben Handelstag umgeht die Abstimmung nicht, Verkäufe zählen einzeln', async () => {
+  const { ctx, g, lead, a, b, club, acc } = await fundClub('STK');
+  toContinuous(ctx);
+  const s = g.stocks.get('NVLT'), eq = () => g.equity(acc);
+  const qty = (share) => Math.floor((share * eq()) / (s.book.bestAsk() ?? s.last));
+  const buy = (share, o = {}) => g.placeOrder(lead, { symbol: 'NVLT', side: 'buy', type: 'market', account: 'fund', ack: true, qty: qty(share), ...o });
+  buy(0.1); step(ctx);
+  const done = acc.dayBuys.by.NVLT;
+  assert.ok(done > 0.08 * eq() && done < 0.11 * eq(), String(done));
+  // offene Orders zählen mit: Limit weit unter dem Markt, Kauf-Stopp über dem Markt (OCO nur einmal)
+  const lim = Math.round(s.last * 0.93);
+  const open = buy(0.05, { type: 'limit', price: lim });
+  assert.throws(() => buy(0.07), /Mit den heutigen Käufen und offenen Kauforders in NVLT.*Abstimmung „Große Order“ oder ordere höchstens \d+ Stück/);
+  g.cancelOrder(lead, open.id); step(ctx);
+  buy(0.05, { type: 'stop', trigger: Math.round(s.last * 1.12) });
+  assert.throws(() => buy(0.07), /heutigen Käufen/);
+  // anderer Wert: eigene Rechnung
+  const s2 = g.stocks.get('WBNK') ?? [...g.stocks.values()].find((x) => x.kind === 'stock' && x !== s);
+  g.placeOrder(lead, { symbol: s2.symbol, side: 'buy', type: 'market', account: 'fund', ack: true, qty: Math.floor((0.15 * eq()) / s2.last) });
+  g.ex.cancelAll(acc.id); step(ctx, 2);
+  // Verkäufe zählen einzeln und machen keinen Platz für neue Käufe
+  const held = acc.positions.NVLT.qty;
+  for (let i = 0; i < 3; i++) g.placeOrder(lead, { symbol: 'NVLT', side: 'sell', type: 'market', account: 'fund', ack: true, qty: Math.floor(held / 3) });
+  step(ctx, 2);
+  assert.ok((acc.positions.NVLT?.qty ?? 0) <= 2);
+  assert.throws(() => buy(0.15), /heutigen Käufen/);
+  // übersteht einen Neustart
+  g.flush(true);
+  assert.equal(JSON.parse(g.store.db.prepare('SELECT data FROM accounts WHERE id = ?').get(acc.id).data).dayBuys.by.NVLT, acc.dayBuys.by.NVLT);
+  // beschlossene Order: läuft trotz der heutigen Käufe und zählt nicht zur Tagessumme
+  const before = acc.dayBuys.by.NVLT, v = g.clubs.proposeVote(lead, club.id, { type: 'trade', symbol: 'NVLT', side: 'buy', pct: 40 });
+  g.clubs.castVote(lead, club.id, v.id, 'yes'); g.clubs.castVote(a, club.id, v.id, 'yes');
+  step(ctx, 12);
+  assert.ok((acc.positions.NVLT?.qty ?? 0) * s.last > 0.25 * eq(), 'beschlossen und gekauft');
+  assert.equal(acc.dayBuys.by.NVLT, before);
+  buy(0.05); step(ctx);
+  // neuer Handelstag: Summe beginnt von vorn
+  const d = g.day;
+  for (let i = 0; i < 400 && g.day === d; i++) step(ctx);
+  toContinuous(ctx);
+  assert.equal(g.clubs.fundBuysToday(acc, s), 0);
+  g.store.close();
+});

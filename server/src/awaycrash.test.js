@@ -77,7 +77,7 @@ test('Abgeschaltet oder ohne Verbindungen: nichts zu tun; Takt ruft mark() nur s
   assert.equal(g.exp.away.mark(), 0);
   assert.equal(p.awayLive, undefined);
   const src = fs.readFileSync(new URL('./game.js', import.meta.url), 'utf8');
-  assert.match(src, /tickCount % 300 === 0\) this\.exp\?\.away\?\.mark\(\)/);
+  assert.match(src, /tickCount % 300 === 0\) this\.faults\.run\(.abwesenheit., \(\) => this\.exp\?\.away\?\.mark\(\)/);
   const was = settings.game.expAway;
   settings.game.expAway = false;
   const g2 = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-awc-'))), sendTo: () => {}, isOnline: () => true });

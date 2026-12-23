@@ -49,7 +49,7 @@ const ADHOC_ST = { open: ['offen – die Zahlen entscheiden', ''], covered: ['vo
 const ADHOC_K = { leicht: 0.05, deutlich: 0.1, stark: 0.2 };
 /** eigener Anteil an der Firma (0…1) oder null */
 const myPct = (f) => (f.shares > 0 && f.mine ? (f.mine.shares ?? 0) / f.shares : null);
-const inDays = (d) => (d == null ? '' : d <= 0 ? 'heute' : d === 1 ? 'morgen' : `in ${int(d)} T.`);
+const inDays = (d) => (d == null ? '' : d < 0 ? 'überfällig' : d === 0 ? 'heute' : d === 1 ? 'morgen' : `in ${int(d)} T.`);
 
 /** Logo-Kachel (SVG) einer Firma aus dem Pool – auch bevor sie an der Börse ist */
 const markTile = (sym, name, o, size = 40) => `<svg class="tlogo firm-logo" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${markSvg(sym, name, o)}</svg>`;
@@ -467,7 +467,7 @@ function agmHtml(f, v) {
   const when = g.agmOpen ? `<p class="note">Die Hauptversammlung läuft: ${g.agmOpen.items.map((i) => esc(i.title)).join(', ')}. Abstimmen unter „Termine → Hauptversammlungen“.</p>`
     : f.agmYear?.held ? '<p class="small muted">In diesem Geschäftsjahr hat die Hauptversammlung schon getagt – neue Anträge gelten für die nächste (einmal je Geschäftsjahr, also nach vier Quartalsberichten).</p>'
     : g.agmHeld ? '<p class="small muted">In dieser Saison hat die Hauptversammlung schon getagt – neue Anträge gelten für die nächste Saison.</p>'
-      : cal ? `<p class="small"><b>Angesetzt: ${esc(dayLbl(cal.day, { wd: true, year: false }))}</b> (${inDays(cal.in)}). Bis dahin kann der Vorstand Anträge stellen; mit „Jetzt einberufen“ findet sie früher statt.</p>`
+      : cal ? `<p class="small"><b>Angesetzt: ${esc(dayLbl(cal.day, { wd: true, year: false }))}</b> (${inDays(cal.in)}). ${cal.in < 0 ? 'Die Einladung geht zum Beginn des nächsten Handelstags hinaus;' : 'Bis dahin kann der Vorstand Anträge stellen;'} mit „Jetzt einberufen“ findet sie früher statt.</p>`
         : '<p class="small muted">Den Termin setzt die Börse rechtzeitig an – frühestens ein Quartal nach der Erstnotiz, mit Vorlauf.</p>';
   return card('firmAgm', `Hauptversammlung <span class="muted small">${f.agmYear ? 'einmal je Geschäftsjahr' : 'einmal je Saison'}</span>`, `
     ${when}

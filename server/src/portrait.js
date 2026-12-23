@@ -23,6 +23,7 @@ import { KiSaver } from './kisave.js';
 import { revenueKind, REVENUE_LABEL } from './margins.js';
 import { factCard } from './steckbrief.js';   // Firmen-Steckbrief oben im Porträt
 import { offRender } from './offtext/index.js';
+import { seasonTradingDays } from './game/consts.js';
 
 export const P_FAZIT = 'prtFazit';
 const SAVE_KEY = 'prtFazit';
@@ -122,7 +123,7 @@ export class Portrait {
     const sym = s.symbol, f = s.fund ?? null;
     const sec = SECTORS[s.sector] ?? {};
     const delisted = s.delisted ? safe(() => g.delist.info(s)) : null;
-    const yearDays = Math.max(8, cfg.daysPerYear ?? 84), qDays = Math.max(2, cfg.quarterDays ?? 21), seasonDays = Math.max(1, cfg.seasonDays ?? 28);
+    const yearDays = Math.max(8, cfg.daysPerYear ?? 84), qDays = Math.max(2, cfg.quarterDays ?? 21), seasonDays = Math.max(1, seasonTradingDays(cfg));   // Spannen zählen Handelstage
     const endDay = delisted ? delisted.day ?? g.day : g.day;
 
     // ---------------- Kurs

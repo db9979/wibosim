@@ -15,7 +15,7 @@ import { illHtml, articleMotifPlan } from './art/ill.js';   // kleines Szenenbil
 import { firmPressArticle } from './art/motifspec.js';
 import { mio, sMio, LBL } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
-const inDays = (n) => (n <= 0 ? 'heute' : n === 1 ? 'morgen' : `in ${int(n)} T.`);
+const inDays = (n) => (n < 0 ? 'überfällig' : n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${int(n)} T.`);
 const COACH_MAX = 4;
 const LV_ICON = { warn: 'warn', hint: 'bulb', good: 'check' };
 const LV_TEXT = { warn: 'Warnung', hint: 'Hinweis', good: 'Gut' };

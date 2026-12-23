@@ -4114,8 +4114,9 @@ Clanleitung – wer damit unzufrieden ist, hat das Misstrauensvotum.
 - **Große Orders**: Fondsorders (alle Ordertypen, auch Abendhandel) über `fundVoteTradePct` = 20 % des Fondsvermögens
   lehnt die Börse ab, solange andere Anleger als der Ordernde Anteile halten: „Große Fondsorder: … starte im Clan-Fonds
   eine Abstimmung „Große Order““. Kleinere Orders und Fonds mit nur einem Anleger bleiben wie bisher. 0 schaltet die
-  Sperre ab. Bewusst je Order: Wer in mehreren kleinen Orders umschichtet, bleibt unter Aufsicht des Vorlaufhandels und
-  des Protokolls; eine Summengrenze je Tag würde auch normale Umschichtungen bremsen.
+  Sperre ab. Käufe desselben Werts am selben Handelstag zählen zusammen, offene Kauforders eingeschlossen (früher
+  je Order: fünf Orders zu 19 % brachten 93 % des Fonds in einen Wert, ohne Abstimmung). Was die Anleger beschlossen
+  haben, zählt nicht mit; Verkäufe zählen je Order, damit der Fonds aus einem fallenden Wert herauskommt.
 - **Mandat**: Mit weiteren Anlegern ändert die Clanleitung das Mandat nur noch per Abstimmung (`fundMandate` lehnt ab).
 - **Saisonende und Auflösung**: offene Abstimmungen werden abgebrochen, bevor der Fonds ausgezahlt wird.
 - **Protokoll und Meldungen**: Start und Ergebnis stehen im Protokoll der Fondsregeln (`c.fundLog`) und im Server-Log
@@ -5235,3 +5236,29 @@ Beträgen einige Euro in der Kasse ohne Ursache), und der geschätzte Jahresumsa
 Vierfache des gerundeten Quartalsumsatzes.
 
 Tests: `src/firmpersonal.test.js`, Paket-5-Tests in `src/firmroles.test.js` und `src/firmgov.test.js`.
+
+## 66. Gesamtprüfung, Paket A: Turbos am Ex-Tag, Liga, Haltefrist, Fondsorders, Bracket-Rest (2026-12-23)
+
+- **Turbos am Ex-Tag** (`derivatives.js exDividend`, aufgerufen aus `exchange.exDividend` vor dem Kursabschlag): Basispreis
+  und Schwelle sinken um den tatsächlichen Abschlag, bei Turbos auf den WIBO-10 um dessen Anteil am Index. Der innere Wert
+  bleibt gleich, ein Knock-out allein durch den Abschlag ist ausgeschlossen (Tiefstkurse von vor der Anpassung zählen
+  nicht gegen die neue Schwelle). Gerundet wird zugunsten der Halter. Optionsscheine bleiben unverändert, ihr Modell zieht
+  erwartete Dividenden schon ab. Gemessen über Nacht (Echtzeit, 96 Ex-Tage aus zwölf Läufen, Abstand 3–12 %, Dividende im
+  Mittel 0,84 %, Auflauf auf ein volles Quartal gesetzt): vorher Short +11,3 % ± 1,8 und Long −13,8 % ± 1,7, jetzt Short
+  −1,5 % ± 1,5 und Long −1,2 % ± 1,4; gewöhnliche Nächte −0,3 % und −1,5 %.
+  Offen: Im ersten Quartal einer frischen Welt ist die Dividende erst anteilig im inneren Wert aufgelaufen
+  (`divAccStart` = Starttag). Der Kurs holt den ersten Abschlag deshalb bis zur Eröffnung weitgehend auf (90 % bei
+  Ex-Tagen bis Tag 12). Betrifft Aktie und Turbo Long, einmalig je Welt; wer hier misst, muss das herausrechnen.
+- **Bracket**: Löst Stopp oder Ziel aus, während die Einstiegsorder erst teilweise ausgeführt ist, wird deren Rest
+  gestrichen, mit Meldung. Vorher blieb der Rest im Buch und baute nach dem Ausstieg eine neue, ungesicherte Position auf.
+- **Liga** (`progress.js #leagueZone`): Auf- und Abstieg nur unter Spielern mit mindestens `minTradesRanked` Trades; auch die
+  Zahl der Auf- und Absteiger richtet sich nach ihnen. Untätige behalten ihre Stufe und stehen ohne Platz unter der
+  Tabelle. Vorher schützten Untätige mit 0 % in Verlustsaisons sich selbst und schoben Aktive in den Abstieg.
+- **Haltefrist und andere Fristen „eine Saison“** (`game/consts.js seasonTradingDays`): `seasonDays` zählt in Echtzeit
+  Kalendertage. Haltefrist der Gründer, Sperre von Logos und Saisonspanne im Porträt rechnen jetzt mit 63 statt 91
+  Handelstagen. Laufende zu lange Fristen werden beim Laden gekürzt, nie verlängert.
+- **Fondsorders**: siehe Abschnitt 55.2 (Käufe je Wert und Handelstag zusammen).
+- **Hauptversammlung einer Spielerfirma** findet am angekündigten Tag statt, unabhängig von `agmMaxOpen`; ein Termin nach
+  dem Saisonende bleibt bestehen.
+
+Tests: `turboexdiv`, `bracketrest`, `ligawertung`, `haltefrist`, `hvtermin`, `clanvotes`, `hilfezahlen`.

@@ -8154,8 +8154,8 @@ header.top[data-fx-sky="weekend"]::before { background: repeating-linear-gradien
 @keyframes fx-spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) { .fx-cheer-host { top: calc(var(--hdr-h, 52px) + 6px); } .fx-cheer { grid-template-columns: 60px minmax(0, 1fr) auto; } .fx-cheer-pic, .fx-cheer-art { width: 60px; height: 60px; } }
 
-/* Erzeugte Abzeichen im Reiter „Erfolge“ */
-.bdg { display: block; flex: none; }
+/* Erzeugte Abzeichen im Reiter „Erfolge“ (svg.bdg; die runden Abzeichen aus badges.js sind span.bdg) */
+svg.bdg { display: block; flex: none; }
 .ach .ach-art.bdg-card { width: 56px; height: 56px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .28)); transition: transform .25s ease; }
 .ach.on:hover .ach-art.bdg-card { transform: translateY(-2px) rotate(-3deg) scale(1.04); }
 .pg-ach-i.bdg-slot { filter: none; opacity: 1; }

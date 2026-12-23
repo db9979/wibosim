@@ -148,7 +148,7 @@ export function createNet({ game, hub }) {
     if (stopped) return;
     const t0 = performance.now();
     try {
-      game.tick();
+      try { game.tick(); } finally { metrics.tickErrors += game.faults.take(); }   // auch abgesicherte Nebenmodule (faults.js)
       // Marktdaten für alle Clients (die Liste der Einzelumsätze schickt der Client nicht mehr mit: kein Abnehmer, bei 60 Aktien ~20 KB je Takt)
       // Delta-Takt (netdelta.js): einmal kodiert; ausgehandelte Clients bekommen nur Änderungen, alte die volle Liste
       mkFeed.next(game.marketView());

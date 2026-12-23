@@ -23,7 +23,7 @@
 // mit Mindestanteil schlägt ein Mitglied als neue Clanleitung und Fondsmanager vor). Gebühren sind Spieleinstellungen,
 // keine Fondsregel – darüber wird nicht abgestimmt. Quorum fundVoteQuorum, einfache Mehrheit der abgegebenen Stimmen,
 // Laufzeit fundVoteHours Spielstunden oder bis das Ergebnis feststeht, je Art eine offene Abstimmung, danach Wartezeit.
-// Fondsorders über fundVoteTradePct % des Fondsvermögens lehnt die Börse ohne angenommene Abstimmung ab, sobald andere
+// Fondsorders über fundVoteTradePct % des Fondsvermögens (Käufe je Wert und Handelstag zusammen) lehnt die Börse ohne angenommene Abstimmung ab, sobald andere
 // Anleger Anteile halten; mit weiteren Anlegern ändert sich auch das Mandat nur per Abstimmung.
 import { cleanText, fmt, r2, uid } from './util.js';
 import { equityOf } from './accounts.js';
@@ -79,6 +79,9 @@ export const VOTE_TYPES = {
 const VOTES_KEEP = 12;   // beendete Abstimmungen je Clan
 /** Prozent ohne überflüssige Nachkommastellen: 10 statt 10,00 */
 const pc = (x) => fmt(x).replace(/,00$/, '');
+
+/** Buchungsarten, mit denen ein Fonds über die Börse kauft */
+const FUND_BUYS = new Set(['trade', 'auction', 'evening']);
 
 export class Clubs {
   constructor(g, saved) {
@@ -378,6 +381,7 @@ export class Clubs {
 
   /** Ausführung im eigenen Hauptdepot (game.recordFill): für die Prüfung auf Vorlaufhandel merken, nur bei Fondsmanagern */
   noteFill(f) {
+    if (f && f.account !== f.owner && f.side === 'buy') this.#noteFundBuy(f);
     if (!f || f.account !== f.owner || (f.side !== 'buy' && f.side !== 'sell') || !this.g.stocks.has(f.symbol)) return;
     if (!(this.#frontFrac() > 0)) return;
     const c = this.clubOf(f.owner);
@@ -415,12 +419,56 @@ export class Clubs {
       const fundEq = Math.max(0, g.equity(acc));
       const unit = px > 0 ? px : s.last;
       const value = qty * unit;
+      // Käufe desselben Werts am selben Handelstag zählen zusammen (samt offener Orders), sonst ließe sich die Abstimmung durch
+      // Stückeln umgehen. Verkäufe zählen je Order: Aus einem fallenden Wert muss der Fonds jederzeit herauskommen.
+      const prior = side === 'buy' ? this.fundBuysToday(acc, s) : 0;
+      if (prior > 0 && fundEq > 0 && value + prior > lim * fundEq + 1e-6) {
+        const n = Math.max(0, Math.floor((lim * fundEq - prior) / Math.max(1e-9, unit)));
+        throw new Error(`Große Fondsorder: Mit den heutigen Käufen und offenen Kauforders in ${s.symbol} (${fmt(prior)} €) wären es ${fmt(value + prior)} €, das sind ${fmt(((value + prior) / fundEq) * 100)} % des Fondsvermögens. Über ${pc(lim * 100)} % je Wert und Handelstag (${fmt(lim * fundEq)} €) entscheiden die Anleger – starte im Clan-Fonds eine Abstimmung „Große Order“${n > 0 ? ` oder ordere höchstens ${n} Stück` : ''}.`);
+      }
       if (fundEq > 0 && value > lim * fundEq + 1e-6) {
         const n = Math.floor((lim * fundEq) / Math.max(1e-9, unit));
         throw new Error(`Große Fondsorder: ${fmt(value)} € sind ${fmt((value / fundEq) * 100)} % des Fondsvermögens. Über ${pc(lim * 100)} % (${fmt(lim * fundEq)} €) entscheiden die Anleger – starte im Clan-Fonds eine Abstimmung „Große Order“${n > 0 ? ` oder ordere höchstens ${n} Stück` : ''}.`);
       }
     }
     return c;
+  }
+
+  /**
+   * Käufe eines Fonds in einem Wert am laufenden Handelstag in €: ausgeführt (acc.dayBuys) plus offene Kauforders. Was die
+   * Anleger beschlossen haben (acc.votedQty, Stück), zählt nicht mit.
+   */
+  fundBuysToday(acc, s) {
+    let qty = 0, val = 0;
+    const cond = new Map();   // OCO: nur eines der Beine wird ausgeführt
+    const add = (n, px) => { qty += n; val += n * (px > 0 ? px : s.last); };
+    for (const o of s.book.openOrdersOf(acc.id)) if (o.side === 'buy') add(o.qty - o.filled, o.price);
+    for (const c of this.g.ex.condOrders) {
+      if (c.accountId !== acc.id || c.symbol !== s.symbol || c.side !== 'buy') continue;
+      const x = { n: c.qty, px: this.g.ex.condTrigger(c) }, k = c.oco ?? c.id, was = cond.get(k);
+      if (!was || x.n * x.px > was.n * was.px) cond.set(k, x);
+    }
+    for (const x of cond.values()) add(x.n, x.px);
+    const voted = Math.min(qty, acc.votedQty?.[s.symbol] ?? 0);
+    if (voted > 0) val -= val * (voted / qty);
+    else if (acc.votedQty?.[s.symbol]) delete acc.votedQty[s.symbol];   // beschlossene Order nicht mehr offen
+    return val + (acc.dayBuys?.day === this.g.day ? acc.dayBuys.by[s.symbol] ?? 0 : 0);
+  }
+
+  /** Ausgeführter Fondskauf (game.recordFill): Tagessumme je Wert für die 20-%-Abstimmung */
+  #noteFundBuy(f) {
+    const acc = this.g.battleAccounts.get(f.account);
+    if (acc?.kind !== 'fund' || !FUND_BUYS.has(f.kind)) return;
+    let n = f.qty;
+    const voted = acc.votedQty?.[f.symbol] ?? 0;
+    if (voted > 0) {
+      const k = Math.min(voted, n);
+      n -= k;
+      if (voted - k > 0) acc.votedQty[f.symbol] = voted - k; else delete acc.votedQty[f.symbol];
+    }
+    if (!(n > 0)) return;
+    if (acc.dayBuys?.day !== this.g.day) acc.dayBuys = { day: this.g.day, by: {} };
+    acc.dayBuys.by[f.symbol] = r2((acc.dayBuys.by[f.symbol] ?? 0) + n * f.price);
   }
 
   /** Nach dem Platzieren einer Fondsorder: Vorlaufhandel prüfen (melden, nicht ablehnen), Fondsorders je Manager zählen */
@@ -718,6 +766,7 @@ export class Clubs {
     if (side === 'sell') qty = Math.min(qty, Math.max(0, Math.floor(acc.positions?.[s.symbol]?.qty ?? 0)));
     if (!(qty >= 1)) throw new Error(side === 'buy' ? 'zu wenig freie Liquidität' : `der Fonds hält keine ${s.symbol} mehr`);
     this.#approved = { acc: acc.id, symbol: s.symbol, side, qty };
+    if (side === 'buy') (acc.votedQty ??= {})[s.symbol] = (acc.votedQty?.[s.symbol] ?? 0) + qty;   // zählt nicht zur Tagessumme (fundBuysToday)
     try {
       g.placeOrder(p, { symbol: s.symbol, side, type: 'market', qty, account: 'fund' });
     } finally { this.#approved = null; }

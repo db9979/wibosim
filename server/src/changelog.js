@@ -2,6 +2,18 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.257.0', date: '2026-12-23', title: 'Fehler behoben, Regeln und Hilfe klargestellt', items: [
+    { type: 'fix', text: 'Turbos: Am Ex-Tag sinken Basispreis und Knock-out-Schwelle um die Dividende. Short gewinnt den Abschlag nicht mehr planbar über Nacht, Long verliert ihn nicht mehr.' },
+    { type: 'fix', text: 'Order mit Stop-Loss und Ziel: Löst eines davon aus, bevor die Order ganz ausgeführt ist, wird der Rest gestrichen und gemeldet. Vorher konnte er ungeschützt im Depot landen.' },
+    { type: 'besser', text: 'Liga: Auf- und Abstieg gelten nur noch für gewertete Spieler. Wer zu wenig handelt, behält seine Stufe und steht unter der Tabelle.' },
+    { type: 'fix', text: 'Haltefrist der Gründer: Eine Saison sind 63 Handelstage. Laufende Fristen, die zu lang angesetzt waren, werden gekürzt.' },
+    { type: 'fix', text: 'Hauptversammlung: Sie tagt am angekündigten Tag. Ein verpasster Termin steht als überfällig da und nicht mehr als heute.' },
+    { type: 'besser', text: 'Clan-Fonds: Für die Abstimmung über große Orders zählen alle Käufe desselben Werts am selben Handelstag zusammen. Verkäufe zählen weiter einzeln.' },
+    { type: 'fix', text: 'Geld zwischen dir und deiner Firma, Firmenanleihen und weiteren Kassen wird jetzt in einem Schritt gespeichert. Ein Stromausfall kann nichts mehr halb verbuchen.' },
+    { type: 'besser', text: 'Fällt ein Nebenteil des Spiels aus, laufen Handel und Speichern weiter. Falsche Passwörter beim Ändern des Passworts werden gezählt und bremsen wie beim Anmelden.' },
+    { type: 'fix', text: 'Fehlerbericht: Der Screenshot ist wieder lesbar. Abzeichen in Listen sind wieder rund.' },
+    { type: 'besser', text: 'Hilfe und Glossar an vielen Stellen an die tatsächlichen Regeln und Zahlen angepasst.' },
+  ] },
   { version: '0.256.0', date: '2026-12-23', title: 'Oberfläche und Handy aufgeräumt', items: [
     { type: 'besser', text: 'Mein Tag: je Depotwert eine Zeile, nur die größte Bewegung ist aufgeklappt. Markt heute steht weiter oben, die Seite ist am Handy etwa halb so lang.' },
     { type: 'besser', text: 'Kopfzeile: Börsenphase und Countdown werden nie mehr abgeschnitten. Saison und Wahl erscheinen erst auf breiten Bildschirmen. Am Handy entfällt die eigene Namenszeile.' },

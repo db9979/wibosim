@@ -307,10 +307,10 @@ function rankModel(g, p, now) {
   try {
     const lg = g.prog.league(p);
     const j = lg.table.findIndex((r) => r.me);
-    if (j >= 0) {
-      const nb = (r) => (r ? { pos: r.pos, name: String(r.name).slice(0, 24), ret: r2(r.returnPct) } : null);
+    if (j >= 0 && lg.table[j].pos) {   // ohne Mindestzahl an Trades kein Platz in der Liga
+      const nb = (r) => (r?.pos ? { pos: r.pos, name: String(r.name).slice(0, 24), ret: r2(r.returnPct) } : null);
       out.league = {
-        tier: lg.tier, group: lg.group ?? null, pos: lg.table[j].pos, n: lg.table.length, promote: lg.promote ?? 0, relegate: lg.relegate ?? 0,
+        tier: lg.tier, group: lg.group ?? null, pos: lg.table[j].pos, n: lg.rated, promote: lg.promote ?? 0, relegate: lg.relegate ?? 0,
         mine: r2(lg.table[j].returnPct), above: nb(lg.table[j - 1]), below: nb(lg.table[j + 1]),
       };
     }

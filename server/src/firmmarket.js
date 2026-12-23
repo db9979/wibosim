@@ -19,6 +19,7 @@ import { fixedDirty } from './mktbonds.js';
 /** Einmalbetrag (W$) an den Staatshaushalt, in Mrd. W$ (government.applyOneOff) */
 function govOneOff(g, real) { g.gov?.applyOneOff?.(real / 1e9, 'subs'); }
 import { clamp, fmt, gauss, r2, rnd, uid, plural } from './util.js';
+import { finiteOr } from './faults.js';
 import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating → Förderung
 import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Anleihen mit Erlös und Rückzahlung
 import { effCash } from './fundamentals.js';
@@ -460,7 +461,7 @@ export function topUp(F, p, o = {}) {
   s.shares += n;
   g.credit.onCapitalIncrease(s, real);
   F.cashNote?.(pf, 'kapital', real);
-  s.last = s.prevClose = s.close = Math.max(0.01, s.fund.bs.eq / s.shares);
+  s.last = s.prevClose = s.close = Math.max(0.01, finiteOr(s.fund.bs.eq / s.shares, s.last));
   p.cash -= amount;
   g.recordFill({ ts: g.clock.now(), owner: p.id, account: p.id, symbol: pf.symbol, side: 'join', qty: 0, price: 0, fee: 0, realized: 0, kind: 'firm', cash: -amount });
   g.markDirty(p);

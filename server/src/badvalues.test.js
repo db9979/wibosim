@@ -36,10 +36,10 @@ test('Jede Aktion lehnt solche Werte ab, bevor sie etwas ändert', async () => {
   }
 });
 
-test('Takt: scheitert ein Schritt, wird trotzdem gespeichert und der Fehler gemeldet', async () => {
+test('Takt: scheitert ein Kernschritt, wird trotzdem gespeichert und der Fehler gemeldet', async () => {
   const g = mkGame();
   const p = await addPlayer(g, 'Alpha');
-  g.bat.tick = () => { throw new Error('Testfehler'); };
+  g.ex.tick = () => { throw new Error('Testfehler'); };
   p.cash = 4711; g.markDirty(p);
   assert.throws(() => g.tick(), /Testfehler/);
   g.store.close();
@@ -50,7 +50,7 @@ test('Takt: scheitert ein Schritt, wird trotzdem gespeichert und der Fehler geme
 test('flush: scheitert das Zusammenstellen des Spielstands, bleiben offene Buchungen erhalten', async () => {
   const g = mkGame();
   g.flush(true);
-  g.pendingFills.push({ marke: 1 });
+  g.pendingFills.push({ ts: 1, season: 1, owner: 'a', account: 'a', symbol: 'NVLT', side: 'buy', qty: 1, price: 10, fee: 0, realized: 0 });
   const orig = g.metaSnapshot;
   g.metaSnapshot = () => { throw new Error('Testfehler'); };
   assert.throws(() => g.flush(true), /Testfehler/);

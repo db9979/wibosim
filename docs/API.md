@@ -167,7 +167,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 
 **quests**: `{daily[{id, kind, n, xp, text, progress, done}], weekly[...], xp, level, levelFrom, levelTo}`
 
-**league**: `{tier, tierIndex, group, tiers[], size, promote, relegate, table[{pos, name, returnPct, trades, me, level}]}`
+**league**: `{tier, tierIndex, group, tiers[], size, rated, minTrades, promote, relegate, table[{pos, name, returnPct, trades, me, level, idle?}]}` – `size` = Mitglieder der Gruppe, `rated` = davon gewertet (mindestens `minTrades` Trades). Ungewertete stehen hinter den Gewerteten mit `pos: null, idle: true` und steigen weder auf noch ab
 
 **leaderboard**: Saisonwertung nach latenter Steuer – `equity[].equity`, `returnPct` und `scorePct` rechnen mit
 `game.rankEquity` (Depotwert minus `tax.latent`, Schwankungsabzug aus den Tagesschlüssen vor Steuer); `day[]`/`week[]`

@@ -6,6 +6,7 @@
 // Die festen Startfirmen behalten ihre handgezeichneten Marken (logos.js) und tauchen hier nicht auf.
 import { POOL_KEYS, POOL_SECTOR, isPoolKey } from '../public/js/logopool.js';
 import { SECTORS } from './world.js';
+import { seasonTradingDays } from './game/consts.js';
 
 /** Deterministischer Hash (FNV-1a) – die Auswahl ist reproduzierbar, aber gut gestreut */
 function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -20,13 +21,16 @@ export class MarkPool {
     this.locked = { ...(s.locked ?? {}) };
     /** Schlüssel → Symbol der letzten Firma (für die Admin-Übersicht) */
     this.last = { ...(s.last ?? {}) };
+    // ältere Stände (ohne v) zählten die Saison der Sperre in Kalendertagen: um den Unterschied kürzen
+    const cfg = g.cfg ?? {}, extra = saved && !s.v && !(Number(cfg.markLockDays) > 0) ? Math.max(0, (Number(cfg.seasonDays) || 0) - seasonTradingDays(cfg)) : 0;
+    if (extra) for (const k of Object.keys(this.locked)) this.locked[k] -= extra;
     // unbekannte Schlüssel (z. B. aus einer neueren Version) nicht weiterführen
     for (const [sym, k] of Object.entries(this.bySym)) if (!isPoolKey(k)) delete this.bySym[sym];
   }
-  snapshot() { return { bySym: this.bySym, locked: this.locked, last: this.last }; }
+  snapshot() { return { bySym: this.bySym, locked: this.locked, last: this.last, v: 2 }; }
 
   /** Sperrzeit in Handelstagen (0 in den Einstellungen = eine Saison) */
-  get lockDays() { const c = this.g.cfg; return Math.max(0, Math.round(Number(c.markLockDays) || Number(c.seasonDays) || 0)); }
+  get lockDays() { const c = this.g.cfg; return Math.max(0, Math.round(Number(c.markLockDays) || seasonTradingDays(c))); }
   get day() { return this.g.day ?? 0; }
 
   /** Schlüssel → Symbol, das die Marke gerade trägt */

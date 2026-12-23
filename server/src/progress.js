@@ -546,17 +546,23 @@ export class Progress {
   leaderboard() { return this.board ?? this.refresh(); }
   rankOf(pid) { return this.ranks.get(pid) ?? null; }
 
-  /** eigene Liga: Gruppe mit Tabelle, Auf-/Abstiegszonen */
+  /** Auf- und Abstiegszone nach der Zahl der gewerteten Spieler in der Gruppe */
+  #leagueZone(n) { return n >= 10 ? 5 : n >= 6 ? 2 : 0; }
+
+  /**
+   * eigene Liga: Gruppe mit Tabelle, Auf-/Abstiegszonen. Platz und Zonen gibt es nur für gewertete Spieler (ab
+   * minTradesRanked Trades); die übrigen stehen darunter ohne Platz (pos null, idle) und behalten ihre Stufe.
+   */
   league(p) {
     if (!this.rows) this.refresh();
     const lg = p.league ?? { tier: 0, group: 1 };
     const members = this.rows.filter((r) => r.league?.tier === lg.tier && r.league?.group === lg.group && !r.outside).sort((a, b) => this.#key(b) - this.#key(a) || b.returnPct - a.returnPct);
-    const n = members.length;
-    const zone = n >= 10 ? 5 : n >= 6 ? 2 : 0;
+    const rated = members.filter((r) => r.ranked), idle = members.filter((r) => !r.ranked);
+    const zone = this.#leagueZone(rated.length);
     return {
       tier: TIERS[lg.tier], tierIndex: lg.tier, group: lg.group, tiers: TIERS, size: this.g.cfg.leagueSize,
-      promote: lg.tier < TIERS.length - 1 ? zone : 0, relegate: lg.tier > 0 ? zone : 0, risk: this.riskOn(),
-      table: members.map((r, i) => ({ pos: i + 1, name: r.name, bot: !!r.bot, agent: !!r.agent, returnPct: r.returnPct, scorePct: r.scorePct, trades: r.trades, me: r.id === p.id, level: r.level })),
+      promote: lg.tier < TIERS.length - 1 ? zone : 0, relegate: lg.tier > 0 ? zone : 0, risk: this.riskOn(), rated: rated.length, minTrades: this.g.cfg.minTradesRanked,
+      table: [...rated, ...idle].map((r, i) => ({ pos: r.ranked ? i + 1 : null, ...(r.ranked ? {} : { idle: true }), name: r.name, bot: !!r.bot, agent: !!r.agent, returnPct: r.returnPct, scorePct: r.scorePct, trades: r.trades, me: r.id === p.id, level: r.level })),
     };
   }
 
@@ -608,16 +614,20 @@ export class Progress {
     for (const list of groups.values()) {
       const key = (p) => { const rc = recaps.get(p.id); return (this.riskOn() ? rc?.scorePct : rc?.returnPct) ?? 0; };
       list.sort((a, b) => key(b) - key(a) || (recaps.get(b.id)?.returnPct ?? 0) - (recaps.get(a.id)?.returnPct ?? 0));
-      const zone = list.length >= 10 ? 5 : list.length >= 6 ? 2 : 0;
-      list.forEach((p, i) => {
+      // nur gewertete Spieler (Mindestzahl an Trades wie in der Rangliste) steigen auf oder ab; die übrigen behalten ihre Stufe
+      const isRated = (p) => (p.trades ?? 0) >= this.g.cfg.minTradesRanked;
+      const rated = list.filter(isRated), n = rated.length;
+      const zone = this.#leagueZone(n);
+      [...rated, ...list.filter((p) => !isRated(p))].forEach((p, i) => {
         const t = p.league?.tier ?? 0;
+        const inTable = i < n;
         let nt = t;
-        if (i < zone && t < TIERS.length - 1) nt = t + 1;
-        else if (i >= list.length - zone && t > 0) nt = t - 1;
+        if (inTable && i < zone && t < TIERS.length - 1) nt = t + 1;
+        else if (inTable && i >= n - zone && t > 0) nt = t - 1;
         newTier.set(p.id, nt);
         const rc = recaps.get(p.id);
         if (rc) rc.leagueChange = nt > t ? 'Aufstieg' : nt < t ? 'Abstieg' : 'Klassenerhalt';
-        if (rc) Object.assign(rc, { newTier: TIERS[nt], tierIndex: t, leaguePos: i + 1, leagueN: list.length });   // Platz in der Gruppe (career.js)
+        if (rc) Object.assign(rc, { newTier: TIERS[nt], tierIndex: t, leaguePos: inTable ? i + 1 : null, leagueN: n });   // Platz in der Gruppe (career.js)
       });
     }
     // neu gruppieren: zufällig innerhalb der Stufe

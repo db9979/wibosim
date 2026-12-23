@@ -4,6 +4,8 @@
 
 /** Bucht eine Ausführung. signedQty > 0 = Kauf, < 0 = Verkauf. Gibt die realisierte Brutto-G/V (vor Gebühren) zurück; 0 beim Eröffnen. */
 export function applyFill(acc, symbol, signedQty, price, fee) {
+  // vor der ersten Änderung: Eine Zahl, die keine ist, machte Bargeld und Bestand dauerhaft unbrauchbar
+  if (!Number.isFinite(signedQty) || !Number.isFinite(price) || !Number.isFinite(fee)) throw new Error(`Buchung ${symbol} abgelehnt: Stück ${signedQty}, Preis ${price}, Gebühr ${fee}`);
   const pos = (acc.positions[symbol] ??= { qty: 0, avgCost: 0 });
   let realized = 0;
   if (pos.qty === 0 || Math.sign(pos.qty) === Math.sign(signedQty)) {

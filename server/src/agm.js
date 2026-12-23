@@ -91,8 +91,15 @@ export class Agm {
     // Spielerfirmen mit angekündigtem Termin (firm.js agmReady): erst ab dem Tag, den die Gründergruppe kennt
     const todo = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && this.state.held[s.symbol] !== n && !this.open.some((m) => m.symbol === s.symbol) && (!s.firm || g.firm?.agmReady?.(s) !== false));
     if (!todo.length) return;
+    // Spielerfirmen am angekündigten Tag: vor der Auslosung und ohne Platzbegrenzung – der Termin steht in der Einladung
+    for (let i = todo.length - 1; i >= 0; i--) {
+      const s = todo[i];
+      if (!s.firm || !g.firm?.agmIsDue?.(s)) continue;
+      todo.splice(i, 1);
+      try { this.announce(s); } catch (e) { console.warn('[hv]', e.message); }
+    }
     const perDay = Math.max(1, Math.ceil([...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted).length / Math.max(1, cfg.seasonDays * 0.7)));
-    const slots = Math.max(0, cfg.agmMaxOpen - this.open.length);
+    const slots = Math.max(0, cfg.agmMaxOpen - this.open.filter((m) => !g.stocks.get(m.symbol)?.firm).length);
     for (let i = 0; i < Math.min(perDay, slots) && todo.length; i++) {
       const s = todo.splice(Math.floor(Math.random() * todo.length), 1)[0];
       try { this.announce(s); } catch (e) { console.warn('[hv]', e.message); }

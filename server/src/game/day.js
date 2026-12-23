@@ -95,10 +95,10 @@ function newDay(g, st) {
   g.ex.onNewDay();
   g.econ.newDay();
   try { g.derivs.onNewDay(); } catch (e) { console.warn('[hebel]', e.message); }
-  g.gov.newDay();
-  g.pol.newDay();
+  g.faults.run('regierung', () => g.gov.newDay());
+  g.faults.run('politik', () => g.pol.newDay());
   try { g.pop.newDay(); } catch (e) { console.warn('[bevoelkerung]', e.message); }
-  g.prog.newDay();
+  g.faults.run('fortschritt', () => g.prog.newDay());
   try { g.ipo.newDay(); } catch (e) { console.warn('[ipo]', e.message); }
   try { g.scIndex?.day(); } catch (e) { console.warn('[einkaufsindex]', e.message); }   // Einkaufsindizes vor dem Firmentakt (scindex.js)
   try { g.firm.newDay(); } catch (e) { console.warn('[firma]', e.message); }   // Spielerfirmen: Startup-Zahlen, Splits, Ende
@@ -198,7 +198,7 @@ function closeDayRest(g, now) {
   }
   try { trackCash(g); } catch (e) { console.warn('[kaufkraft]', e.message); }   // Schlüsse in Folge mit viel Bargeld (Coach-Hinweis)
   try { g.offtext?.kontext?.tagesschluss(g); } catch (e) { console.warn('[offtext/kontext]', e.message); }   // nur beobachten: Index, Serien, Ereignisse (offtext/kontext.js)
-  g.prog.dayClose();
+  g.faults.run('fortschritt', () => g.prog.dayClose());
   try { g.review.dayClose(); } catch (e) { console.warn('[saisonrückblick]', e.message); }
   try { g.career?.dayClose(); } catch (e) { console.warn('[karriere]', e.message); }   // Hinweis vor Saisonende (career.js)
   try { g.coach.dayClose(); } catch (e) { console.warn('[coach]', e.message); }

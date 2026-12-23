@@ -23,6 +23,9 @@ export const bumpOrderId = (n) => { if (n >= nextOrderId) nextOrderId = n + 1; }
  *   Risikoprüfung je Teilausführung; mit dry = true nur prüfen, ohne die Menge als ausgeführt vorzumerken (Fill-or-Kill)
  */
 
+/** Preis und Stückzahl sind Zahlen (NaN im Buch zöge Kurs und Auktion mit) @param {any} o */
+const sane = (o) => Number.isFinite(o.qty) && Number.isFinite(o.filled) && (o.type !== 'limit' || Number.isFinite(o.price));
+
 export class OrderBook {
   /** @param {string} symbol */
   constructor(symbol) {
@@ -58,6 +61,7 @@ export class OrderBook {
    */
   submit(o, { canFill = () => true, lo = 0, hi = Infinity } = {}) {
     const order = OrderBook.make({ ...o, symbol: this.symbol });
+    if (!sane(order)) { order.status = 'cancelled'; return { order, trades: [], stopped: false, stopPx: null }; }
     const trades = [];
     let stopped = false, uncovered = false, stopPx = null;
     const book = order.side === 'buy' ? this.asks : this.bids;
@@ -104,13 +108,15 @@ export class OrderBook {
   /** Order ohne Ausführung ins Buch legen (Auktions-Aufrufphase, Wiederherstellung nach Neustart) */
   addResting(o) {
     const order = OrderBook.make({ ...o, symbol: this.symbol });
+    if (!sane(order)) { order.status = 'cancelled'; return order; }
     this.#rest(order);
     return order;
   }
 
   /**
    * Indikativer Auktionspreis: maximales ausführbares Volumen, dann kleinster Überhang,
-   * dann Marktdruck, dann Nähe zum Referenzpreis.
+   * dann Nähe zum Referenzpreis. Die Richtung des Überhangs (Marktdruck) entscheidet nicht mit – einfacher als an der
+   * echten Börse; das ausgeführte Volumen ist davon unberührt.
    * @param {number} ref
    */
   indicative(ref) {
@@ -130,7 +136,6 @@ export class OrderBook {
         || (Math.abs(cand.surplus) === Math.abs(best.surplus) && Math.abs(p - ref) < Math.abs(best.price - ref))))) best = cand;
     }
     if (!best || best.volume <= 0) return null;
-    // gleiches Volumen und gleicher Überhang über eine Preisspanne → Referenzpreis, falls innerhalb
     return best;
   }
 

@@ -262,7 +262,7 @@ function tasksModel(g, p, now, memo) {
     battle = { opp: String(opp).slice(0, 24), mine: Math.round(mine * 10) / 10, theirs: Math.round(theirs * 10) / 10, ends: Number.isFinite(v.endsAt) ? when(v.endsAt, now, tz) : '' };
   }
   return {
-    level: q.level, tier: lg.tier, pos, n: lg.table.length, promote: lg.promote, change: pos && prev ? prev - pos : null,
+    level: q.level, tier: lg.tier, pos, n: lg.rated, promote: lg.promote, change: pos && prev ? prev - pos : null,
     minTrades: g.cfg.minTradesRanked,
     quests: q.daily.slice(0, 4).map((x) => ({ text: String(x.text).slice(0, 80), n: x.n ?? 1, progress: Math.min(x.n ?? 1, x.progress ?? 0), done: !!x.done, xp: x.xp ?? 0 })),
     battle,
@@ -429,7 +429,7 @@ function eveningModel(g, p, now, memo) {
     const lg = g.prog.league(p);
     const posn = lg.table.find((r) => r.me)?.pos ?? null;
     const prev = memo?.(posn) ?? null;
-    league = { tier: lg.tier, pos: posn, n: lg.table.length, change: posn && prev ? prev - posn : null };
+    league = { tier: lg.tier, pos: posn, n: lg.rated, change: posn && prev ? prev - posn : null };
   } catch { league = null; }
   let idxCh = null;
   try { idxCh = Math.round(g.index().change * 100) / 100; } catch { idxCh = null; }

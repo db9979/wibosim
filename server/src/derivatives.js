@@ -768,8 +768,9 @@ export class Derivs {
     const S = this.spot(u);
     let lo = S, hi = S;
     if (u !== IDX) {
+      const from = Math.max(since, this.koFrom?.get(u) ?? 0);   // nach einem Ex-Tag nur Umsätze nach dem Abschlag
       for (const t of this.g.stocks.get(u)?.tape ?? []) {
-        if (t.ts <= since) break;
+        if (t.ts <= from) break;
         if (t.price < lo) lo = t.price;
         if (t.price > hi) hi = t.price;
       }
@@ -1000,6 +1001,44 @@ export class Derivs {
     }
     if (this.vol[u]?.last > 0) this.vol[u].last *= f;   // realisierte Schwankung: der Sprung ist keine Kursbewegung
     for (const [k, e] of this.touches) if (k.endsWith(`\t${u}`)) e.ref *= f;   // Referenzkurse der Schutzfrist ebenso
+    if (n) g.metaDirty = true;
+    return n;
+  }
+
+  /**
+   * Ex-Tag im Basiswert (exchange.exDividend, unmittelbar VOR dem Abschlag): Der Kurs fällt gleich um `drop` €, ohne dass
+   * die Firma an Wert verliert. Turbos werden wie beim Emittenten angepasst: Basispreis und Knock-out-Schwelle sinken um
+   * denselben Betrag, beim WIBO-10 um den Anteil der Aktie am Index. Abstand zur Schwelle und Wert bleiben gleich – sonst
+   * gewänne „Short“ den Abschlag planbar über Nacht und „Long“ verlöre ihn. Optionsscheine bleiben, wie sie sind: Dort ist
+   * die Dividende im Preis berücksichtigt (divUntil).
+   */
+  exDividend(s, drop, label = 'Dividende') {
+    const g = this.g;
+    if (!(drop > 0)) return 0;
+    // Schwellen, die schon vor dem Abschlag berührt wurden, noch mit den alten Kursen abrechnen …
+    if (this.#koPhase(s.symbol) === 'live') this.#checkKnockouts(false);
+    // … danach zählen nur Umsätze ab jetzt (Umsätze vor dem Abschlag lägen über der gesenkten Schwelle)
+    (this.koFrom ??= new Map()).set(s.symbol, g.clock.now());
+    const cuts = [[s.symbol, drop]];
+    if (s.kind === 'stock' && INDEX_SYMBOLS.has(s.symbol)) cuts.push([IDX, (drop * s.baseShares / g.indexBase()) * 10_000]);
+    let n = 0;
+    for (const [u, d] of cuts) {
+      const told = new Map();
+      for (const p of this.products.values()) {
+        if (p.u !== u || p.status !== 'active' || isWarrant(p.kind)) continue;
+        const before = this.name(p), x = p.strike - d;
+        // zur sicheren Seite runden: Die Anpassung allein darf keine Schwelle an den Kurs heranschieben
+        p.strike = Math.max(1e-4, (p.kind === 'long' ? Math.floor(x * 1e4 + 1e-6) : Math.ceil(x * 1e4 - 1e-6)) / 1e4);
+        n++;
+        if (u === IDX) continue;   // Index: wenige Punkte, ohne Nachricht
+        for (const [acc] of this.#holders(p.id)) {
+          const owner = g.ownerOf(acc), pl = g.players.get(owner);
+          if (pl && !pl.rival) told.set(owner, (told.get(owner) ?? new Set()).add(`${before}: Knock-out-Schwelle jetzt ${fmt(p.strike)}`));
+        }
+      }
+      for (const [owner, lines] of told) g.notify(owner, { kind: 'deriv', title: `Turbo angepasst: ${this.uName(u)}`, text: `Ex-Tag (${label} ${fmt(drop)} € je Aktie): ${[...lines].join(' · ')}. Der Kurs der Aktie wird um denselben Betrag abgeschlagen, der Wert deines Turbos bleibt gleich.`, action: { symbol: s.symbol } });
+      for (const [k, e] of this.touches) if (k.endsWith(`\t${u}`)) e.ref = Math.max(1e-4, e.ref - d);   // Referenzkurse der Schutzfrist ebenso
+    }
     if (n) g.metaDirty = true;
     return n;
   }

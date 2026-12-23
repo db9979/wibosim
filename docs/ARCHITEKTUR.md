@@ -35,7 +35,9 @@ als erstem Argument in `game/`. Die Methoden von `Game` leiten nur weiter, etwa
 | Datei | Inhalt |
 |---|---|
 | `game.js` | Klasse `Game`: Zustand, Spieltakt `tick()`, Meldungen, Indizes, Weiterleitungen |
-| `game/persist.js` | Laden (`load`), Speichern (`flush`), `metaSnapshot` (mit `core.timeMode`) |
+| `game/persist.js` | Laden (`load`), Speichern (`flush`), `metaSnapshot` (mit `core.timeMode`). Der Weltstand wird gedrosselt geschrieben; Geld zwischen Spieler und Weltstand (`game.js worldMoney`) sofort in derselben Transaktion. Ungültige Buchungen werden ausgesondert und gemeldet |
+| `faults.js` | Fehler, die das Spiel nicht anhalten: abgesicherte Nebenmodule im Takt (`faults.run`), nicht endliche Zahlen, ausgesonderte Buchungen. Kernschritte (Tagesablauf, `econ.step`, `ex.tick`, Saisonende) melden weiter laut |
+| `safefetch.js` | Abruf fremder Adressen mit eigener Weiterleitung: nie von außen ins private Netz (RSS) |
 | `game/timemigrate.js` | einmalige Umstellung einer Hybrid- oder Turbo-Welt auf den Echtzeit-Kalender beim Laden (`migrateTime`, `inferMode`) |
 | `game/day.js` | Handelstag: Phasen, `newDay`, Eröffnung, Tagesschluss, Saisonende, Konten zurücksetzen |
 | `game/views.js` | Ansichten für Client und Admin (nur lesen): Profil, Depot, Markt, Firma, Termine, Briefing, Spielerliste |

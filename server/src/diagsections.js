@@ -772,6 +772,7 @@ registerDiagnose('betrieb', (c) => {
     ausfallMeldungen: safe(() => { const v = X.watch?.alerts?.view?.(); return v ? { aktiv: (v.active ?? []).map((a) => ({ titel: a.title, seit: a.since })), protokoll: (v.log ?? []).slice(0, 30).map((e) => ({ art: e.kind, text: e.text, ts: e.ts ?? e.at ?? null })) } : null; }),
     wiederherstellungsprobe: safe(() => X.watch?.probe?.state?.last ?? null),
     update: safe(() => ({ zustand: X.updateCheck?.state?.status ?? null, fenster: X.upd?.state?.phase ?? null })),
+    stoerungen: safe(() => c.g.faults.view()),   // abgesicherte Nebenmodule, nicht endliche Zahlen, ausgesonderte Buchungen (faults.js)
     protokoll: { anzahl: log.length, nachArt: logKinds, letzte: log.slice(-80) },
     audit: (audit ?? []).map((a) => ({ art: a.action, n: a.n, zuletzt: a.last })),
     http, websocket: { verbunden: X.hub?.clients?.size ?? null, nachrichten: X.hub?.metrics?.wsMessages ?? null, abgewiesen: X.hub?.metrics?.wsRejected ?? null, httpAnfragen: X.hub?.metrics?.httpRequests ?? null },
@@ -783,7 +784,7 @@ registerDiagnose('betrieb', (c) => {
   };
 }, {
   label: 'Betrieb: Takt, Speicher, Sicherung, Protokoll, Audit, Antwortzeiten, Client-Fehler',
-  covers: ['table:audit', 'table:api_keys', 'table:images', 'table:image_reports', 'table:dm_reports', 'kv:upkeep', 'kv:sysBackupSync', 'kv:sysDailyBackup', 'kv:sysRestoreProbe', 'kv:sysAlerts', 'kv:updGate', 'kv:diag', 'modul:diag', 'modul:llm'],
+  covers: ['modul:faults', 'table:audit', 'table:api_keys', 'table:images', 'table:image_reports', 'table:dm_reports', 'kv:upkeep', 'kv:sysBackupSync', 'kv:sysDailyBackup', 'kv:sysRestoreProbe', 'kv:sysAlerts', 'kv:updGate', 'kv:diag', 'modul:diag', 'modul:llm'],
 });
 
 // ================================================================ Missbrauch / Ausnutzung (anonym)

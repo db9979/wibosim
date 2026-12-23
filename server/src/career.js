@@ -513,12 +513,12 @@ export class Career {
     let lg = null;
     try { lg = g.prog.league(p); } catch { lg = null; }
     const me = lg?.table?.find((x) => x.me) ?? null;
-    const lc = me ? (me.pos <= (lg.promote ?? 0) ? 'Aufstieg' : me.pos > lg.table.length - (lg.relegate ?? 0) ? 'Abstieg' : 'Klassenerhalt') : null;
+    const lc = me?.pos ? (me.pos <= (lg.promote ?? 0) ? 'Aufstieg' : me.pos > lg.rated - (lg.relegate ?? 0) ? 'Abstieg' : 'Klassenerhalt') : null;
     let rv = review;
     if (!rv) { try { rv = g.review.build(p, { live: true }); } catch { rv = null; } }
     let ranking = [];
     try { ranking = g.firm?.ranking?.() ?? []; } catch { ranking = []; }
-    const rc = r ? { rank: r.rank, of: r.of, percentile: Math.round((1 - (r.rank - 1) / Math.max(1, r.of)) * 100), trades: p.trades ?? 0, tierIndex: lg?.tierIndex ?? p.league?.tier ?? 0, leaguePos: me?.pos ?? null, leagueN: lg?.table?.length ?? null, leagueChange: lc, returnPct: rv?.returnPct ?? 0 }
+    const rc = r ? { rank: r.rank, of: r.of, percentile: Math.round((1 - (r.rank - 1) / Math.max(1, r.of)) * 100), trades: p.trades ?? 0, tierIndex: lg?.tierIndex ?? p.league?.tier ?? 0, leaguePos: me?.pos ?? null, leagueN: lg?.rated ?? null, leagueChange: lc, returnPct: rv?.returnPct ?? 0 }
       : { rank: null, trades: p.trades ?? 0, returnPct: rv?.returnPct ?? 0 };
     const sc = g.prog.scoreOf?.(p.id);
     if (sc) Object.assign(rc, { scorePct: sc.scorePct, riskOn: !!g.prog.riskOn?.() });

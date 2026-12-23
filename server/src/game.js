@@ -29,6 +29,7 @@ import { exLast, markPrice, marginPrice } from './offex.js';         // Handelst
 import { QUOTE_PAUSE_MS } from './economy.js';   // Quote-Basis: gleitender Übergang nach Neustart/Pause
 import * as views from './game/views.js';         // Ansichten für Client und Admin
 import * as adminOps from './game/admin.js';      // Admin-Aktionen
+import { Faults } from './faults.js';
 import { FineCandles } from './finecandles.js';
 import { PriceWatch } from './pricewatch.js';     // Kurs-Wächter: Kursänderung ohne Handel bei geschlossener Börse melden     // 5-Sekunden-Kerzen der letzten Stunde (nur im Speicher)
 
@@ -60,6 +61,14 @@ function cleanAnalysis(a) {
   return out;
 }
 
+/**
+ * Buchungen, deren Gegenseite im Weltstand liegt (Firmenkasse, Firmenanleihe, Partei, Hauptversammlung …). Ohne gemeinsames
+ * Speichern wäre das Geld nach einem Stromausfall weg oder doppelt da. Clan-Fonds sind eigene Konten und werden ohnehin mit
+ * dem Spieler zusammen gespeichert.
+ */
+const WORLD_MONEY = new Set(['firm', 'firmbond', 'pact', 'campaign', 'party', 'lobby', 'tender']);
+const worldMoney = (f) => WORLD_MONEY.has(f.kind) || !!f.firm || String(f.symbol).endsWith('-ANL');
+
 export class Game {
   /**
    * @param {{store: import('./store.js').Store, broadcast?: Function, sendTo?: Function, isOnline?: Function, kick?: Function, now?: () => number}} opt
@@ -79,6 +88,7 @@ export class Game {
     this.llm.offStats = (purpose) => this.offtext?.stats(purpose) ?? null;   // Offline-Texte je Zweck (offtext/index.js)   // Ton und Länge je KI-Funktion (kistyle.js)
     this.llm.purpose('rivalen', { label: 'Rivalen (Lagebild, Notizen)', perHour: () => settings.game.rivalsLlmPerHour ?? 60 });
     this.llm.purpose('bevoelkerung', { label: 'Bevölkerung (Gesetzesreaktionen)', perHour: () => settings.game.popLlmPerHour ?? 20 });
+    this.faults = new Faults();   // Fehler von Nebenmodulen und nicht endliche Zahlen (faults.js)
     this.fine = new FineCandles();
     this.repairs = { offHoursLast: Date.now(), kiTexts: Date.now(), reviewIdxStart: Date.now(), taxPots: Date.now(), weekRecap: Date.now() };   // neue Welt: einmalige Reparaturen (game/persist.js) nicht nötig
     this.pw = new PriceWatch(this);
@@ -108,6 +118,7 @@ export class Game {
 
   recordFill(f) {
     this.pendingFills.push({ ...f, season: this.season.n });
+    if (worldMoney(f)) this.metaNow = true;   // Gegenseite steht im Weltstand: beides in derselben Transaktion speichern (game/persist.js)
     this.tax?.onFill(f);          // Abgeltungsteuer einbehalten/erstatten (setzt f.tax)
     this.holdings?.noteFill(f);   // Meldeschwellen am Ende des Takts prüfen
     this.exp?.goals.noteFill(f);  // Saisonziele (seasongoals.js)
@@ -180,9 +191,14 @@ export class Game {
     return { player: p, token: this.sessions.create(p.id), invite: invited };
   }
 
-  async login(name, password, ip = null) {
+  /** nach zu vielen Fehlversuchen (auth.js) ablehnen */
+  #checkLoginLock(name, ip) {
     const wait = this.sessions.lockedFor(name, ip);
     if (wait > 0) { const n = wait > 90_000 ? Math.ceil(wait / 60_000) : Math.ceil(wait / 1000); throw new Error(`Zu viele Fehlversuche – bitte ${n} ${wait > 90_000 ? 'Minuten' : n === 1 ? 'Sekunde' : 'Sekunden'} warten`); }
+  }
+
+  async login(name, password, ip = null) {
+    this.#checkLoginLock(name, ip);
     const p = this.byName(name);
     const ok = p ? await checkPw(password, p.pw) : await checkPw(password, 'x:00').catch(() => false);
     if (p?.rival) { this.sessions.failed(name, ip); throw new Error('Name oder Passwort falsch'); }
@@ -252,7 +268,7 @@ export class Game {
     return p && !p.banned ? p : null;
   }
 
-  async updateProfile(p, { email, notify: nt, notifyPrefs, password, oldPassword, novice } = {}) {
+  async updateProfile(p, { email, notify: nt, notifyPrefs, password, oldPassword, novice } = {}, ip = null) {
     let token = null;
     if (email !== undefined) {
       const e = cleanText(email, 120);
@@ -263,7 +279,12 @@ export class Game {
     if (novice !== undefined) p.novice = !!novice;
     if (notifyPrefs !== undefined) setNotifyPrefs(p, notifyPrefs);
     if (password) {
-      if (!(await checkPw(oldPassword, p.pw))) throw new Error('Altes Passwort falsch');
+      // Fehlversuche zählen wie beim Anmelden: Mit einer gestohlenen Sitzung ließe sich das Passwort sonst durchprobieren.
+      // Eigener Zähler: Fremde Anmeldeversuche auf den Namen sperren den Angemeldeten nicht aus
+      const key = `pw:${p.id}`;
+      this.#checkLoginLock(key, ip);
+      if (!(await checkPw(oldPassword, p.pw))) { this.sessions.failed(key, ip); throw new Error('Altes Passwort falsch'); }
+      this.sessions.succeeded(key, ip);
       if (String(password).length < 8) throw new Error('Passwort: mindestens 8 Zeichen');
       p.pw = await hashPw(String(password));
       this.sessions.revokeAll(p.id);          // alle anderen Sitzungen abmelden
@@ -429,6 +450,10 @@ export class Game {
     if (err) throw err;
   }
 
+  /**
+   * Schritte eines Takts. Kernschritte (Tagesablauf, Kursmodell, Börse, Saisonende) melden Fehler laut: Sie brechen den Takt
+   * ab, denn ohne sie wäre der Handel falsch. Nebenmodule laufen einzeln abgesichert (faults.js).
+   */
   #steps() {
     const now = this.clock.now();
     const dt = this.lastTickAt ? clamp(now - this.lastTickAt, 0, this.maxTickDtMs ?? 60_000) : this.cfg.tickMs;
@@ -441,7 +466,7 @@ export class Game {
     // Meldungen aus Feeds und Admin kommen zwischen den Takten an: Ihre Kurswirkung gilt erst hier, am Taktanfang vor dem
     // Handel der Market Maker (ex.tick) – so stellen sie ihre Quotes im selben Takt neu, und niemand kann zwischen
     // Neubewertung und neuer Quote zum alten Kurs handeln (Latenzfenster). Gesendet wird die Meldung erst danach.
-    this.drainNews();
+    this.faults.run('meldungen', () => this.drainNews());
     this.causes.set(null);
     try { this.press?.tick(now); } catch (e) { console.warn('[presse]', e.message); }   // Zeitung nach Kalender: Wochenende, Sonntag, Feiertag, Morgen (press.js)
     try { this.pw.tick(); } catch (e) { console.warn('[kurswächter]', e.message); }
@@ -453,28 +478,28 @@ export class Game {
     try { this.merger.tick(); } catch (e) { console.warn('[fusion]', e.message); }
     // Abstimmungsende, gebündelte Neubewertung nach Spielerstimmen und Beschlüsse der Hauptversammlung verschieben faire
     // Kurse: vor dem Handel der Market Maker, damit Quotes und Hebelprodukte im selben Takt folgen (früher einen Takt später)
-    this.gov.tick();
-    this.pol.tick();
-    this.agm.tick();
+    this.faults.run('regierung', () => this.gov.tick());
+    this.faults.run('politik', () => this.pol.tick());
+    this.faults.run('hv', () => this.agm.tick());
     this.causes.set(null);
     this.ex.tick(dt);
     try { this.health?.tick(now); } catch (e) { console.warn('[marktgesundheit]', e.message); }   // nur messen (markthealth.js)
     try { this.derivs.tick(); } catch (e) { console.warn('[hebel]', e.message); }
-    this.bat.tick();
-    this.predict.tick();
-    this.after.tick(dt);
+    this.faults.run('battle', () => this.bat.tick());
+    this.faults.run('tipps', () => this.predict.tick());
+    this.faults.run('feierabend', () => this.after.tick(dt));
     try { this.draw?.tick(); } catch (e) { console.warn('[linienalarm]', e.message); }
-    this.clubs.tick();
-    this.tour.tick();
-    this.evt.tick();
-    this.rivals.tick();
-    this.stage.tick();
-    if (this.tickCount % 10 === 0) dayFlow.periodic(this);
+    this.faults.run('clans', () => this.clubs.tick());
+    this.faults.run('turnier', () => this.tour.tick());
+    this.faults.run('ereignisse', () => this.evt.tick());
+    this.faults.run('rivalen', () => this.rivals.tick());
+    this.faults.run('bühne', () => this.stage.tick());
+    if (this.tickCount % 10 === 0) this.faults.run('fortschritt', () => dayFlow.periodic(this));
     if (this.tickCount % 10 === 5) { try { this.story.tick(); } catch (e) { console.warn('[geschichte]', e.message); } }
-    if (this.tickCount % 5 === 0) this.prog.refresh();
-    if (this.tickCount % 30 === 0) this.reg.cleanup();
-    if (this.tickCount % 300 === 0) this.exp?.away?.mark();   // „Während du weg warst“: Zwischenstand gegen Absturz (away.js)
-    this.holdings.flush();
+    if (this.tickCount % 5 === 0) this.faults.run('rangliste', () => this.prog.refresh());
+    if (this.tickCount % 30 === 0) this.faults.run('aufsicht', () => this.reg.cleanup());
+    if (this.tickCount % 300 === 0) this.faults.run('abwesenheit', () => this.exp?.away?.mark());   // „Während du weg warst“: Zwischenstand gegen Absturz (away.js)
+    this.faults.run('beteiligungen', () => this.holdings.flush());
     try { this.bundle?.tick(now); } catch (e) { console.warn('[sammelmeldung]', e.message); }
     if (this.market.phase === 'closed' && now >= this.season.endsAt) this.endSeason();
   }

@@ -60,7 +60,8 @@ async function screenshot() {
     } catch { /* egal */ }
   });
   const style = document.createElement('style');
-  style.textContent = css;
+  // Animationen aus: Im nachgezeichneten Bild beginnen sie von vorn – eingeblendete Bereiche wären noch unsichtbar
+  style.textContent = `${css}\n*, *::before, *::after { animation: none !important; transition: none !important; }`;
   clone.querySelector('head')?.append(style);
   // Nur den sichtbaren Ausschnitt nachzeichnen: Das SVG ist so groß wie der Bildschirm, der Inhalt wird um die
   // Scrollhöhe nach oben verschoben. Ein SVG über die ganze Seitenhöhe zeichnet iOS-Safari leer (Größengrenze für Bilder).

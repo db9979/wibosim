@@ -65,8 +65,10 @@ import * as ACC from './firmacc.js';
 import * as TXT from './firmtexte.js';   // Paket 4: Firmentexte (Brief, Ausblick, Personal, Krisen, Produktstart, Telefonkonferenz, Rede; ohne Spielwirkung)
 import * as Z from './firmzahl.js';   // eine Zahl je Größe (Anzeige): berichtet, bereinigt, Sondereffekte, Mitarbeitende   // Buchhaltung (docs/FIRMA-BUCHHALTUNG.md): Stufe 1 Schattenbuchhaltung ohne Wirkung   // Lieferkette Stufe 4: Handel zwischen Spielerfirmen, Logistikfirmen als Spediteur
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
+import { finiteOr } from './faults.js';
 import { markPrice } from './offex.js';   // Bewertungskurs der Beteiligung (abends Mitte des Market Makers)
 import { SITZ_LISTE } from '../public/js/art/places.js';   // Firmensitze in Wiborien (Gründung, Bots)
+import { seasonTradingDays } from './game/consts.js';
 
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} &.'-]{1,26}[\p{L}\p{N}.]$/u;
@@ -153,6 +155,7 @@ export class Firms {
       if (pf.status !== 'startup' && pf.status !== 'listed') continue;
       try { I.ensureCashStart(pf, this.stockOf(pf)); } catch (e) { console.warn('[firma/kasse]', e.message); }
     }
+    this.#fixLocks();
     // Tageszahlen: fehlt der Eintrag für den laufenden Handelstag (z. B. nach einem Update mitten am Tag), gleich anlegen
     if (!st.dayShift) for (const pf of this.list) {
       if (pf.status !== 'startup' && pf.status !== 'listed') continue;
@@ -181,6 +184,20 @@ export class Firms {
       if (s) pf.shadow = { ...pf.shadow, fund: s.fund, shares: s.shares, last: s.last, vol: s.vol };
     }
     return { list: this.list, seasonCount: this.seasonCount, log: this.log.slice(0, MAX_HIST), fame: this.fame, tenders: this.tenders, subsSeason: this.subsSeason, plus: this.plus, legacy: this.legacy, net: this.net, sc: this.sc, league: this.league.snapshot() };
+  }
+  /**
+   * Haltefristen aus älteren Ständen: Sie zählten Kalendertage als Handelstage (91 statt 63). Zu lange Fristen enden jetzt
+   * eine Saison nach dem Börsengang; verlängert wird nie. Die Gruppe erfährt es am nächsten Handelstag.
+   */
+  #fixLocks() {
+    if (Number(this.cfg.firmLockupDays) > 0) return;
+    for (const pf of this.list) {
+      if (pf.status !== 'listed' || !Number.isFinite(pf.ipoDay) || !Number.isFinite(pf.lockUntil)) continue;
+      const end = pf.ipoDay + this.lockDays();
+      if (pf.lockUntil <= end) continue;
+      if (pf.lockUntil > this.g.day) pf.lockFix = true;
+      pf.lockUntil = end;
+    }
   }
   #shiftDays(d) {
     for (const pf of this.list) {
@@ -309,7 +326,7 @@ export class Firms {
   reservedNames() { return this.active().filter((x) => x.status !== 'listed').map((x) => x.name); }
   reservedSymbols() { return this.active().filter((x) => x.status !== 'listed').map((x) => x.symbol); }
   stockOf(pf) { return pf.status === 'listed' ? this.g.stocks.get(pf.symbol) ?? null : this.sh.get(pf.id) ?? null; }
-  lockDays() { return Math.max(0, Math.round(Number(this.cfg.firmLockupDays) || Number(this.cfg.seasonDays) || 0)); }
+  lockDays() { return Math.max(0, Math.round(Number(this.cfg.firmLockupDays) || seasonTradingDays(this.cfg))); }
 
   #reindex() {
     /** Spieler → [Firma] (nur aktive) für die schnelle Depotwert-Rechnung */
@@ -516,7 +533,7 @@ export class Firms {
       f.bsHist = [balanceSnap(s, f, { day: g.day, label: 'Gründung' })];
     } else s.fund = pf.shadow.fund;
     s.fund.cr.hist ??= [];
-    s.last = s.prevClose = s.close = s.shares > 0 ? Math.max(0.01, s.fund.bs.eq / s.shares) : NOMINAL;
+    s.last = s.prevClose = s.close = s.shares > 0 ? Math.max(0.01, finiteOr(s.fund.bs.eq / s.shares, NOMINAL)) : NOMINAL;
     this.sh.set(pf.id, s);
     return s;
   }
@@ -923,6 +940,10 @@ export class Firms {
     if (this.seasonCount.season !== g.season.n) this.seasonCount = { season: g.season.n, n: 0 };
     ACC.ensureAll(this);   // Buchhaltung ab Stufe 1: noch nicht eröffnete Firmen einrichten und eröffnen
     for (const pf of this.active()) {
+      if (pf.lockFix) {
+        delete pf.lockFix;
+        this.#notifyHolders(pf, `Haltefrist verkürzt: ${pf.name}`, `Die Haltefrist dauert jetzt wie zugesagt eine Saison (${this.lockDays()} Handelstage ab dem Börsengang). ${g.day < pf.lockUntil ? `Sie endet an Handelstag ${pf.lockUntil}` : 'Sie ist damit abgelaufen'}; Eigengeschäfte sind danach im Handelsfenster nach den Quartalszahlen möglich.`);
+      }
       try {
         if (pf.status === 'startup' || pf.status === 'ipo') this.#startupDay(pf);
         else if (pf.status === 'listed') this.#listedDay(pf);
@@ -976,6 +997,9 @@ export class Firms {
     // Paket 5: einmal je Geschäftsjahr (vier Quartalsberichte), nicht mehr in jeder Saison
     if (this.cfg.firmAgmYearly !== false && pf.agmFy === fyOf(pf)) return false;
     const g = this.g, qd = Math.max(3, this.cfg.quarterDays ?? 21);
+    // Angekündigter Termin über das Saisonende hinaus (oder noch offen): Er gilt weiter, solange die Versammlung nicht getagt hat
+    const held = g.agm?.state?.held;
+    if (held && Number.isFinite(pf.agmDue) && pf.agmDueSeason === g.season.n - 1 && held[pf.symbol] !== pf.agmDueSeason) pf.agmDueSeason = g.season.n;
     if (pf.agmDueSeason !== g.season.n || !Number.isFinite(pf.agmDue)) {
       pf.agmDue = Math.max(g.day + Math.max(3, Math.round(qd / 3)), (pf.ipoDay ?? 0) + qd);
       pf.agmDueSeason = g.season.n;
@@ -983,6 +1007,11 @@ export class Firms {
       this.#dirty();
     }
     return g.day >= pf.agmDue;
+  }
+  /** Hat eine börsennotierte Spielerfirma ihren angekündigten Termin erreicht? (nach agmReady; agm.js beruft sie dann ohne Auslosung ein) */
+  agmIsDue(s) {
+    const pf = s?.firm ? this.bySymbol(s.symbol) : null;
+    return !!pf && pf.status === 'listed' && Number.isFinite(pf.agmDue) && this.g.day >= pf.agmDue;
   }
 
   #startupDay(pf) {
@@ -996,7 +1025,7 @@ export class Firms {
       this.#rateShadow(s);
       g.credit.recordQuarter(s, q);
       s.employees = this.#staffNow(pf, s);
-      s.last = s.prevClose = s.close = Math.max(0.01, s.fund.bs.eq / s.shares);
+      s.last = s.prevClose = s.close = Math.max(0.01, finiteOr(s.fund.bs.eq / s.shares, s.last));
       this.#notifyHolders(pf, `Quartalszahlen ${q.label}: ${pf.name}`, `Umsatz laut Bericht ${q.revenue ?? '–'} Mio. €, ${Number.isFinite(q.ni) ? `Quartalsergebnis ${mio(q.ni)} (bereinigt ${mio(q.eps * s.shares)})` : `bereinigtes Ergebnis ${mio(q.eps * s.shares)}`}. Bonität ${RATINGS[s.fund.cr.n]}.${this.#gradeTxt(pf)} Die Vorstandssitzung für das neue Quartal ist offen.`);
       // Insolvenz vor dem Börsengang: akute Not (CCC und schlechter) mit der Ausfallwahrscheinlichkeit der Note
       if (s.fund.cr.n >= N_CCC && Math.random() < defaultProbQ(s.fund.cr.n) * (this.cfg.creditDefaultScale ?? 1)) { this.#close(pf, 'insolvenz'); return; }
