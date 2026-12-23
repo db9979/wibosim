@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.255.0', date: '2026-12-23', title: 'Wertminderung trifft den Anteilswert schrittweise', items: [
+    { type: 'besser', text: 'Firma ohne Börsengang: Eine Wertminderung des Firmenwerts senkt deinen Anteilswert nicht mehr auf einen Schlag, sondern je Quartalsabschluss um ein Achtel. Nach acht Abschlüssen gilt wieder der Buchwert je Aktie. Firmenübersicht, Bilanz und Depot zeigen, wie viel noch aussteht.' },
+    { type: 'besser', text: 'Mitgründer und Nachschüsse kaufen neue Anteile zu diesem Anteilswert, damit die übrigen Gesellschafter nichts verlieren. Beim Auflösen einer Firma zählt weiter der Buchwert.' },
+    { type: 'neu', text: 'Glossar: Eintrag Beteiligungswert.' },
+  ] },
   { version: '0.254.1', date: '2026-12-23', title: 'Eingaben und Speichern abgesichert', items: [
     { type: 'fix', text: 'Ungültige Eingaben in Spieleraktionen werden jetzt an einer gemeinsamen Stelle abgelehnt, bevor sie etwas verändern können.' },
     { type: 'fix', text: 'Der Spielstand wird auch dann gespeichert, wenn im selben Takt ein anderer Teil des Spiels einen Fehler meldet.' },
