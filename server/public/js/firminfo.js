@@ -1,5 +1,4 @@
-// Meine Firma: Überblick und Kommunikation – Terminkalender „Als Nächstes“ im Cockpit, Gründer-Coach und Zwischenstand
-// unter „Note & Verlauf“, Gewinnbrücke als Wasserfall unter „Berichte“, „Kasse im Quartal“ unter Finanzen, Pressemitteilungen
+// Meine Firma: Überblick und Kommunikation – Gründer-Coach und Zwischenstand unter „Note & Verlauf“, Gewinnbrücke als Wasserfall unter „Berichte“, „Kasse im Quartal“ unter Finanzen, Pressemitteilungen
 // bei „Marke“ (Kunden & Vertrieb) und der öffentliche
 // Teil (grobe Gewinnbrücke, Pressemitteilungen mit Meldeknopf) in der Unternehmensansicht. Die Zahlen rechnet der Server
 // (src/firminfo.js); hier nur Darstellung und Formulare.
@@ -15,33 +14,12 @@ import { illHtml, articleMotifPlan } from './art/ill.js';   // kleines Szenenbil
 import { firmPressArticle } from './art/motifspec.js';
 import { mio, sMio, LBL } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
-const inDays = (n) => (n < 0 ? 'überfällig' : n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${int(n)} T.`);
 const COACH_MAX = 4;
 const LV_ICON = { warn: 'warn', hint: 'bulb', good: 'check' };
 const LV_TEXT = { warn: 'Warnung', hint: 'Hinweis', good: 'Gut' };
 let bridgeIdx = 0;   // gewähltes Quartal der Gewinnbrücke
 
-// ================================================================ Übersicht: Termine, Coach, Zwischenstand
-/** Kacheln für die Übersicht von „Meine Firma“ (nur Gründergruppe) */
-export function overviewInfoHtml(f) {
-  const x = f?.info;
-  if (!x) return '';
-  return `<div class="grid2 fi-grid">${calendarHtml(x)}${coachHtml(x)}</div>${monthlyHtml(f)}`;
-}
-
-const CAL_AREA = { crisis: 'geschaeft/lage', tender: 'geschaeft/lage', project: 'geschaeft/projekte', hedge: 'finanzen/finanzierung', subsidy: 'finanzen/finanzierung', bond: 'finanzen/finanzierung', agm: 'vorstand/hv', window: 'vorstand/kapitalmarkt', ipo: 'vorstand/sitzung', board: 'vorstand/aufsicht', report: 'berichte/quartale', supply: 'geschaeft/partner', iday: 'geschaeft/marke' };   // Paket 2: Pfade der sechs Bereiche (alte Schlüssel gehen weiter über die Aliase)
-export function calendarHtml(x, max = 6) {
-  const list = x.cal ?? [];
-  if (!list.length) return card('Als Nächstes', emptyArt('calendar', 'Gerade stehen keine Fristen an.', { size: 'sm' }), ' id="firmCalCard"');
-  const row = (c) => `<li class="fi-cal-i${c.level ? ` fi-${c.level}` : ''}">
-      <span class="fi-cal-d"><b>${esc(inDays(c.in))}</b><small>${esc(dayLbl(c.day, { wd: true, year: false }))}</small></span>
-      <span class="fi-cal-t">${CAL_AREA[c.kind] ? `<button type="button" class="fi-cal-go" data-act="firmGo" data-area="${CAL_AREA[c.kind]}" aria-label="${esc(`${c.title}: öffnen`)}">${icon('go', { size: 14 })}</button>` : ''}${c.level ? icon(c.level === 'warn' ? 'warn' : 'alarm', { size: 14, label: c.level === 'warn' ? 'Warnung' : 'Hinweis' }) : ''}<b>${esc(c.title)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ''}</span></li>`;
-  const first = list.slice(0, max), rest = list.slice(max);
-  return card(`Als Nächstes <span class="muted small">${int(list.length)} Termin${list.length === 1 ? '' : 'e'}</span>`, `
-    <ol class="fi-cal plain">${first.map(row).join('')}</ol>
-    ${rest.length ? `<details class="fi-more"><summary>${int(rest.length)} weitere Termine</summary><ol class="fi-cal plain">${rest.map(row).join('')}</ol></details>` : ''}`, ' id="firmCalCard"');
-}
-
+// ================================================================ Coach, Zwischenstand
 export function coachHtml(x, max = COACH_MAX) {
   const list = x.coach ?? [];
   if (!list.length) return '';

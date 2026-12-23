@@ -5,6 +5,7 @@
 import { esc, int, num, plural } from './util.js';
 import { mio, sMio, ofRev } from './firmfmt.js';
 import { areaDis, areaNote } from './firmroles.js';   // Stufe 4: Zuständigkeiten im Gründerteam
+import { choiceHtml, scChoice } from './firmchoice.js';   // Entscheidung zum Vergleichen
 
 const POSTEN = { menge: 'Menge', rabatt: 'Rabatte', forderungen: 'Zahlungsziele und Ausfälle', ausfall: 'Ausfälle im Stammgeschäft' };
 const LV = ['aus', 'wenig', 'mittel', 'viel'];
@@ -34,13 +35,9 @@ function headHtml(f, sl, sc) {
 function decHtml(f, sl, sc) {
   const list = decOf(sc);
   if (!list.length) return `<p class="small muted">Keine offene Anfrage. Im Mittel kommen ${num(sl.leadsQ, 1)} Anfragen je Quartal herein; höchstens ${int(sl.dealMax)} stehen gleichzeitig zur Entscheidung, die übrigen nimmt der Autopilot.</p>`;
-  const dis = areaDis(f, 'vertrieb');
-  return `<ul class="sc-decs">${list.map((d) => {
-    const rec = d.opts.find((o) => o.id === d.rec);
-    return `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)} – sonst: ${esc(rec?.label ?? '–')}</span>
+  return `<ul class="sc-decs">${list.map((d, i) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)}</span>
       ${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}
-      <div class="firm-opts">${d.opts.map((o) => `<button type="button" class="firm-opt${o.id === d.rec ? ' rec' : ''}" data-act="firmScDecide" data-id="${esc(d.id)}" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis}><b>${esc(o.label)}</b>${o.short ? `<span>${esc(o.short)}</span>` : ''}${o.id === d.rec ? '<small>Empfehlung</small>' : ''}</button>`).join('')}</div></li>`;
-  }).join('')}</ul>`;
+      ${choiceHtml(scChoice(f, d), { lead: i === 0 })}</li>`).join('')}</ul>`;
 }
 /** Pipeline: offene Anfragen und die letzten Ergebnisse */
 function pipeHtml(sl) {

@@ -384,7 +384,7 @@ Großansicht), eingebunden in `firm.js`. Test: `server/src/imagegen11.test.js`.
 
    | Motiv | Wo im Spiel | Beispiel (Industrie, Stufe 3) |
    |---|---|---|
-   | `halle` Produktion bzw. Büro | Cockpit (kleines Vorschaubild unter dem Firmensitz) | mittelgroße Werkhalle mit Montagelinien, Beschäftigte in grauer Arbeitskleidung, Gabelstapler, Sheddach |
+   | `halle` Produktion bzw. Büro | Personal → Tarif & Betriebsrat | mittelgroße Werkhalle mit Montagelinien, Beschäftigte in grauer Arbeitskleidung, Gabelstapler, Sheddach |
    | `vorstand` Vorstand bzw. Aufsichtsrat | Vorstand & Aufsicht → Sitzung (mit Porträts der Schlüsselpersonen) | Vorstandssitzung, fünf Personen an langem Tisch, Glaswand mit Blick auf den Werkhof |
    | `belegschaft` Betriebsversammlung | Personal → Belegschaft | Belegschaftsversammlung, etwa 80 Beschäftigte in der Kantine, schlichtes Rednerpult |
    | `produkt` Produktfoto | Geschäft → Produkte & Projekte | Studiofoto einer Getriebebaugruppe aus Stahl auf grauem Grund, ohne Menschen |
@@ -409,8 +409,8 @@ Großansicht), eingebunden in `firm.js`. Test: `server/src/imagegen11.test.js`.
    eine Kennung 6 Stunden; von der Spielleitung verworfene Fotos werden nicht neu bestellt.
 5. **Zuordnung:** Kennung → Datei im Speicher (`ImageGen.fsc`, aus `genimages`), `GET /api/firmimg` → `{on, map}`, mit `?sym=<Kürzel>`
    zusätzlich `scenes: {Motiv: Kennung}` der Firma. Neues Foto oder verworfen: Rundruf `{type: 'firmSceneImg', ref, file}`.
-6. **Im Spiel:** Kopfbild (schmaler Streifen, am Handy höchstens 140 px hoch) oben im passenden Unterreiter, im Cockpit nur ein
-   kleines Vorschaubild; Tippen öffnet die Großansicht. Beschriftung „Symbolbild, KI-Bild“ (gilt für Branche und Größe, nicht für
+6. **Im Spiel:** Kopfbild (schmaler Streifen, am Handy höchstens 140 px hoch) oben im passenden Unterreiter;
+   das Cockpit zeigt stattdessen das Foto des Firmensitzes groß im Kopf. Tippen öffnet die Großansicht. Beschriftung „Symbolbild, KI-Bild“ (gilt für Branche und Größe, nicht für
    die einzelne Firma). Ohne Foto, mit ausgeschalteter Einstellung „Fotos vom Bildmodell“ oder wenn ein Foto nicht lädt, steht
    nichts da – die Seite sieht aus wie ohne Bildmodell. Spieler behalten ihren Avatar; Porträtfotos nur für erfundene Figuren.
 7. **Galerie:** Art „Firmenszene“, Titel „<Motiv>: <Branche>, Stufe n (<Bauform>), Fassung k“ (ohne Firmennamen); Filter

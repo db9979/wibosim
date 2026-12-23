@@ -71,7 +71,7 @@ test('Adressen aus dem Server (Jetzt entscheiden, Meldungen, Kalender, Coach) un
     for (const m of s.matchAll(/data-(?:area|tab)="([a-z/]+)"/g)) if (m[1] !== 'firmen') add(m[1], f);
     for (const m of s.matchAll(/(?:area|tab): '([a-z]+\/[a-z]+)'/g)) add(m[1], f);
   }
-  const cal = /const CAL_AREA = (\{[^}]+\})/.exec(read('public', 'js', 'firminfo.js'))[1];
+  const cal = /const CAL_AREA = (\{[^}]+\})/.exec(read('public', 'js', 'firmcockpit.js'))[1];
   for (const m of cal.matchAll(/'([a-z/]+)'/g)) add(m[1], 'CAL_AREA');
   assert.ok(found.size >= 25, `genug Adressen gefunden (${found.size})`);
   const bad = [...found].filter(([v]) => !valid(canonArea(v)));
@@ -118,7 +118,7 @@ test('Jede verschobene Karte steht genau einmal (keine Karte verloren, keine dop
     'dailyHtml', 'guvHtml', 'driversHtml', 'bilanzHtml', 'kapitalflussHtml', 'liqHtml', 'cashHtml', 'cashQuarterHtml', 'kapitalCardHtml', 'inboundHtml', 'financeHtml', 'bankHtml', 'buyTabHtml',
     'staffHtml', 'sitesHtml', 'rolesCardHtml', 'keysCardHtml', 'payCardHtml', 'candsCardHtml', 'projectsHtml', 'longProjHtml', 'productsTabHtml', 'clientsTabHtml', 'vertriebTabHtml', 'brandHtml', 'shareMiniHtml', 'idayHtml', 'pressHtml',
     'einkaufTabHtml', 'logistikTabHtml', 'anlassHtml', 'crisisHtml', 'tendersHtml', 'energyHtml', 'partnerHtml', 'b2bCardHtml', 'netPartnerHtml', 'competitionHtml', 'patentsTabHtml',
-    'todoHtml', 'recentHtml', 'calendarHtml', 'kpisHtml', 'loopHtml', 'stepsHtml', 'tilesHtml']) {
+    'heroHtml', 'decideHtml', 'flowHtml', 'recentHtml', 'nextHtml', 'loopHtml', 'stepsHtml', 'tilesHtml']) {
     assert.equal(calls(n), 1, `${n}: ${calls(n)}× in den Bereichen`);
   }
   assert.ok(!/\broadHtml\(/.test(firm), 'Weg zur Börse nur noch als Karte „Börsengang“ (Vorstand)');

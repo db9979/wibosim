@@ -3,6 +3,7 @@
 // aus dem Hauptbuch der Firma (Server: src/firmacc.js view, docs/FIRMA-BUCHHALTUNG.md). Ab Stufe 5 zuerst die Karte
 // „Liquidität“: Kasse, Kreditlinie, Forderungen und Verbindlichkeiten, Frist und Antworten bei drohender Zahlungsunfähigkeit.
 // Nur Darstellung; alle Beträge in Firmen-€.
+import { choiceHtml, liqChoice } from './firmchoice.js';   // Entscheidung zum Vergleichen
 import { esc } from './util.js';
 import { mio, sMio, card, help, LBL, softNote } from './firmfmt.js';
 
@@ -210,11 +211,10 @@ export function liqHtml(f) {
   const l = f.acc?.liq;
   if (!l) return '';
   const c = l.case;
-  const opts = c ? `<div class="firm-opts">${c.options.map((o) => `<button type="button" class="firm-opt" data-act="firmLiqOpt" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${o.off || !f.isFounder ? ' disabled' : ''}>
-      <b>${esc(o.label)}</b><span>${esc(o.text)}</span><small>${o.off ? esc(o.off) : o.cost ? `Kosten etwa ${mio(o.cost)}` : 'ohne Barkosten'}</small></button>`).join('')}</div>` : '';
+  const opts = choiceHtml(liqChoice(f));
   const hist = (l.hist ?? []).map((h) => `<p class="small"><b>${esc(h.label ?? '')}</b>: Bedarf ${mio(h.need)} · Erweiterung geplant ${mio(h.exp ?? 0)} · investiert ${mio(h.inv)} · Zahlungsziel Kundschaft ${de(h.dso)} Tage, Lieferanten ${de(h.dpo)} Tage</p>`).join('');
   return card('firmLiquiditaet', `Liquidität <span class="badge-s ${c ? 'halt' : ''}">${esc(LIQ_TXT[l.state] ?? l.state)}</span>`, `
-    ${c ? `<p role="alert"><b>Zahlungsunfähigkeit droht:</b> Die Kreditlinie ist um ${mio(l.gap)} überzogen. Die Bank duldet das bis Handelstag ${de(c.due)} (noch ${days(Math.max(0, c.left))}) gegen ${de(l.pen * 100)} % Überziehungszins${c.ext ? '; die Frist wurde schon einmal verlängert' : `; ist die Lücke zur Frist mindestens halbiert, verlängert sie einmal um ${days(l.ext)}`}. Ohne Abhilfe prüft sie zur Frist die Umschuldung, sonst verkauft sie Anlagen; reicht beides nicht, ist die Firma zahlungsunfähig.</p>${opts}${f.isFounder ? '' : '<p class="note small">Entscheiden kann nur der Gründer.</p>'}` : ''}
+    ${c ? `<p role="alert"><b>Zahlungsunfähigkeit droht:</b> Die Kreditlinie ist um ${mio(l.gap)} überzogen. Die Bank duldet das bis Handelstag ${de(c.due)} (noch ${days(Math.max(0, c.left))}) gegen ${de(l.pen * 100)} % Überziehungszins${c.ext ? '; die Frist wurde schon einmal verlängert' : `; ist die Lücke zur Frist mindestens halbiert, verlängert sie einmal um ${days(l.ext)}`}. Ohne Abhilfe prüft sie zur Frist die Umschuldung, sonst verkauft sie Anlagen; reicht beides nicht, ist die Firma zahlungsunfähig.</p>${opts}` : ''}
     ${divWarn(l.p6)}
     <dl class="fi-cash">
       <div><dt>Kasse</dt><dd class="num">${mio(l.cash)}</dd></div>

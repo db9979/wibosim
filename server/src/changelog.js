@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.259.0', date: '2026-12-23', title: 'Meine Firma: neue Übersicht', items: [
+    { type: 'neu', text: 'Meine Firma: Die Übersicht beginnt mit einem großen Bild deines Firmensitzes mit Logo, Name und Ort. Direkt darunter stehen Beteiligungswert, Ergebnis, Kasse und Kurs, jeweils mit Veränderung.' },
+    { type: 'neu', text: 'Jetzt entscheiden: Die dringlichste Entscheidung steht mit ihren Möglichkeiten in der Übersicht und lässt sich meist direkt dort treffen. Weitere stehen als kurze Zeilen darunter.' },
+    { type: 'besser', text: 'Entscheidungen lassen sich vergleichen: Angebote und Verträge stehen nebeneinander, mit Balken für Chance und Ertrag. Weniger interessante Angebote sind eingeklappt.' },
+    { type: 'besser', text: 'Umsatz und Ergebnis der letzten Quartale stehen als Diagramm in der Übersicht, mit einem Satz dazu, wie das Quartal gelaufen ist.' },
+    { type: 'besser', text: 'Die übrigen Firmenseiten haben einen schmalen Kopf, der den Firmennamen auch am Handy ganz zeigt.' },
+  ] },
   { version: '0.258.0', date: '2026-12-23', title: 'Ranglisten, Tippspiel und Kennzahlen genauer', items: [
     { type: 'besser', text: 'Rangliste Sharpe (Rendite je Risiko): Verglichen wird jetzt mit dem Guthabenzins, ab 20 Handelstagen und mit einer Mindestschwankung. Wer fast nur Bargeld hält, steht damit nicht mehr oben. Gilt ab der nächsten Saison.' },
     { type: 'besser', text: 'Clan-Rangliste: Sie zählt die mittlere Wertungsrendite. Einen Platz bekommt ein Clan ab drei gewerteten Mitgliedern. Gilt ab der nächsten Saison.' },

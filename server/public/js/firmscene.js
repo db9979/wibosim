@@ -1,6 +1,6 @@
 // Firmenszenen (Server: src/imagefirm.js, Art „Firmenszenen“, Paket 3 „Firmenbilder“): Fotos aus dem Inneren der eigenen
-// Firma als schmales Kopfbild der Bereiche (Geschäft, Personal, Vorstand & Aufsicht, Hauptversammlung, Wachstum) und als
-// kleines Vorschaubild im Cockpit; Tippen öffnet die Großansicht. Die Fotos gelten je Branche, Stufe und Motiv (Symbolbild),
+// Firma als schmales Kopfbild der Bereiche (Geschäft, Personal, Vorstand & Aufsicht, Hauptversammlung, Wachstum) sowie der
+// Tarifrunde (Blick in die Halle); Tippen öffnet die Großansicht. Die Fotos gelten je Branche, Stufe und Motiv (Symbolbild),
 // nicht je Firma. Karte Kennung → Datei und die Kennungen der eigenen Firma lädt GET /api/firmimg?sym=; der Rundruf
 // firmSceneImg ergänzt oder entfernt einzelne Fotos. Ohne Foto, bei ausgeschalteter Einstellung „Fotos vom Bildmodell“
 // (ill.js genUsable) oder wenn ein Foto nicht lädt, steht nichts da – die Seite bleibt wie ohne Bildmodell.
@@ -18,11 +18,11 @@ export const SCENE_LABEL = {
   halle: 'Arbeitsalltag', produkt: 'Produkt', belegschaft: 'Belegschaft', vorstand: 'Sitzung', hv: 'Hauptversammlung',
   spatenstich: 'Spatenstich', markteinfuehrung: 'Markteinführung', logistik: 'Lager und Logistik',
 };
-/** Kopfbild je Bereich/Unterreiter (Cockpit: Vorschaubild „halle“) */
+/** Kopfbild je Bereich/Unterreiter (das Cockpit zeigt den Firmensitz groß) */
 export const AREA_SCENE = {
   'vorstand/sitzung': 'vorstand', 'vorstand/hv': 'hv',
   'geschaeft/produkte': 'produkt', 'geschaeft/kunden': 'markteinfuehrung', 'geschaeft/einkauf': 'logistik',
-  'personal/belegschaft': 'belegschaft', 'berichte/wachstum': 'spatenstich',
+  'personal/belegschaft': 'belegschaft', 'personal/tarif': 'halle', 'berichte/wachstum': 'spatenstich',
 };
 
 let M = {};                                  // Kennung → Datei
@@ -71,7 +71,7 @@ function facesHtml(f) {
 }
 
 /**
- * Foto als Kopfbild eines Bereichs (kind 'banner') oder als kleines Vorschaubild (kind 'thumb', Cockpit); ohne Foto ''.
+ * Foto als Kopfbild eines Bereichs (kind 'banner') oder als kleines Vorschaubild (kind 'thumb'); ohne Foto ''.
  * Tippen öffnet die Großansicht.
  */
 export function sceneHtml(f, motif, kind = 'banner') {

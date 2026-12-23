@@ -6,6 +6,7 @@ import { esc, int, num, plural } from './util.js';
 import { icon } from './icons.js';
 import { mio, ofRev, kEur } from './firmfmt.js';
 import { areaDis, areaNote } from './firmroles.js';   // Stufe 4: Zuständigkeiten im Gründerteam
+import { choiceHtml, scChoice } from './firmchoice.js';   // Entscheidung zum Vergleichen
 
 const STORE_ICON = { normal: 'archive', verderblich: 'hourglass', sperrig: 'cart', digital: 'chip' };
 const VIA_TXT = { energie: 'über Energie abgerechnet', makro: 'über die Konjunktur abgerechnet (Agrarpreise)' };
@@ -109,10 +110,9 @@ export function scDecHtml(f) {
   const own = (sc.dec ?? []).filter((d) => d.area !== 'einkauf' && d.area !== 'logistik' && d.area !== 'vertrieb');
   const logs = (sc.log ?? []).filter((l) => l.area !== 'einkauf' && l.area !== 'logistik' && l.area !== 'vertrieb').slice(0, 10);
   if (!own.length && !logs.length && !buyN && !logN && !salN) return '';
-  const dis = f.isFounder ? '' : ' disabled';
-  const dec = own.map((d) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">${esc(d.areaLabel)} · ${d.left <= 0 ? 'Frist heute' : `noch ${int(d.left)} ${plural(d.left, 'Handelstag', 'Handelstage')}`}</span>
+  const dec = own.map((d, i) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">${esc(d.areaLabel)} · ${d.left <= 0 ? 'Frist heute' : `noch ${int(d.left)} ${plural(d.left, 'Handelstag', 'Handelstage')}`}</span>
       ${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}
-      <div class="firm-opts">${d.opts.map((o) => `<button type="button" class="firm-opt${o.id === d.rec ? ' rec' : ''}" data-act="firmScDecide" data-id="${esc(d.id)}" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis}><b>${esc(o.label)}</b>${o.short ? `<span>${esc(o.short)}</span>` : ''}${o.id === d.rec ? '<small>Empfehlung – gilt nach Ablauf der Frist</small>' : ''}</button>`).join('')}</div></li>`).join('');
+      ${choiceHtml(scChoice(f, d), { lead: i === 0 })}</li>`).join('');
   const logHint = logN ? `<p class="small sc-buyhint">${icon('alarm', { size: 14 })} ${int(logN)} ${plural(logN, 'Entscheidung', 'Entscheidungen')} in der Logistik offen – <button type="button" class="link-btn" data-act="firmTab" data-tab="geschaeft/logistik">zum Reiter Lager &amp; Logistik</button></p>` : '';
   const salHint = salN ? `<p class="small sc-buyhint">${icon('alarm', { size: 14 })} ${int(salN)} ${plural(salN, 'Anfrage', 'Anfragen')} im Vertrieb offen – <button type="button" class="link-btn" data-act="firmTab" data-tab="geschaeft/vertrieb">zum Reiter Vertrieb</button></p>` : '';
   return `${dec ? `<h3 class="h4">Entscheidungen der Lieferkette</h3><ul class="sc-decs">${dec}</ul>` : ''}${buyN ? buyHint(buyN) : ''}${logHint}${salHint}${logHtml(logs, 'Protokoll der Lieferkette')}`;
@@ -156,13 +156,9 @@ function buyHeadHtml(f, b, sc) {
 function buyDecHtml(f, sc) {
   const list = (sc.dec ?? []).filter((d) => d.area === 'einkauf');
   if (!list.length) return '';
-  const dis = areaDis(f, 'einkauf');
-  return `<ul class="sc-decs">${list.map((d) => {
-    const rec = d.opts.find((o) => o.id === d.rec);
-    return `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)} – sonst: ${esc(rec?.label ?? '–')}</span>
+  return `<ul class="sc-decs">${list.map((d, i) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)}</span>
       ${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}
-      <div class="firm-opts">${d.opts.map((o) => `<button type="button" class="firm-opt${o.id === d.rec ? ' rec' : ''}" data-act="firmScDecide" data-id="${esc(d.id)}" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis}><b>${esc(o.label)}</b>${o.short ? `<span>${esc(o.short)}</span>` : ''}${o.id === d.rec ? '<small>Empfehlung</small>' : ''}</button>`).join('')}</div></li>`;
-  }).join('')}</ul>`;
+      ${choiceHtml(scChoice(f, d), { lead: i === 0 })}</li>`).join('')}</ul>`;
 }
 /** Karte je Vorprodukt: Index, Bedarf, Lieferanten, Bestand, Zweitlieferant */
 function inputCardHtml(f, b, x) {
