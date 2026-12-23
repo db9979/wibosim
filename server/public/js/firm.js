@@ -37,7 +37,7 @@ import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 import { dailyHtml, dailyLineHtml } from './firmdaily.js';   // Tageszahlen (Finanzen → Ergebnis, Zeile im Cockpit)
 import { liqHtml, guvHtml, driversHtml, bilanzHtml, kapitalflussHtml } from './firmbilanz.js';
 import { texteHtml } from './firmtexte.js';   // Paket 4: Texte des Vorstands je Bereich (ohne Spielwirkung)
-import { areaSceneHtml, initFirmScene } from './firmscene.js';   // Paket 3: Firmenszenen (Fotos vom Bildmodell, ohne Spielwirkung)   // Hauptbuch: Liquidität, GuV, Euro-Treiber, Bilanz, Kapitalfluss (Bereich Finanzen)
+import { areaSceneHtml, initFirmScene, ready as firmImgReady, firmMark } from './firmscene.js';   // Paket 3: Firmenszenen (Fotos vom Bildmodell, ohne Spielwirkung)   // Hauptbuch: Liquidität, GuV, Euro-Treiber, Bilanz, Kapitalfluss (Bereich Finanzen)
 
 const STATUS = { startup: 'nicht notiert', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -235,13 +235,13 @@ function sixNoteHtml() {
 }
 function cockpitHtml(f) {
   loadPx(f);
+  firmImgReady(f);   // ob Fotos kommen (sonst Zeichnung im Kopf)
   // Reihenfolge: Firma auf einen Blick, was zu entscheiden ist, wie es läuft, wo das Quartal steht, was war und was kommt.
   // Budget, Note, Coach und Zwischenstand stehen in ihren Bereichen, der Weg zur Börse als Karte „Börsengang“ unter
   // Vorstand & Aufsicht (hier als „Jetzt entscheiden“, sobald er möglich ist).
-  const listed = f.status === 'listed';
   const pic = hqFigHtml({ sym: f.symbol, name: f.name, sector: f.sector, hq: f.hq, mark: f.mark ?? null, tier: f.growth?.shown ?? 0, status: f.status, employees: f.employees ?? 0, w10: !!f.growth?.index?.member, player: true, hero: true,
     sites: (f.ctl?.sites ?? []).slice().sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0)).map((x) => x.region), crisis: !!f.ctl?.crisis, build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long?.list ?? []).some((x) => x.status === 'laeuft'), cls: 'hq-own' });
-  return `<div class="ck">${heroHtml(f, { pic, logo: listed ? logo(f.symbol, { size: 56, name: f.name }) : markTile(f.symbol, f.name, { mark: f.mark, sector: f.sector }, 56), status: statusOf(f), badges: legacyBadge(f), px: px.list })}
+  return `<div class="ck">${heroHtml(f, { pic, logo: firmMark(f, 56), status: statusOf(f), badges: legacyBadge(f), px: px.list })}
     ${decideHtml(f, decOpen)}
     ${sixNoteHtml()}
     ${stepsHtml(f)}
@@ -599,7 +599,7 @@ function berichteHtml(f, v, k) {
 // ================================================================ Darstellung
 function areaHtml(f, v) {
   const a = curTab(), k = curSub();
-  const top = a === 'uebersicht' ? '' : areaSceneHtml(f, `${a}/${k}`);   // Paket 3: Kopfbild des Bereichs (nur mit Foto)
+  const top = a === 'uebersicht' ? '' : areaSceneHtml(f, `${a}/${k}`);   // Paket 3: Kopfbild des Bereichs
   return top + areaBody(f, v, a, k);
 }
 function areaBody(f, v, a, k) {

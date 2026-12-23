@@ -1,6 +1,7 @@
 // Bildmodell (imagegen.js): Auslieferung der erzeugten Fotos, Admin-Bereich „Bildmodell“ und Takt des Nachholens (tick, jede Minute).
 //
 //   GET  /img/gen/<sha256>.jpg            Foto (fester Typ image/jpeg, nosniff, eigene CSP, lange zwischenspeicherbar; verworfen → 404)
+//        ?g=klein                         kleine Fassung (800 × 450) der Firmenbilder; hat ein Foto keine, das Foto selbst
 //   GET  /api/admin/imagegen              Status (Sicherung, Warteschlange, Budget, Zahlen, Firmensitze und Orte mit Foto) und Galerie der
 //                                         letzten Bilder (?kind=news|zeitung|firmen|orte: nur diese Art)
 //   GET  /api/personimg                   Porträtfotos erfundener Figuren: {persons: {<Kennung>: {ernst, freundlich?, besorgt?}}}
@@ -8,7 +9,8 @@
 //   POST /api/admin/imagegen/:id          {op: reject|regen, reason}
 //   GET  /api/sceneimg                    Fotos der Szenen der Bevölkerung {on, map: {Kennung: Datei}} (imagescene.js; Rundruf sceneImg)
 //   GET  /api/motifimg                    Motivfotos {on, map: {<Kategorie>:<Motiv>: Datei}} (imagemotif.js; Rundruf motifImg)
-//   GET  /api/firmimg[?sym=]              Firmenszenen {on, map: {Kennung: Datei}, scenes?: {Motiv: Kennung}} (imagefirm.js; Rundruf firmSceneImg)
+//   GET  /api/firmimg[?sym=]              Firmenbilder {on, model, hq, map: {Kennung: Datei}, w: {Datei: Breite}, scenes?: {Motiv: [Kennungen]},
+//                                         products?: {Produkt: {refs, label}}} (imagefirm.js; Rundruf firmSceneImg)
 // Der API-Schlüssel des Bildmodells steht in keiner Antwort (Einstellungen maskiert, settings.js).
 import { ImageGen, NIGHT_TICK } from '../imagegen.js';
 import { settings } from '../settings.js';
@@ -20,7 +22,7 @@ export function installImageGen(app, ctx) {
 
   app.get('/img/gen/:file', (req, res) => {
     let data = null;
-    try { data = gen.file(req.params.file); } catch (e) { console.warn('[bildmodell]', e.message); }
+    try { data = gen.file(req.params.file, { small: req.query.g === 'klein' }); } catch (e) { console.warn('[bildmodell]', e.message); }
     if (!data) return res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Nicht gefunden');
     res.set({
       'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline; filename="bild.jpg"',

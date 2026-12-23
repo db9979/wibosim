@@ -1,25 +1,26 @@
-// Bildmodell, Art „Firmenszenen“ (Schalter bildFirmSzenen, Paket 3 „Firmenbilder“, ohne Spielwirkung): Fotos aus dem
-// Inneren der Spielerfirmen – Werkhalle bzw. Büroetage, Produkt, Betriebsversammlung, Vorstand und Aufsichtsrat,
-// Hauptversammlung, Spatenstich, Markteinführung, Lager. Kennung je Branche, Stufe und Motiv, nicht je Firma:
-//   firmszene|<Branche>|<Stufe 0–4>|<Motiv>|<Fassung 0–1>
-// Firmen derselben Branche und Stufe teilen sich die Fotos (Budget); die Fassung kommt aus dem Kürzel (Prüfsumme), damit
-// zwei solche Firmen nicht immer dasselbe Bild zeigen. Bei 20 Spielerfirmen in etwa sechs Branchen sind das rund 110 Fotos,
-// danach fast nur neue Stufen. Fotos bleiben (kein Löschen nach 30 Tagen), Verworfene bleiben verworfen (das Spiel zeigt dann
-// kein Foto bzw. die Zeichnung).
+// Bildmodell, Art „Firmenszenen“ (Schalter bildFirmSzenen, ohne Spielwirkung): Fotos aus den Spielerfirmen. Drei Sorten Kennung:
+//   firmserie|<Kürzel>|<Stufe>|<Motiv>                eigene Serie der Firma: Halle/Büro, Team, Vorstand, Lager (imageserie.js)
+//   firmprodukt|<Kürzel>|<Branche>.<Art>|<n>|<id>     je Produkt ein Bild nach der Produktart (imageserie.js)
+//   firmszene|<Branche>|<Stufe>|<Motiv>|<Fassung>     gemeinsame Bilder je Branche und Stufe
+// Gemeinsam bleiben Hauptversammlung, Spatenstich und Markteinführung (seltene Anlässe, sie wiederholen sich bei jeder Firma).
+// Für die übrigen Motive bestellt das Spiel keine gemeinsamen mehr; vorhandene gelten weiter, bis das eigene Foto da ist. Beim
+// Wechsel der Stufe gilt zuerst das eigene Foto der früheren Stufe, dann das gemeinsame.
+// Fotos bleiben (kein Löschen nach 30 Tagen), Verworfene bleiben verworfen. Eigene Fotos gehen mit der Firma bzw. dem Produkt.
 //
-// Beschreibung nur aus festen Wörterbüchern (Branche × Stufe × Motiv × Fassung): nie Firmenname, Kürzel, Beschreibung,
-// Produkt- oder Projektname oder sonst ein Text der Spieler. Pressefoto bei Tageslicht ohne Wetter, mit Tiefe und vielen
-// Details, natürliche erfundene Menschen, keine Schrift, leere Schilder, keine Marke.
+// Beschreibung nur aus festen Wörterbüchern: nie Firmenname, Kürzel, Beschreibung, Produkt- oder Projektname oder sonst ein
+// Text der Spieler. Pressefoto bei Tageslicht ohne Wetter, mit Tiefe und vielen Details, natürliche erfundene Menschen, keine
+// Schrift, keine Marke. Das Logo legt das Spiel als Ebene über das Bild.
 //
-// Wer zuerst: das Motiv „halle“ (Cockpit) aller Spielerfirmen, dann die übrigen Motive. Vorrang „Firmenszenen“ (nach den
-// Firmensitzen), aus dem ganzen Stundenbudget, aber höchstens bildFirmSzenenAnteil Prozent davon je Stunde (Standard 25 %);
-// im Nachtlauf ohne diese Grenze (imagegen.js). Zuordnung Kennung → Datei im Speicher (aus genimages), GET /api/firmimg,
-// Rundruf firmSceneImg.
+// Wer zuerst: Halle aller Spielerfirmen, dann Produkte, Team, Vorstand, Lager, dann die gemeinsamen Motive. Vorrang
+// „Firmenszenen“ (nach den Firmensitzen), aus dem ganzen Stundenbudget, aber höchstens bildFirmSzenenAnteil Prozent davon je
+// Stunde (Standard 25 %); im Nachtlauf ohne diese Grenze (imagegen.js). Zuordnung Kennung → Datei im Speicher (aus genimages),
+// GET /api/firmimg, Rundruf firmSceneImg.
 import { SUFFIX, realHit, sceneOf as firstSentence } from './imageprompt.js';
 import { geoFirms } from './geo.js';
 import { SECTORS } from './world.js';
 import { FIRM_STAGES } from '../public/js/art/v3/firma.js';
 import { hashStr } from '../public/js/art/geodata.js';
+import { SERIES, serieRef, serieParse, seriePrompt, serieTitle, prodRefs, prodParse, prodPrompt, prodLabel } from './imageserie.js';
 import { QUEUE_MAX } from './imagegen.js';   // nur zur Laufzeit gelesen (gegenseitiger Import)
 
 const HOUR = 3_600_000;
@@ -222,11 +223,11 @@ const LIGHT_IN = 'inside a building, lit by daylight from windows and even ceili
 const LIGHT_DARK = 'inside a windowless room, lit by even artificial ceiling lights';
 const LIGHT_OUT = 'outdoors in natural daylight with soft shadows, dry ground';
 const LIGHT_HALL = 'inside a large event hall with even artificial light and warm stage lighting';
-const PEOPLE = 'All people are fictional anonymous persons of mixed age and appearance with natural faces, realistic hands and solid opaque bodies, natural poses, nobody looking into the camera.';
-const PLAIN = 'Screens, papers, walls and clothing show no readable writing and no logos; lecterns, banners and signs are plain without any lettering.';
-const DEPTH = 'Press photo with real depth: foreground, middle ground and background, many realistic details.';
+export const FS_PEOPLE = 'All people are fictional anonymous persons of mixed age and appearance with natural faces, realistic hands and solid opaque bodies, natural poses, nobody looking into the camera.';
+export const FS_PLAIN = 'Screens, papers, walls and clothing show no readable writing and no logos; lecterns, banners and signs are plain without any lettering.';
+export const FS_DEPTH = 'Press photo with real depth: foreground, middle ground and background, many realistic details.';
 const DEPTH_PROD = 'Sharp, finely detailed product photo with realistic materials, natural reflections and a soft shadow.';
-const NEUTRAL_EN = 'Press photo of a modern open-plan office with people working at desks, in natural daylight';
+export const FS_NEUTRAL = 'Press photo of a modern open-plan office with people working at desks, in natural daylight';
 /** Räume ohne Fenster ab Stufe 2 (Leitwarte, Reinraum, Studio, Archiv): kein Tageslicht */
 const DARK = new Set(['banks:logistik', 'pharma:halle', 'energy:halle', 'utilities:halle', 'telecom:halle', 'media:halle']);
 
@@ -246,7 +247,11 @@ export function fsTitle(ref) {
   return `${FS_MOTIF_LABEL[p.motif]}: ${SECTORS[p.sector]?.name ?? p.sector}, Stufe ${p.stage + 1} (${FIRM_STAGES[p.stage]}), Fassung ${p.v + 1}`;
 }
 
-/** Satz des Motivs (ohne Kamera, Licht, Menschen) → {what, where, cam, people} */
+/** Satz des Motivs (ohne Kamera, Licht, Menschen) → {what, where, cam, people}; dark: Raum ohne Fenster */
+export function fsScene(p) {
+  const s = sceneOf(p);
+  return s && { ...s, dark: s.where === LIGHT_DARK };
+}
 function sceneOf(p) {
   const S = FS_SECTOR[p.sector], st = p.stage, big = st >= 2;
   const inside = big && DARK.has(`${p.sector}:${p.motif}`) ? LIGHT_DARK : LIGHT_IN;
@@ -316,10 +321,10 @@ export function fsPrompt(ref, { variant = 0 } = {}) {
   const s = sceneOf(p);
   if (!s) return null;
   const vary = variant > 0 ? ` Alternative composition number ${variant + 1}, different camera position.` : '';
-  const people = s.people ? ` ${PEOPLE}` : ' No people in the photo.';
-  let prompt = `Press photo of ${s.what}, ${s.where}, ${s.cam[p.v] ?? s.cam[0]}.${vary} ${s.people ? DEPTH : DEPTH_PROD}${people} ${PLAIN} ${SUFFIX}`;
+  const people = s.people ? ` ${FS_PEOPLE}` : ' No people in the photo.';
+  let prompt = `Press photo of ${s.what}, ${s.where}, ${s.cam[p.v] ?? s.cam[0]}.${vary} ${s.people ? FS_DEPTH : DEPTH_PROD}${people} ${FS_PLAIN} ${SUFFIX}`;
   let neutral = false;
-  if (realHit(prompt)) { prompt = `${NEUTRAL_EN}.${vary} ${PEOPLE} ${PLAIN} ${SUFFIX}`; neutral = true; }
+  if (realHit(prompt)) { prompt = `${FS_NEUTRAL}.${vary} ${FS_PEOPLE} ${FS_PLAIN} ${SUFFIX}`; neutral = true; }
   return { prompt, tod: 'day', neutral };
 }
 /** alle Kennungen (Tests, Prüfung des Wörterbuchs) */
@@ -331,43 +336,58 @@ export function allFsRefs() {
 /** Motive, die eine Firma zeigt (Hauptversammlung nur notiert) */
 export const fsMotifsOf = (f) => FS_MOTIFS.map(([k]) => k).filter((k) => k !== 'hv' || f?.status === 'listed');
 
+/** gemeinsame Motive, die das Spiel noch bestellt (die übrigen hat jede Firma selbst) */
+export const FS_SHARED = ['markteinfuehrung', 'spatenstich', 'hv'];
+
 // ---------------------------------------------------------------- Dienst
+/** eigene Fotos einer früheren Stufe bleiben so lange, wenn das der heutigen schon da ist */
+const OLD_STAGE_MS = 30 * 24 * HOUR;
 export class FirmSceneImages {
   /** gen: ImageGen (imagegen.js) */
   constructor(gen) {
     this.gen = gen;
     this.map = null;   // Kennung → Datei (jüngstes gültiges Foto); null = noch nicht aus genimages gelesen
+    this.wide = new Map();   // Datei → Breite (nur Fotos mit kleiner Fassung bzw. bekannter Breite)
   }
   get db() { return this.gen.db; }
   get g() { return this.gen.g; }
   on() { return !!this.gen.c.kinds.firmszenen; }
-  /** Spielerfirmen (nicht geschlossen) mit Branche aus dem Wörterbuch: [{sym, sector, stage, status, v}] */
+  /** Spielerfirmen (nicht geschlossen) mit Branche aus dem Wörterbuch: [{sym, name, sector, stage, status, mark, v, products}] */
   firms() {
     let list = [];
     try { list = geoFirms(this.g).filter((f) => f.player && FS_SECTOR[f.sector]); } catch (e) { console.warn('[bildmodell]', e.message); }
-    return list.map((f) => ({ sym: f.sym, sector: f.sector, stage: Math.max(0, Math.min(4, Number(f.stage) | 0)), status: f.status, v: fsVariant(f.sym) }));
+    const pf = new Map((this.g.firm?.list ?? []).map((x) => [x.symbol, x]));
+    return list.map((f) => ({ sym: f.sym, name: f.name, sector: f.sector, stage: Math.max(0, Math.min(4, Number(f.stage) | 0)), status: f.status, mark: f.mark ?? null, v: fsVariant(f.sym), products: pf.get(f.sym)?.products ?? [] }));
   }
+  #firm(sym) { return this.firms().find((f) => f.sym === sym) ?? null; }
   needed() { return this.on() && this.firms().length > 0; }
 
   #load() {
     const m = new Map();
-    for (const r of this.db.prepare("SELECT ref, sha256 FROM genimages WHERE kind = 'firmszenen' AND status = 'ok' AND bytes IS NOT NULL ORDER BY id ASC").all()) if (fsParse(r.ref)) m.set(r.ref, `${r.sha256}.jpg`);
+    this.wide.clear();
+    for (const r of this.db.prepare("SELECT ref, sha256, w FROM genimages WHERE kind = 'firmszenen' AND status = 'ok' AND bytes IS NOT NULL ORDER BY id ASC").all()) {
+      if (!fsParse(r.ref) && !serieParse(r.ref) && !prodParse(r.ref)) continue;
+      m.set(r.ref, `${r.sha256}.jpg`);
+      if (r.w) this.wide.set(`${r.sha256}.jpg`, Number(r.w));
+    }
     return m;
   }
   #map() { this.map ??= this.#load(); return this.map; }
-  #send(ref, file) { try { this.gen.broadcast({ type: 'firmSceneImg', ref, file }); } catch (e) { console.warn('[bildmodell]', e.message); } }
+  #send(ref, file) { try { this.gen.broadcast({ type: 'firmSceneImg', ref, file, ...(file && this.wide.get(file) ? { w: this.wide.get(file) } : {}) }); } catch (e) { console.warn('[bildmodell]', e.message); } }
+  /** Kennungen der Produktbilder einer Firma: [{id, ref}] */
+  products(f) { return prodRefs(f, f.products, [...this.#map().keys()].filter((r) => r.startsWith(`firmprodukt|${f.sym}|`))); }
 
-  /** Gewünschte Kennungen, wichtigste zuerst (erst „halle“ aller Firmen, dann die übrigen Motive): [{ref, syms}] */
+  /** Gewünschte Kennungen, wichtigste zuerst (je Motiv alle Firmen, damit keine lange wartet): [{ref, syms}] */
   wanted(firms = this.firms()) {
     const out = new Map();
-    for (const [m] of FS_MOTIFS) {
-      for (const f of firms) {
-        if (!fsMotifsOf(f).includes(m)) continue;
-        const ref = fsRef(f.sector, f.stage, m, f.v);
-        if (!out.has(ref)) out.set(ref, { ref, syms: [] });
-        out.get(ref).syms.push(f.sym);
-      }
+    const add = (ref, sym) => { if (!out.has(ref)) out.set(ref, { ref, syms: [] }); out.get(ref).syms.push(sym); };
+    const prods = firms.map((f) => this.products(f));
+    for (const m of SERIES) {
+      for (const f of firms) add(serieRef(f.sym, f.stage, m), f.sym);
+      if (m !== 'halle') continue;
+      for (let i = 0; prods.some((x) => x.length > i); i++) firms.forEach((f, j) => { if (prods[j][i]) add(prods[j][i].ref, f.sym); });
     }
+    for (const m of FS_SHARED) for (const f of firms) if (fsMotifsOf(f).includes(m)) add(fsRef(f.sector, f.stage, m, f.v), f.sym);
     return [...out.values()];
   }
   /** Anfragen dieser Art in der letzten Stunde (gespeicherte Versuche, Warteschlange, laufender Auftrag) */
@@ -389,9 +409,9 @@ export class FirmSceneImages {
   /**
    * Abgleich (imagegen.js backfill): Zuordnung neu aus genimages, fehlende Fotos bestellen. pl: Plätze aus dem ganzen
    * Stundenbudget, höchstens bis zum Anteil (cap). Nicht neu: von der Spielleitung verworfene Fotos; nach Fehler oder
-   * Ablehnung erst nach 6 Stunden. Ein Foto, dessen erster Satz nicht mehr zur heutigen Beschreibung passt (seit Paket 8:
-   * Stufe 0 zeigt den übernommenen Betrieb statt der Garage), gilt als fehlend: Es bleibt sichtbar, bis das neue da ist.
-   * Ergebnis: {queued, open, total, withPhoto}
+   * Ablehnung erst nach 6 Stunden. Ein Foto, dessen erster Satz nicht mehr zur heutigen Beschreibung passt, gilt als fehlend:
+   * Es bleibt sichtbar, bis das neue da ist. Zuletzt kleine gemeinsame Fotos aus der Zeit vor der großen Fassung (w fehlt).
+   * Ergebnis: {queued, open, total, withPhoto, refit?}
    */
   sync({ pl = 0 } = {}) {
     const out = { queued: 0, open: 0, total: 0, withPhoto: 0 };
@@ -399,7 +419,7 @@ export class FirmSceneImages {
     const firms = this.firms();
     if (!firms.length) return out;
     const rows = new Map();
-    for (const r of this.db.prepare("SELECT id, ref, status, checkedBy, reason, created, prompt, bytes IS NOT NULL AS has FROM genimages WHERE kind = 'firmszenen' ORDER BY id DESC").all()) {
+    for (const r of this.db.prepare("SELECT id, ref, status, checkedBy, reason, created, prompt, w, bytes IS NOT NULL AS has FROM genimages WHERE kind = 'firmszenen' ORDER BY id DESC").all()) {
       if (!rows.has(r.ref)) rows.set(r.ref, []);
       rows.get(r.ref).push(r);
     }
@@ -408,34 +428,56 @@ export class FirmSceneImages {
     const order = this.gen.active('firmszenen') && !this.gen.breakerOpen();
     const now = this.gen.now();
     let room = Math.min(pl, this.cap() - this.usedHour());
+    const by = new Map(firms.map((f) => [f.sym, f])), small = [];
+    const book = (ref) => {
+      if (room <= 0 || this.gen.queue.length >= QUEUE_MAX) return false;   // Warteschlange voll: der Rest beim nächsten Abgleich
+      if (!this.gen.enqueue({ kind: 'firmszenen', ref })) return false;
+      out.queued++; room--;
+      return true;
+    };
     for (const w of this.wanted(firms)) {
       out.total++;
       const rs = rows.get(w.ref) ?? [];
-      const want = firstSentence(fsPrompt(w.ref)?.prompt);
+      const want = firstSentence(this.describe(w.ref, 0, by.get(w.syms[0]))?.prompt);
       const cur = (r) => !r.prompt || firstSentence(r.prompt) === want;
-      if (rs.some((r) => r.status === 'ok' && r.has && cur(r))) { out.withPhoto++; continue; }
-      if (rs.some((r) => r.status === 'verworfen' && r.checkedBy === 'admin' && r.reason !== 'ersetzt' && cur(r))) continue;
-      out.open++;
       const last = rs[0];
       const miss = !!last && (last.status === 'fehler' || (last.status === 'verworfen' && last.checkedBy === 'auto')) && now - Number(last.created ?? 0) < RETRY_MS;
-      if (!order || miss || room <= 0) continue;
-      if (this.gen.queue.length >= QUEUE_MAX) continue;   // Warteschlange voll: der Rest beim nächsten Abgleich
-      if (this.gen.enqueue({ kind: 'firmszenen', ref: w.ref })) { out.queued++; room--; }
+      const ok = rs.find((r) => r.status === 'ok' && r.has && cur(r));
+      if (ok) { out.withPhoto++; if (ok.w == null && order && !miss && this.gen.bigOn()) small.push(w.ref); continue; }
+      if (rs.some((r) => r.status === 'verworfen' && r.checkedBy === 'admin' && r.reason !== 'ersetzt' && cur(r))) continue;
+      out.open++;
+      if (order && !miss) book(w.ref);
     }
+    for (const ref of small) if (book(ref)) out.refit = (out.refit ?? 0) + 1;
     if (old) for (const ref of new Set([...old.keys(), ...this.map.keys()])) if ((old.get(ref) ?? null) !== (this.map.get(ref) ?? null)) this.#send(ref, this.map.get(ref) ?? null);
     return out;
   }
 
   /**
-   * Fotos für das Spiel (GET /api/firmimg): {on, map: {Kennung: Datei}}; mit sym zusätzlich scenes: {Motiv: Kennung} der
-   * Firma (Branche, Stufe, Fassung). Schalter aus: leer.
+   * Fotos für das Spiel (GET /api/firmimg): {on, model, hq, map: {Kennung: Datei}, w: {Datei: Breite}}; model: Bildmodell
+   * an und eingerichtet, hq: dazu die Art „Firmensitze“ (das Spiel zeichnet dann keine Gebäude dieser Firmen). Mit sym zusätzlich scenes: {Motiv: [Kennungen, beste zuerst]} und products: {Produkt: {refs, label}};
+   * die Karte enthält dann nur, was diese Firma zeigen kann. Schalter aus: leer.
    */
   view(sym = null) {
-    if (!this.on()) return { on: false, map: {}, ...(sym ? { scenes: {} } : {}) };
-    const out = { on: true, map: Object.fromEntries(this.#map()) };
-    if (sym) {
-      const f = this.firms().find((x) => x.sym === sym);
-      out.scenes = f ? Object.fromEntries(fsMotifsOf(f).map((m) => [m, fsRef(f.sector, f.stage, m, f.v)])) : {};
+    const model = this.gen.active(), hq = this.gen.active('firmen');
+    if (!this.on()) return { on: false, model, hq, map: {}, w: {}, ...(sym ? { scenes: {}, products: {} } : {}) };
+    const all = this.#map(), out = { on: true, model, hq, map: {}, w: {} };
+    const put = (ref) => { const f = all.get(ref); if (f) { out.map[ref] = f; if (this.wide.get(f)) out.w[f] = this.wide.get(f); } };
+    if (!sym) { for (const ref of all.keys()) if (fsParse(ref)) put(ref); return out; }
+    const f = this.#firm(sym);
+    out.scenes = {}; out.products = {};
+    if (!f) return out;
+    for (const m of fsMotifsOf(f)) {
+      const shared = fsRef(f.sector, f.stage, m, f.v);
+      const near = [0, 1, 2, 3, 4].filter((st) => st !== f.stage).sort((a, b) => Math.abs(a - f.stage) - Math.abs(b - f.stage)).map((st) => serieRef(sym, st, m)).filter((r) => all.has(r));
+      out.scenes[m] = SERIES.includes(m) ? [serieRef(sym, f.stage, m), ...near, shared] : [shared];
+      out.scenes[m].forEach(put);
+    }
+    // umbenannt und dadurch andere Art: das bisherige Foto des Produkts gilt, bis das neue da ist
+    for (const { id, ref } of this.products(f)) {
+      const refs = [ref, ...[...all.keys()].filter((r) => r !== ref && r.startsWith(`firmprodukt|${sym}|`) && prodParse(r).id === id).reverse()];
+      out.products[id] = { refs, label: prodLabel(prodParse(ref)) };
+      refs.forEach(put);
     }
     return out;
   }
@@ -445,15 +487,22 @@ export class FirmSceneImages {
     const m = this.#map(), w = this.wanted();
     return { total: w.length, withPhoto: w.filter((x) => m.has(x.ref)).length };
   }
-  /** Beschreibung zum Auftrag (null: Kennung unbekannt) */
-  describe(ref, variant = 0) { return fsPrompt(ref, { variant }); }
+  /** Beschreibung zum Auftrag (null: Kennung unbekannt oder Firma nicht mehr da) */
+  describe(ref, variant = 0, firm = null) {
+    if (fsParse(ref)) return fsPrompt(ref, { variant });
+    const p = serieParse(ref) ?? prodParse(ref);
+    const f = p && (firm?.sym === p.sym ? firm : this.#firm(p.sym));
+    if (!f) return null;
+    return p.motif ? seriePrompt(ref, f, { variant }) : prodPrompt(ref, f, { variant });
+  }
   /** neues Foto: ein früheres derselben Kennung gilt als ersetzt; Zuordnung setzen, alle Browser benachrichtigen */
-  attach(ref, file, id) {
-    try { this.db.prepare("UPDATE genimages SET status = 'verworfen', checkedBy = 'admin', reason = 'ersetzt', bytes = NULL WHERE kind = 'firmszenen' AND ref = ? AND status = 'ok' AND id != ?").run(ref, id); } catch { /* egal */ }
+  attach(ref, file, id, w = null) {
+    try { this.db.prepare("UPDATE genimages SET status = 'verworfen', checkedBy = 'admin', reason = 'ersetzt', bytes = NULL, thumb = NULL WHERE kind = 'firmszenen' AND ref = ? AND status = 'ok' AND id != ?").run(ref, id); } catch { /* egal */ }
     this.#map().set(ref, file);
+    if (w) this.wide.set(file, w);
     this.#send(ref, file);
   }
-  /** Foto verworfen: aus der Zuordnung nehmen, das Spiel zeigt kein Foto mehr */
+  /** Foto verworfen: aus der Zuordnung nehmen, das Spiel zeigt das gemeinsame oder eine ruhige Fläche */
   detach(ref, file) {
     const m = this.#map();
     if (m.get(ref) !== file) return;
@@ -462,7 +511,34 @@ export class FirmSceneImages {
   }
   /** Galerie: Titel in Worten und ob das Foto gerade gilt */
   galleryItem(ref) {
-    const title = fsTitle(ref);
+    const p = serieParse(ref) ?? prodParse(ref), f = p && this.#firm(p.sym);
+    const title = p ? f && (p.motif ? serieTitle(p, f.name) : `Produkt: ${f.name}, ${prodLabel(p)}`) : fsTitle(ref);
     return title ? { title, gimg: this.#map().get(ref) ?? null } : null;
+  }
+  /**
+   * Pflege: eigene Fotos geschlossener Firmen und ausgemusterter Produkte löschen, dazu die einer früheren Stufe oder
+   * Produktart, wenn das heutige seit 30 Tagen gilt → Zahl. Gemeinsame Fotos bleiben.
+   */
+  cleanup() {
+    const firms = this.firms();
+    if (!firms.length) return 0;   // ohne geladene Firmen (Start, Test) nichts löschen
+    const by = new Map(firms.map((f) => [f.sym, f])), prods = new Map(), m = this.#map(), t = this.gen.now() - OLD_STAGE_MS;
+    const del = this.db.prepare("DELETE FROM genimages WHERE kind = 'firmszenen' AND ref = ?");
+    const since = this.db.prepare("SELECT MIN(created) AS t FROM genimages WHERE kind = 'firmszenen' AND ref = ? AND status = 'ok'");
+    let n = 0;
+    for (const { ref } of this.db.prepare("SELECT DISTINCT ref FROM genimages WHERE kind = 'firmszenen' AND (ref LIKE 'firmserie|%' OR ref LIKE 'firmprodukt|%')").all()) {
+      const p = serieParse(ref) ?? prodParse(ref), f = p && by.get(p.sym);
+      let gone = !f;
+      const replaced = (cur) => cur !== ref && m.has(cur) && Number(since.get(cur)?.t ?? Infinity) < t;
+      if (f && p.id) {
+        if (!prods.has(f.sym)) prods.set(f.sym, new Map(this.products(f).map((x) => [x.id, x.ref])));
+        const cur = prods.get(f.sym).get(p.id);
+        gone = !cur || replaced(cur);
+      } else if (f) gone = replaced(serieRef(f.sym, f.stage, p.motif));
+      if (!gone) continue;
+      n += Number(del.run(ref).changes);
+      m.delete(ref);
+    }
+    return n;
   }
 }

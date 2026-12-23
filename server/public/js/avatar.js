@@ -99,15 +99,16 @@ export function avatarHue(name) { return hash(name) % 360; }
 /**
  * Avatar-SVG für einen Spielernamen.
  * @param {string} name
- * @param {{size?: number, cls?: string, badge?: 'bot'|'agent'|'admin'|null, muted?: boolean, label?: string}} [o]
+ * @param {{size?: number, cls?: string, badge?: 'bot'|'agent'|'admin'|null, muted?: boolean, label?: string, letters?: boolean, noLook?: boolean}} [o]
+ *   letters: immer Initialen statt Bild und Spielerfigur (erfundene Personen); noLook: keine gezeichnete Figur (Firmenseiten)
  *   badge: kleines Abzeichen (Rivalen werden automatisch erkannt); muted: grau (z. B. gelöschtes Konto)
  */
-export function avatar(name, { size = 28, cls = '', badge, muted = false, label, frame } = {}) {
+export function avatar(name, { size = 28, cls = '', badge, muted = false, label, frame, letters = false, noLook = false } = {}) {
   ensureDefs();
   const h = hash(name);
   const hue = h % 360;
   const b = badge === undefined ? (rivalNames.has(name) ? 'bot' : null) : badge;
-  const file = !muted && b !== 'bot' ? IMG.get(name) : null;
+  const file = !muted && !letters && b !== 'bot' ? IMG.get(name) : null;
   const fr = muted || b === 'bot' ? null : frame === undefined ? FRAME.get(name) ?? null : FRAMES[frame] ? frame : null;
   const frCls = fr ? ` av-fr av-fr-${fr}` : '';
   if (file) {
@@ -117,7 +118,7 @@ export function avatar(name, { size = 28, cls = '', badge, muted = false, label,
     const frI = fr ? `<svg class="av-badge-svg av-frame-svg" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true" focusable="false" style="overflow:visible">${frameSvg(fr)}</svg>` : '';
     return `<span class="avatar av-img${cls ? ` ${cls}` : ''}${b ? ` av-${b}` : ''}${frCls}" style="width:${size}px;height:${size}px"${a11yI}><img src="/img/${file}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">${frI}${bdI}</span>`;
   }
-  const code = !muted && b !== 'bot' ? LOOK.get(name) : null;
+  const code = !muted && !letters && !noLook && b !== 'bot' ? LOOK.get(name) : null;
   if (code) {
     const inner = lookInner(code, size);
     if (inner) {

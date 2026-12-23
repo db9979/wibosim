@@ -13,6 +13,7 @@ import { wiboMapHtml, wiboMapSvg, regionView } from './art/map.js';
 import { setMapView } from './mapzoom.js';   // Zoom und Verschieben (Element wibo-karte)
 import { hq, hqStage, tierIdx, weatherOf } from './art/hq.js';
 import { illHtml, genUsable, genImgHtml } from './art/ill.js';   // Bilder der Stufe 3 (gerastert, mit Wetter- und Bewegtbild-Ebene); Fotos vom Bildmodell
+import { calmHtml, photosOn } from './firmscene.js';   // ruhige Fläche in Firmenfarbe statt der Zeichnung
 import { firmPlan, firmKindLabel } from './art/v3/firma.js';   // Firmensitz als Szene der Stufe 3
 import { rasterOk } from './art/v3/raster.js';
 import { REGIONS, regionOfHq, regionOfLabel } from './art/geodata.js';
@@ -129,7 +130,7 @@ export function locatorHtml({ sym = '', region = null, sites = [] } = {}) {
 function hqPhoto(f, stage, crisis, build) {
   const h = f?.himg;
   if (!h || f.stage !== stage || !!f.crisis !== !!crisis || (!crisis && !!f.build !== !!build)) return null;
-  return genUsable(h.day) ? h.day : null;
+  return genUsable(h.day) ? { file: h.day, w: h.w } : null;
 }
 /**
  * Firmensitz mit Lageplan. o: {sym, name, sector, hq (Sitz), mark, tier (Stufenname oder Zahl), status, employees,
@@ -153,8 +154,12 @@ export function hqFigHtml(o) {
     // Foto vom Bildmodell (ohne Wetterebene; lädt es nicht, zeichnet ill.js den Plan); sonst Stufe 3 (Szene wie die
     // Nachrichtenbilder: Perspektive, Licht nach Tageszeit und Wetter, bewegtes Wetter und Bewegtbild im großen Bild);
     // ohne Canvas bzw. Blob-URLs die einfache Zeichnung (art/hq.js)
-    const svg = photo
-      ? illHtml({ ...plan(), gimg: photo, gtod: 'day' }, { cls: 'hq-svg', big: true, label })
+    // Spielerfirma mit eingeschaltetem Bildmodell: Foto über einer ruhigen Fläche in Firmenfarbe, nie die Zeichnung
+    const sizes = o.hero ? '(max-width: 760px) 100vw, 1240px' : '(max-width: 760px) 100vw, 640px';
+    const svg = o.player && (photo || photosOn('hq'))
+      ? `${calmHtml({ sym: o.sym, name: o.name, mark: o.mark, sector: o.sector }, { logo: o.hero ? 0 : 64 })}${photo ? genImgHtml(photo.file, { cls: 'hq-svg', label, w: photo.w, sizes }) : ''}`
+      : photo
+      ? illHtml({ ...plan(), gimg: photo.file, gw: photo.w, gtod: 'day' }, { cls: 'hq-svg', big: true, label, sizes })
       : rasterOk
         ? illHtml(plan(), { cls: 'hq-svg', big: true, label })
         : hq({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, phase: tod, after: null, weather: art, brand, logo, label: o.sym, name: o.name });
@@ -199,7 +204,7 @@ export function initKarte() {
   on('hqImg', (m) => {
     const f = geoFirm(String(m?.sym ?? ''));
     if (!f) return;
-    if (typeof m.himg?.day === 'string') f.himg = { day: m.himg.day }; else delete f.himg;
+    if (typeof m.himg?.day === 'string') f.himg = { day: m.himg.day, ...(m.himg.w ? { w: m.himg.w } : {}) }; else delete f.himg;
     refresh(`hq:${f.sym}:`);
   });
   // Ortsbild fertig oder verworfen (imagegen.js): Kartendaten, offene Detailtafel der Region bzw. Firmensitze ohne Neuladen

@@ -1,5 +1,6 @@
-// Bildmodell, Paket 3 „Firmenbilder“: Art „Firmenszenen“ (imagefirm.js). Je Branche, Stufe und Motiv ein Foto (nicht je
-// Firma), Fassung aus dem Kürzel; Aufträge ohne Doppel, „halle“ zuerst; Hauptversammlung nur notiert; Beschreibung nie mit
+// Bildmodell, Paket 3 „Firmenbilder“: Art „Firmenszenen“ (imagefirm.js). Je Firma eine eigene
+// Serie (Einzelheiten: imageserie.test.js), gemeinsam je Branche und Stufe nur Hauptversammlung, Spatenstich und
+// Markteinführung; Aufträge ohne Doppel, „halle“ zuerst; Hauptversammlung nur notiert; Beschreibung nie mit
 // Firmenname, Kürzel oder Spielertext, ohne echte Namen, ohne Nacht und Wetter; Anteil am Stundenbudget, im Nachtlauf ohne
 // Grenze; Verwerfen ohne Neubestellung (das Spiel zeigt kein Foto), Neu erzeugen ersetzt; Ansicht mit Kennungen der Firma;
 // Fotos bleiben in der Pflege; nie der Schlüssel.
@@ -16,6 +17,7 @@ import { Store } from './store.js';
 import { ImageGen, PRIO, KIND_LABEL } from './imagegen.js';
 import { realHit, SUFFIX, DARK_RE } from './imageprompt.js';
 import { FirmSceneImages, FS_SECTOR, FS_MOTIFS, FS_VARIANTS, fsRef, fsParse, fsPrompt, fsVariant, fsTitle, allFsRefs } from './imagefirm.js';
+import { SERIES, serieRef, serieParse } from './imageserie.js';
 import { SECTORS } from './world.js';
 
 const require = createRequire(import.meta.url);
@@ -109,11 +111,11 @@ test('Wörterbuch: jede Kennung hat eine Beschreibung ohne echte Namen, ohne Nac
   for (const bad of ['firmszene|nope|1|halle|0', 'firmszene|tech|5|halle|0', 'firmszene|tech|1|kantine|0', `firmszene|tech|1|halle|${FS_VARIANTS}`, 'firma|tech|1|halle|0', '']) assert.equal(fsParse(bad), null, bad);
   assert.equal(fsPrompt('firmszene|tech|1|kantine|0'), null);
   for (const s of ['AAA', 'ZZZ', S1]) { assert.equal(fsVariant(s), fsVariant(s)); assert.ok(fsVariant(s) >= 0 && fsVariant(s) < FS_VARIANTS); }
-  assert.equal(KIND_LABEL.firmszenen, 'Firmenszene');
+  assert.equal(KIND_LABEL.firmszenen, 'Firmenbild');
   assert.ok(PRIO.firmszenen > PRIO.firmen && PRIO.firmszenen < PRIO.motive, 'Vorrang zwischen Firmensitzen und Motiven');
 });
 
-test('Aufträge je Branche, Stufe und Motiv: gleiche Fotos geteilt, nichts doppelt, halle zuerst, ohne Spielertext', async () => {
+test('Aufträge: eigene Serie je Firma, seltene Anlässe geteilt, nichts doppelt, halle zuerst, ohne Spielertext', async () => {
   const m = await mockModel();
   const { gen, sent } = world({}, m);
   const fsc = gen.fsc;
@@ -121,65 +123,77 @@ test('Aufträge je Branche, Stufe und Motiv: gleiche Fotos geteilt, nichts doppe
   const w = fsc.wanted();
   const refs = w.map((x) => x.ref);
   assert.equal(new Set(refs).size, refs.length, 'keine Kennung doppelt');
-  // zwei Industriefirmen gleicher Stufe und Fassung teilen alle sieben Motive (nicht notiert: ohne Hauptversammlung),
-  // die notierte Technikfirma hat acht
-  assert.equal(w.length, 7 + 8);
+  // je Firma vier eigene; zwei Industriefirmen gleicher Stufe und Fassung teilen Spatenstich und Markteinführung,
+  // die notierte Technikfirma hat dazu die Hauptversammlung
+  assert.equal(w.length, 3 * 4 + 2 + 3);
+  assert.equal(refs.filter((r) => serieParse(r)).length, 12);
   const shared = w.filter((x) => x.syms.length === 2);
-  assert.equal(shared.length, 7);
+  assert.equal(shared.length, 2);
   assert.ok(shared.every((x) => x.syms.includes(S1) && x.syms.includes(S2)));
-  assert.ok(!refs.some((r) => fsParse(r).sector === 'industry' && fsParse(r).motif === 'hv'), 'Hauptversammlung nur notiert');
+  assert.ok(!refs.some((r) => fsParse(r)?.sector === 'industry' && fsParse(r).motif === 'hv'), 'Hauptversammlung nur notiert');
   // Paket 9: Stufe 0 (Kleiner Mittelstand) zeigt immer Bild Stufe 0, auch notiert (bis Paket 8: notiert Stufe 1)
   assert.ok(refs.includes(fsRef('tech', 0, 'hv', fsVariant('NETZ'))));
-  assert.deepEqual(refs.slice(0, 2).map((r) => fsParse(r).motif), ['halle', 'halle'], 'erst die Halle aller Firmen');
-  assert.equal(fsParse(refs[0]).stage, 2, 'Stufe aus der Firma (Wachstumsstufe 1 = Bürohaus bzw. Werk)');
+  assert.deepEqual(refs.slice(0, 4).map((r) => serieParse(r).motif), ['halle', 'halle', 'halle', 'belegschaft'], 'erst die Halle aller Firmen');
+  assert.equal(serieParse(refs[0]).stage, 2, 'Stufe aus der Firma (Wachstumsstufe 1 = Bürohaus bzw. Werk)');
 
   const r = gen.backfill();
-  assert.equal(r.firmszenen.total, 15);
-  assert.equal(r.firmszenen.queued, 15);
+  assert.equal(r.firmszenen.total, 17);
+  assert.equal(r.firmszenen.queued, 17);
   const js = jobs(gen);
   assert.equal(new Set(js.map((j) => j.ref)).size, js.length, 'keine doppelten Aufträge');
   assert.ok(js.every((j) => j.kind === 'firmszenen' && j.prio === PRIO.firmszenen));
   assert.equal(gen.backfill().queued, 0, 'wartende Aufträge nicht doppelt');
   await gen.drain();
-  assert.equal(m.gens().length, 15);
+  assert.equal(m.gens().length, 17);
   for (const c of m.gens()) {
     for (const b of BAD) assert.ok(!c.body.prompt.includes(b), `kein „${b}“ in der Beschreibung`);
     assert.equal(realHit(c.body.prompt), null);
   }
   const r2 = gen.backfill();
-  assert.deepEqual([r2.firmszenen.queued, r2.firmszenen.open, r2.firmszenen.withPhoto], [0, 0, 15], 'danach alles da');
-  assert.equal(m.gens().length, 15, 'keine neue Anfrage');
+  assert.deepEqual([r2.firmszenen.queued, r2.firmszenen.open, r2.firmszenen.withPhoto], [0, 0, 17], 'danach alles da');
+  assert.equal(m.gens().length, 17, 'keine neue Anfrage');
   // Ansicht: Kennungen je Motiv der Firma und die Dateien
   const v = fsc.view(S1);
   assert.equal(v.on, true);
   assert.deepEqual(Object.keys(v.scenes), ['halle', 'vorstand', 'belegschaft', 'produkt', 'logistik', 'markteinfuehrung', 'spatenstich']);
-  for (const ref of Object.values(v.scenes)) { assert.match(v.map[ref], /^[0-9a-f]{64}\.jpg$/); assert.ok(gen.file(v.map[ref])); }
-  assert.deepEqual(fsc.view(S2).scenes, v.scenes, 'gleiche Branche, Stufe und Fassung: dieselben Fotos');
+  for (const [mo, rs] of Object.entries(v.scenes)) {
+    if (mo === 'produkt') { assert.equal(v.map[rs[0]], undefined, 'gemeinsames Produktfoto wird nicht mehr bestellt'); continue; }
+    assert.match(v.map[rs[0]], /^[0-9a-f]{64}\.jpg$/); assert.ok(gen.file(v.map[rs[0]]));
+  }
+  const v2 = fsc.view(S2);
+  for (const mo of SERIES) assert.notEqual(v2.map[v2.scenes[mo][0]], v.map[v.scenes[mo][0]], 'eigene Bilder je Firma');
+  assert.deepEqual(v2.scenes.spatenstich, v.scenes.spatenstich, 'seltene Anlässe gemeinsam');
+  assert.ok(!JSON.stringify(v).includes(`firmserie|${S2}|`), 'nur Kennungen dieser Firma');
   assert.ok(fsc.view('NETZ').scenes.hv);
   assert.deepEqual(fsc.view('GIBTSNICHT').scenes, {});
-  assert.ok(sent.some((x) => x.type === 'firmSceneImg' && x.ref === v.scenes.halle && x.file === v.map[v.scenes.halle]), 'Rundruf firmSceneImg');
+  assert.ok(sent.some((x) => x.type === 'firmSceneImg' && x.ref === v.scenes.halle[0] && x.file === v.map[v.scenes.halle[0]] && x.w === 1024), 'Rundruf firmSceneImg');
   // Admin: Zähler, Übersicht, Galerie mit Filter
-  assert.deepEqual(gen.status().firmszenen, { total: 15, withPhoto: 15 });
+  assert.deepEqual(gen.status().firmszenen, { total: 17, withPhoto: 17 });
   const ov = gen.adminView().overview.find((x) => x.kind === 'firmszenen');
-  assert.deepEqual([ov.label, ov.on, ov.total, ov.withPhoto, ov.note], ['Firmenszenen', true, 15, 15, 'vollständig']);
+  assert.deepEqual([ov.label, ov.on, ov.total, ov.withPhoto, ov.note], ['Firmenbilder', true, 17, 17, 'vollständig']);
   const gal = gen.adminView(60, 'firmszenen').gallery;
-  assert.equal(gal.length, 15);
-  assert.ok(gal.every((x) => x.kind === 'firmszenen' && x.kindLabel === 'Firmenszene' && x.current && x.inList && /Stufe \d/.test(x.title)));
-  assert.ok(gal.every((x) => !BAD.some((b) => x.title.includes(b))), 'Galerie-Titel ohne Firmennamen');
+  assert.equal(gal.length, 17);
+  assert.ok(gal.every((x) => x.kind === 'firmszenen' && x.kindLabel === 'Firmenbild' && x.current && x.inList && /Stufe \d/.test(x.title)));
+  assert.ok(gal.some((x) => x.title === 'Produktion bzw. Büro: Google Netzwerk Wiborien, Stufe 1'), gal.map((x) => x.title).join('; '));
   for (const s of [JSON.stringify(gen.adminView()), JSON.stringify(gen.status()), JSON.stringify(sent), JSON.stringify(gen.diag()), JSON.stringify(v)]) assert.ok(!s.includes(KEY), 'nie der Schlüssel');
   assert.ok(m.gens().every((c) => c.auth === `Bearer ${KEY}`));
   // neue Stufe einer Firma: nur deren neue Motive, die andere behält ihre Fotos
   const { list } = { list: gen.g.firm.list };
   list.find((x) => x.symbol === S2).growth.tier = 0;   // kleiner (Stufe 0, seit Paket 9 auch mit vielen Beschäftigten): neue Kennungen
   const r3 = gen.backfill();
-  assert.equal(r3.firmszenen.queued, 7, 'nur die neue Stufe');
+  assert.equal(r3.firmszenen.queued, 6, 'nur die neue Stufe');
+  const near = fsc.view(S2);
+  assert.equal(near.scenes.halle[1], serieRef(S2, 2, 'halle'), 'bis das neue da ist: das eigene Foto der früheren Stufe');
+  assert.ok(near.map[near.scenes.halle[1]]);
   const st2 = gen.fsc.firms().find((x) => x.sym === S2).stage;
-  assert.ok(st2 === 0 && jobs(gen).every((j) => fsParse(j.ref).stage === st2 && fsParse(j.ref).sector === 'industry'));
+  assert.ok(st2 === 0 && jobs(gen).every((j) => (fsParse(j.ref) ?? serieParse(j.ref)).stage === st2));
   await gen.drain();
-  // Pflege: Fotos bleiben auch nach langer Zeit
+  // Pflege: Fotos bleiben auch nach langer Zeit, nur die eigenen der früheren Stufe gehen, wenn das neue 30 Tage gilt
+  gen.cleanup();
+  assert.equal(Number(gen.db.prepare("SELECT COUNT(*) AS n FROM genimages WHERE kind = 'firmszenen' AND status = 'ok'").get().n), 23);
   gen.db.prepare("UPDATE genimages SET created = 0 WHERE kind = 'firmszenen'").run();
   gen.cleanup();
-  assert.equal(Number(gen.db.prepare("SELECT COUNT(*) AS n FROM genimages WHERE kind = 'firmszenen' AND status = 'ok'").get().n), 22);
+  assert.equal(Number(gen.db.prepare("SELECT COUNT(*) AS n FROM genimages WHERE kind = 'firmszenen' AND status = 'ok'").get().n), 19);
 });
 
 test('Verwerfen: kein Foto im Spiel und keine Neubestellung; Neu erzeugen ersetzt', async () => {
@@ -187,12 +201,12 @@ test('Verwerfen: kein Foto im Spiel und keine Neubestellung; Neu erzeugen ersetz
   const { gen, sent } = world({}, m);
   gen.backfill();
   await gen.drain();
-  const v = gen.fsc.view(S1), ref = v.scenes.halle, file = v.map[ref];
+  const v = gen.fsc.view(S1), ref = v.scenes.halle[0], file = v.map[ref];
   const row = gen.db.prepare("SELECT id FROM genimages WHERE kind = 'firmszenen' AND ref = ? AND status = 'ok'").get(ref);
   await gen.adminAct({ name: 'Admin' }, row.id, 'reject', 'Menschen unnatürlich');
   const v2 = gen.fsc.view(S1);
   assert.equal(v2.map[ref], undefined, 'verworfenes Foto nicht mehr in der Karte (Spiel zeigt nichts bzw. die Zeichnung)');
-  assert.equal(v2.scenes.halle, ref, 'Kennung bleibt');
+  assert.equal(v2.scenes.halle[0], ref, 'Kennung bleibt');
   assert.ok(sent.some((x) => x.type === 'firmSceneImg' && x.ref === ref && x.file === null), 'Rundruf ohne Datei');
   assert.equal(gen.file(file), null, 'Datei nicht mehr ausgeliefert');
   const n = m.gens().length;
@@ -202,16 +216,16 @@ test('Verwerfen: kein Foto im Spiel und keine Neubestellung; Neu erzeugen ersetz
   await gen.drain();
   assert.equal(m.gens().length, n);
   // Neu erzeugen: andere Fassung des Versuchs, neues Foto gilt
-  const other = gen.db.prepare("SELECT id, ref, sha256 FROM genimages WHERE kind = 'firmszenen' AND status = 'ok' AND ref = ?").get(v.scenes.produkt);
+  const other = gen.db.prepare("SELECT id, ref, sha256 FROM genimages WHERE kind = 'firmszenen' AND status = 'ok' AND ref = ?").get(v.scenes.vorstand[0]);
   const res = await gen.adminAct({ name: 'Admin' }, other.id, 'regen');
   assert.ok(res.queued);
   await gen.drain();
   assert.equal(m.gens().length, n + 1);
   assert.match(m.gens().at(-1).body.prompt, /Alternative composition number 2/);
-  const now = gen.fsc.view(S1).map[v.scenes.produkt];
+  const now = gen.fsc.view(S1).map[v.scenes.vorstand[0]];
   assert.ok(now && now !== `${other.sha256}.jpg`, 'neues Foto gilt');
   assert.equal(gen.db.prepare('SELECT status, reason FROM genimages WHERE id = ?').get(other.id).reason, 'ersetzt');
-  await assert.rejects(gen.adminAct({ name: 'Admin' }, gen.db.prepare("INSERT INTO genimages (key, kind, ref, sha256, bytes, prompt, status, created, variant) VALUES ('x', 'firmszenen', 'firmszene|nope|1|halle|0', 'ab', NULL, 'p', 'ok', 0, 0)").run().lastInsertRowid, 'regen'), /Firmenszene unbekannt/);
+  await assert.rejects(gen.adminAct({ name: 'Admin' }, gen.db.prepare("INSERT INTO genimages (key, kind, ref, sha256, bytes, prompt, status, created, variant) VALUES ('x', 'firmszenen', 'firmszene|nope|1|halle|0', 'ab', NULL, 'p', 'ok', 0, 0)").run().lastInsertRowid, 'regen'), /Firmenbild unbekannt/);
 });
 
 test('Beschreibung geändert (Stufe 0 seit Paket 8: übernommener Betrieb statt Garage): altes Foto bleibt bis zum neuen', async () => {
@@ -219,7 +233,7 @@ test('Beschreibung geändert (Stufe 0 seit Paket 8: übernommener Betrieb statt 
   const { gen } = world({}, m);
   gen.backfill();
   await gen.drain();
-  const ref = gen.fsc.view(S1).scenes.halle, file = gen.fsc.view(S1).map[ref];
+  const ref = gen.fsc.view(S1).scenes.halle[0], file = gen.fsc.view(S1).map[ref];
   // Foto aus der Zeit der alten Beschreibung (erster Satz anders)
   gen.db.prepare("UPDATE genimages SET prompt = 'Press photo of a converted garage used as a start-up workspace: two young founders. Rest' WHERE kind = 'firmszenen' AND ref = ? AND status = 'ok'").run(ref);
   const n = m.gens().length;
@@ -245,7 +259,7 @@ test('Budget: höchstens der Anteil am Stundenbudget, im Nachtlauf ohne Grenze; 
   const { gen, cfg } = world({ bildPerHour: 20, bildFirmSzenenAnteil: 25 }, m, () => t);
   const r = gen.backfill();
   assert.equal(r.firmszenen.queued, 5, '25 % von 20');
-  assert.equal(r.firmszenen.open, 15);
+  assert.equal(r.firmszenen.open, 17);
   await gen.drain();
   assert.equal(gen.backfill().firmszenen.queued, 0, 'in derselben Stunde nichts mehr');
   t += 3_600_000 + 1;
@@ -255,13 +269,13 @@ test('Budget: höchstens der Anteil am Stundenbudget, im Nachtlauf ohne Grenze; 
   cfg.bildNachtVon = 1; cfg.bildNachtBis = 4;
   t = Date.UTC(2026, 11, 21, 1, 0, 0);
   assert.ok(gen.nightActive());
-  assert.equal(gen.backfill({ force: true }).firmszenen.queued, 5, 'der Rest auf einmal');
+  assert.equal(gen.backfill({ force: true }).firmszenen.queued, 7, 'der Rest auf einmal');
   await gen.drain();
-  assert.equal(m.gens().length, 15);
+  assert.equal(m.gens().length, 17);
   // Schalter aus: keine Aufträge, leere Ansicht, Übersicht „ausgeschaltet“
   cfg.bildFirmSzenen = false;
   assert.equal(gen.backfill({ force: true }).firmszenen, undefined);
-  assert.deepEqual(gen.fsc.view(S1), { on: false, map: {}, scenes: {} });
+  assert.deepEqual(gen.fsc.view(S1), { on: false, model: true, hq: false, map: {}, w: {}, scenes: {}, products: {} });
   assert.equal(gen.fsc.view().map && Object.keys(gen.fsc.view().map).length, 0);
   assert.equal(gen.adminView().overview.find((x) => x.kind === 'firmszenen').note, 'ausgeschaltet');
   assert.equal(gen.status().firmszenen, null);
@@ -271,7 +285,7 @@ test('Fehler: Pause vor dem nächsten Versuch, ohne Bildmodell nichts bestellt',
   const { gen } = world({ bildUrl: '' }, null);
   const r = gen.fsc.sync({ pl: 50 });
   assert.equal(r.queued, 0, 'ohne Endpunkt nichts');
-  assert.equal(r.open, 15);
+  assert.equal(r.open, 17);
   // nach einem Fehler 6 Stunden Pause
   let t = Date.now();
   const m = await mockModel();

@@ -8627,26 +8627,44 @@ html[data-motion="reduce"] .map-pulse, html[data-motion="reduce"] .map-rot { ani
 .prt-has-hero .hq-fig.hq-prt .hq-town { flex: 0 0 100%; max-width: none; order: 3; }
 .prt-has-hero .hq-fig.hq-prt .hq-town > * { max-width: 320px; }
 @media (max-width: 760px) { .hq-town { max-width: 100%; } }
-/* Paket 3: Firmenszenen (js/firmscene.js) – schmales Kopfbild der Bereiche, kleines Vorschaubild im Cockpit, Großansicht */
-.fsc { margin: 0 0 12px; min-width: 0; }
-.fsc .fsc-pic { display: block; width: 100%; padding: 0; border: 0; background: var(--line); border-radius: 10px; overflow: hidden; cursor: zoom-in; }
-.fsc .fsc-img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
-.fsc-banner { position: relative; max-width: 360px; }   /* schmales Kopfbild, nicht über die ganze Seite */
-.fsc-banner .fsc-pic { aspect-ratio: 16 / 9; }   /* ganzes Foto im Format des Bildmodells (16:9), nichts abgeschnitten */
-.fsc-banner figcaption { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 18px 10px 7px; border-radius: 0 0 10px 10px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.62)); pointer-events: none; line-height: 1.3; }
-.fsc-banner .fsc-src { opacity: .8; }
-.fsc-faces { display: inline-flex; gap: 3px; pointer-events: auto; }
+/* Bilder der eigenen Firma (js/firmscene.js): ruhige Fläche in Firmenfarbe, Kopfbild der Bereiche, Produktbild, Großansicht */
+.fcalm { position: relative; display: grid; place-items: center; overflow: hidden; background: radial-gradient(130% 170% at 85% 0%, var(--fa), var(--fb) 72%); }
+.fcalm .firm-logo { border-radius: 25%; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.fsc { position: relative; margin: 0 0 12px; min-width: 0; border-radius: 12px; overflow: hidden; isolation: isolate; }
+.fsc > .fcalm { position: absolute; inset: 0; z-index: -1; }
+.fsc .fsc-pic { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.fsc .fsc-pic:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.fsc .fsc-img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 46%; }
+/* Kopfbild eines Bereichs: am PC flach über die volle Breite, am Handy 16:10; das Logo liegt unten links über dem Bild */
+.fsc-banner .fsc-pic { height: clamp(180px, 19vw, 260px); }
+.fsc-banner[data-fsc="belegschaft"] .fsc-img { object-position: 50% 38%; }
+.fsc-banner[data-fsc="vorstand"] .fsc-img { object-position: 50% 42%; }
+.fsc-banner figcaption { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 34px 14px 12px; color: #fff; background: linear-gradient(transparent, rgba(8,13,24,.52) 45%, rgba(8,13,24,.8)); pointer-events: none; line-height: 1.3; }
+.fsc-banner figcaption .firm-logo { flex: none; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.fsc-t { display: grid; min-width: 0; }
+.fsc-t b { font-size: 16px; font-weight: 650; }
+.fsc-t small { font-size: 13px; color: #e6ecf7; }
+.fsc-calm figcaption { position: static; padding: 12px 14px; background: none; }
+.fsc-faces { display: inline-flex; gap: 4px; margin-left: auto; pointer-events: auto; }
 .fsc-faces .ppl-av { box-shadow: 0 0 0 2px rgba(255,255,255,.85); border-radius: 50%; }
-.fsc-thumb { display: flex; align-items: center; gap: 10px; }
-.fsc-thumb .fsc-pic { flex: 0 0 112px; width: 112px; aspect-ratio: 16 / 9; }
-.fsc-thumb figcaption { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.3; }
-.fsc-thumb .fsc-more { align-self: flex-start; min-height: 32px; }
+/* Produktbild groß neben dem Namen */
+.fsc-prod { margin: 0; aspect-ratio: 16 / 9; align-self: start; }
+.fsc-prod .fsc-pic { height: 100%; position: relative; }
+.fsc-prod figcaption { position: absolute; right: 8px; bottom: 8px; padding: 1px 8px; border-radius: 999px; background: rgba(8,13,24,.66); color: #fff; font-size: 13px; pointer-events: none; }
+.fd-prod.pic { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 6px 20px; padding: 16px 0; }
+.fd-prod.pic .fd-prod-h b { font-size: 18px; }
+.fd-prod-b { min-width: 0; }
+.fi-press-pic > .fcalm { aspect-ratio: 16 / 9; border-radius: 8px; }
 .fsc-big { margin: 0; }
 .fsc-big img { display: block; width: 100%; height: auto; border-radius: 8px; }
 .fsc-big figcaption { margin-top: 6px; }
+@media (max-width: 1080px) {
+  .fd-prod.pic { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); }
+}
 @media (max-width: 760px) {
-  .fsc-banner { max-width: none; }
-  .fsc-thumb .fsc-pic { flex-basis: 96px; width: 96px; }
+  .fsc-banner .fsc-pic { height: auto; aspect-ratio: 16 / 10; }
+  .fsc-banner figcaption { padding: 30px 12px 10px; }
+  .fd-prod.pic { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 }
 @media print { .map-pv { display: none; } }
 
@@ -10138,6 +10156,13 @@ html:not(.is-loaded) body:not(.admin) :is(#mainnav, #tvBar, #idxStrip, #mwStrip,
 .ck-hero .hq-hero { position: absolute; inset: 0; z-index: -1; margin: 0; }
 .hq-hero-pic { position: absolute; inset: 0; line-height: 0; }
 .hq-hero-pic > * { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.hq-hero-pic > .fcalm { position: absolute; inset: 0; }
+.hq-hero-pic > .fcalm + .ill { position: absolute; inset: 0; }
+.hq-hero:not(:has(.ill-gen)) figcaption { display: none; }
+.hq-fig > .hq-pic > .fcalm { width: calc(var(--hqh) * 16 / 9); max-width: 100%; aspect-ratio: 16 / 9; }
+@media (max-width: 760px) { .hq-fig > .hq-pic > .fcalm { width: 100%; } }
+.hq-pic:has(> .fcalm) { position: relative; }
+.hq-fig > .hq-pic > .fcalm + .ill.hq-svg { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; }
 .hq-hero-pic :is(img, svg, canvas) { width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; }
 .hq-hero-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,13,24,.12) 0%, rgba(8,13,24,0) 26%, rgba(8,13,24,.62) 62%, rgba(8,13,24,.9) 100%); }
 .hq-hero figcaption { position: absolute; top: 12px; left: 12px; padding: 2px 8px; border-radius: var(--r-pill); background: rgba(8,13,24,.62); color: #fff; font-size: 13px; }

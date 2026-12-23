@@ -87,7 +87,7 @@ test('Firmensitze: ein Tagfoto je Firma, Spielerfirma vor Computerfirma, nichts 
   const r2 = gen.onGeo();
   assert.deepEqual([r2.queued, r2.open, r2.withPhoto], [0, 0, 2], 'danach alles da, keine neue Anfrage');
   const f = geoFirm(g, 'ALFA');
-  assert.deepEqual(Object.keys(f.himg), ['day'], 'kein Nachtfoto');
+  assert.deepEqual(Object.keys(f.himg), ['day', 'w'], 'kein Nachtfoto');
   assert.match(f.himg.day, /^[0-9a-f]{64}\.jpg$/);
   assert.ok(gen.file(f.himg.day), 'Datei ausgeliefert');
   assert.ok(sent.some((x) => x.type === 'hqImg' && x.sym === 'PLAY' && x.himg.day), 'Rundruf hqImg');
@@ -131,6 +131,24 @@ test('Firmensitze: Zustandswechsel bestellt ein neues Foto, Rückkehr nutzt das 
   assert.equal(gen.onGeo().queued, 1);
   await gen.drain();
   assert.ok(/crane/.test(m.gens().at(-1).body.prompt), 'Baustelle mit Kran');
+});
+
+test('Firmensitze: Spielerfirma behält ihr Gebäude, bis das Foto zum neuen Zustand da ist; Computerfirmen nicht', async () => {
+  const m = await mockModel();
+  const { g, gen, cfg, npc, pf } = world({}, m);
+  gen.onGeo(); await gen.drain();
+  const own = geoFirm(g, 'PLAY').himg.day;
+  gen.cfg = () => ({ ...cfg, bildPerHour: 0 });   // nichts Neues möglich
+  pf.crisis = true; npc.strat.phase = 'niedergang';
+  gen.onGeo();
+  assert.equal(geoFirm(g, 'PLAY').himg.day, own, 'eigenes Gebäude bleibt');
+  assert.equal(geoFirm(g, 'ALFA').himg?.day, undefined);
+  assert.equal(gen.status().firmen.withPhoto, 0, 'gezählt wird nur das Foto zum Zustand');
+  gen.cfg = () => cfg;
+  gen.onGeo(); await gen.drain();
+  const neu = geoFirm(g, 'PLAY').himg.day;
+  assert.ok(neu && neu !== own, 'danach das passende');
+  for (const x of [gen.status(), gen.firmImg?.() ?? {}]) assert.ok(!JSON.stringify(x).includes(KEY), 'Schlüssel nie in der Antwort');
 });
 
 test('Firmensitze: Verwerfen nimmt das Foto aus himg, ohne neu zu bestellen; Neu erzeugen ersetzt es', async () => {

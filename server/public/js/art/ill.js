@@ -166,24 +166,32 @@ function photoMeta(p) {
   const T = TODS[p.gtod] ?? TODS[p.tod] ?? TODS.day;
   return { seed: `${p.gimg}|wx`, W: 320, H: 180, hz: 108, wind: 0.3, tod: p.gtod ?? p.tod, wx: T.wx ?? null, night: !!T.night, room: false, bg: p.bg, mood: p.mood, hooks: [], P: { fog: '#e9ecef' }, photo: true, still: true };
 }
+/**
+ * src bzw. srcset eines Fotos. w: Breite am Server (nur Firmenbilder; dann gibt es ab 960 eine kleine Fassung mit 800 Pixeln),
+ * sizes: angezeigte Breite. Ohne w nur das Foto selbst.
+ */
+export function photoSrc(file, w, sizes) {
+  const u = `/img/gen/${esc(file)}`, n = Number(w) || 0;
+  return n >= 960 && sizes ? `src="${u}?g=klein" srcset="${u}?g=klein 800w, ${u} ${n}w" sizes="${esc(sizes)}"` : `src="${u}"`;
+}
 function photoHtml(p, o) {
   // Motivfoto: dasselbe Foto steht über verschiedenen Zeichnungen – Schlüssel mit dem Plan, damit der Rückfall die richtige zeichnet
   const k = `gen|${p.gimg}|${p.gtod ?? ''}${p.mkey ? `|${keyOf(p)}` : ''}`;
   plans.set(k, p);
   queueScan();
   const tag = o.tag ?? 'span';
-  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? (p.gcap ? `Foto: ${p.gcap}` : sceneLabel(basePlan(p))))}" data-ill="${esc(k)}"${moAttr(p)} data-gimg="${esc(p.gimg)}" data-wfx-w=""${o.eager || o.big ? ' data-v3-big=""' : ''}><img class="ill-img ill-gimg" src="/img/gen/${esc(p.gimg)}" alt="" loading="${o.eager ? 'eager' : 'lazy'}" decoding="async" draggable="false"></${tag}>`;
+  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? (p.gcap ? `Foto: ${p.gcap}` : sceneLabel(basePlan(p))))}" data-ill="${esc(k)}"${moAttr(p)} data-gimg="${esc(p.gimg)}" data-wfx-w=""${o.eager || o.big ? ' data-v3-big=""' : ''}><img class="ill-img ill-gimg" ${photoSrc(p.gimg, p.gw, o.sizes)} alt="" loading="${o.eager ? 'eager' : 'lazy'}" decoding="async" draggable="false"></${tag}>`;
 }
 /**
  * Foto vom Bildmodell ohne gezeichneten Ersatz (Ortsbilder, imagegen.js Art „Orte“): gleiche Darstellung wie photoHtml
  * (lazy, ohne Wetterebene, data-wfx-w), aber ohne Plan. Nicht zeigbar → ''. Lädt das Foto nicht, verschwindet der
  * umgebende Rahmen mit data-gen-box (samt Bildunterschrift und Knöpfen) bzw. das Bild selbst – es bleibt nichts zurück.
- * o: {cls, tag, label}
+ * o: {cls, tag, label, w (Breite am Server), sizes}
  */
 export function genImgHtml(file, o = {}) {
   if (!genUsable(file)) return '';
   const tag = o.tag ?? 'span';
-  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? 'Foto')}" data-gimg="${esc(file)}" data-gen-only="" data-wfx-w=""><img class="ill-img ill-gimg" src="/img/gen/${esc(file)}" alt="" loading="lazy" decoding="async" draggable="false"></${tag}>`;
+  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? 'Foto')}" data-gimg="${esc(file)}" data-gen-only="" data-wfx-w=""><img class="ill-img ill-gimg" ${photoSrc(file, o.w, o.sizes)} alt="" loading="lazy" decoding="async" draggable="false"></${tag}>`;
 }
 /** Foto lädt nicht: Platzhalter durch die gezeichnete Szene ersetzen */
 function photoFail(el) {

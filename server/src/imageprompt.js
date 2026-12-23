@@ -669,7 +669,7 @@ function hqHash(sym, what) {
   h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0; h ^= h >>> 16;
   return h >>> 0;
 }
-const hqPick = (sym, what, list) => list[hqHash(sym, what) % list.length];
+export const hqPick = (sym, what, list) => list[hqHash(sym, what) % list.length];
 
 /**
  * feste Merkmale des Firmensitzes in Worten – aus dem Startwert der Firma (Kürzel), der Bauform (Stufe, Branche) und der
@@ -714,7 +714,8 @@ export function hqLook(sym, sector, stage) {
 export const HQ_NEUTRAL = 'Press photo of the headquarters of a fictional company: a modern five-storey office building with a forecourt in a small invented city';
 
 /**
- * Beschreibung des Firmensitz-Fotos (immer bei Tag). f: {sym, sector, stage, crisis, build}; variant > 0: andere
+ * Beschreibung des Firmensitz-Fotos (immer bei Tag). f: {sym, sector, stage, crisis, build, look}; look {brand, tone}: Farbe und
+ * Farbstimmung der Bildserie einer Spielerfirma (imageserie.js firmLook), damit Gebäude und Innenbilder zusammenpassen; variant > 0: andere
  * Kameraposition (zweiter Versuch). → {prompt, ref, tod ('day'), state, kind, neutral}. Kürzel und Branche wählen nur
  * Merkmale; in die Beschreibung gelangt nur fester englischer Text. Der erste Satz (sceneOf) beschreibt das Gebäude: Passt er
  * bei einem gespeicherten Foto nicht mehr, holt imagegen.js das Foto neu.
@@ -726,7 +727,7 @@ export function hqPrompt(f = {}, { variant = 0 } = {}) {
   const look = hqLook(f.sym, f.sector, stage);
   const light = HQ_LIGHT_EN;
   const st = state === 'bau' && look.kind === 'garage' ? HQ_STATE_EN.bauKlein : HQ_STATE_EN[state];
-  const sign = `Entrance canopy and a few facade details in ${look.brand}; no signs, plaques or empty panels anywhere on the building.`;
+  const sign = `Entrance canopy and a few facade details in ${f.look?.brand ?? look.brand}; no signs, plaques or empty panels anywhere on the building.${f.look?.tone ? ` The photo has ${f.look.tone}.` : ''}`;
   const people = state === 'krise' ? NOBODY : 'A few anonymous employees walking near the entrance.';
   const vary = variant > 0 ? ` Alternative composition number ${variant + 1}, different camera position.` : '';
   let prompt = `Press photo of the headquarters of a fictional company: ${look.building}, ${look.where}, ${light}, ${look.camera}.${st ? ` ${st}` : ''} ${sign} ${people}${vary} ${SUFFIX}`;
