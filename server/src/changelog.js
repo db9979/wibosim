@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.254.1', date: '2026-12-23', title: 'Eingaben und Speichern abgesichert', items: [
+    { type: 'fix', text: 'Ungültige Eingaben in Spieleraktionen werden jetzt an einer gemeinsamen Stelle abgelehnt, bevor sie etwas verändern können.' },
+    { type: 'fix', text: 'Der Spielstand wird auch dann gespeichert, wenn im selben Takt ein anderer Teil des Spiels einen Fehler meldet.' },
+  ] },
   { version: '0.254.0', date: '2026-12-22', title: 'Kleiner Mittelstand, Werthaltigkeitstest mit Nutzungswert', items: [
     { type: 'besser', text: 'Die erste Firmenstufe heißt jetzt Kleiner Mittelstand, denn die übernommene Firma hat je nach Branche etwa 80 bis 220 Mitarbeiter. Ihr Firmensitz zeigt gleich nach der Übernahme das passende Bild des übernommenen Betriebs.' },
     { type: 'besser', text: 'Werthaltigkeitstest des Firmenwerts: Neben dem Wert der Firma zählt jetzt auch ein Nutzungswert aus den erwarteten Gewinnen, die nach der bisherigen Treffsicherheit deiner Prognosen bereinigt werden. Eine neue Lücke wird zum nächsten Quartal erneut geprüft, und erst ab 10 % Abweichung wird abgeschrieben. Nach Verlustquartalen in Folge oder einem Werteinbruch wird weiter sofort abgeschrieben.' },

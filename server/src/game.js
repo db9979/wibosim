@@ -421,7 +421,15 @@ export class Game {
   }
 
   // ================================================================ Takt & Handelstag
+  /** Ein Takt. Gespeichert wird auch dann, wenn ein Schritt scheitert: Der Fehler geht danach weiter an server/tick.js. */
   tick() {
+    let err = null;
+    try { this.#steps(); } catch (e) { err = e; }
+    try { this.flush(); } catch (e) { if (!err) throw e; console.error('[speichern]', e.message); }
+    if (err) throw err;
+  }
+
+  #steps() {
     const now = this.clock.now();
     const dt = this.lastTickAt ? clamp(now - this.lastTickAt, 0, this.maxTickDtMs ?? 60_000) : this.cfg.tickMs;
     // Erster Takt nach dem Start (Neustart) oder nach einer Pause des Takts: Quoten ziehen gleitend nach (economy.stepQuotes)
@@ -469,7 +477,6 @@ export class Game {
     this.holdings.flush();
     try { this.bundle?.tick(now); } catch (e) { console.warn('[sammelmeldung]', e.message); }
     if (this.market.phase === 'closed' && now >= this.season.endsAt) this.endSeason();
-    this.flush();
   }
 
   // ================================================================ Saison

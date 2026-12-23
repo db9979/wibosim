@@ -19,6 +19,7 @@ import { geoView } from '../geo.js';
 import { sparkCloses } from '../sparks.js';
 import { marketStats } from '../mstats.js';
 import { setLook, lookView } from '../look.js';
+import { badValues } from './security.js';
 
 /**
  * Aktionen anlegen. guard = Bot-Erkennung (botguard.js).
@@ -66,6 +67,7 @@ export function createActions({ game, guard }) {
   function runAction(p, name, m, { via = 'ws' } = {}) {
     const fn = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
     if (!fn) throw new Error(via === 'ws' ? 'Unbekannter Befehl' : 'Unbekannte Aktion');
+    if (badValues(m)) throw new Error('Ungültige Eingabe');   // „constructor“ & Co. als Auswahlwert (security.js)
     const write = !READ_ONLY.has(name);
     let r, used = null;
     try {

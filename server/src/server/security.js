@@ -10,6 +10,20 @@ export function badKeys(v, depth = 0) {
   return false;
 }
 
+/**
+ * Werte, die wie eingebaute Eigenschaften jedes Objekts heißen (constructor, toString …). Als Auswahlschlüssel fänden sie
+ * in jeder Tabelle „TABELLE[wert]“ eine Funktion statt nichts, die Prüfung „gibt es nicht“ griffe nicht, und die
+ * Rechnung ergäbe NaN. Kein Auswahlwert und kein sinnvoller Freitext heißt so, deshalb gilt die Sperre für alle Felder.
+ */
+const BAD_VALUES = new Set(Object.getOwnPropertyNames(Object.prototype));
+export function badValues(v, depth = 0) {
+  if (typeof v === 'string') return v.length < 40 && BAD_VALUES.has(v.trim());
+  if (!v || typeof v !== 'object') return false;
+  if (depth > 5) return true;
+  for (const k of Object.keys(v)) if (badValues(v[k], depth + 1)) return true;
+  return false;
+}
+
 /** private bzw. lokale Adressen (IPv4, IPv4-in-IPv6, IPv6 ULA/Link-local, Loopback) */
 export const PRIVATE_IP_RE = /^(::1$|127\.|::ffff:127\.|10\.|::ffff:10\.|192\.168\.|::ffff:192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::ffff:172\.(1[6-9]|2\d|3[01])\.|f[cd]|fe80)/i;
 

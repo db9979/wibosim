@@ -464,12 +464,13 @@ export function flush(g, force = false) {
   // nach einem Absturz stünde sonst eine Position in einem Wert da, den der geladene Meta-Stand nicht kennt
   const newSym = g.stocks.size !== g.metaStocksN;
   const withMeta = force || newSym || w.barScales.length > 0 || (g.metaDirty && (linked || now - g.lastMetaAt >= (g.metaMinMs ?? META_MIN_MS))) || now - g.lastMetaAt > 60_000;
-  if (withMeta) {
-    w.meta = g.metaSnapshot({ split: true });
-    w.candles = [...g.stocks.values()].map((s) => [s.symbol, s.candles]);
-    w.candleKeep = candleKeep(g);
-  }
   try {
+    // im try: scheitert schon das Zusammenstellen, gehen die oben entnommenen Buchungen und Sitzungen nicht verloren
+    if (withMeta) {
+      w.meta = g.metaSnapshot({ split: true });
+      w.candles = [...g.stocks.values()].map((s) => [s.symbol, s.candles]);
+      w.candleKeep = candleKeep(g);
+    }
     g.store.write(w);
   } catch (e) {
     // Transaktion zurückgerollt: nichts verwerfen, der nächste Takt schreibt alles erneut

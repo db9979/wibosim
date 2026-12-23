@@ -41,9 +41,10 @@ export function adhoc(F, p, { kind, size } = {}) {
   const g = F.g;
   const pf = F.founderFirm(p);
   if (pf.status !== 'listed') throw new Error('Ad-hoc-Meldungen gibt es erst nach dem Börsengang');
-  const A = M.ADHOC[String(kind ?? '')];
+  const pick = (t, k) => (typeof k === 'string' && Object.hasOwn(t, k) ? t[k] : null);
+  const A = pick(M.ADHOC, kind);
   if (!A) throw new Error('Bitte einen Baustein für die Meldung wählen');
-  const Z = M.ADHOC_SIZE[String(size ?? '')];
+  const Z = pick(M.ADHOC_SIZE, size);
   if (!Z) throw new Error('Bitte die Größe der Auswirkung wählen');
   if (adhocCount(pf) >= M.ADHOC_MAX) throw new Error(`Höchstens ${M.ADHOC_MAX} Ad-hoc-Meldungen je Quartal`);
   const s = g.stocks.get(pf.symbol);
