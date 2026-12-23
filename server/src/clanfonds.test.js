@@ -148,7 +148,8 @@ test('Vorlaufhandel über einen Neustart: eigene Ausführungen im Fenster werden
   toContinuous(ctx);
   const sym = 'NVLT';
   g.placeOrder(m, { symbol: sym, side: 'buy', type: 'market', qty: 5 });
-  assert.equal(g.clubs.own.get(m.id)?.length, 1, 'eigene Ausführung vorgemerkt');
+  // eine Order kann in Teilen ausgeführt werden (z. B. 3 + 2 Stück)
+  assert.equal((g.clubs.own.get(m.id) ?? []).reduce((n, o) => n + o.qty, 0), 5, 'eigene Ausführung vorgemerkt');
   assert.equal(g.clubs.snapshot().own[m.id][0].sym, sym, 'im Spielstand');
   g.flush(true);
   // Neustart: neues Spiel aus demselben Speicher, kurz danach die Fondsorder
