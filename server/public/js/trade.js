@@ -7,7 +7,7 @@ import { unpackGrid } from './chartdraw.js';   // Kerzenraster der Trendlinien �
 import { cleanInd, bucketBars, RES_MIN, BUNDLE_MAX, bundleLevels, bundleFor, levelNote } from './chartview.js';   // levelNote: Linie und Fläche zeigen Schlusskurse
 import { roundTick, ceilTick, floorTick, onTick, tickError, tickInput, tickOf, tickText, tickDec } from './ticksize.js';   // Kursraster nach Preis
 import { toast, ask, gl, coarse } from './ui.js';
-import { esc, $, $$, num, epsNum, epsEur, kurs, int, tdIn, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText, plural } from './util.js';
+import { esc, $, $$, num, epsEur, kurs, int, tdIn, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText, plural } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { newsCat, NEWS_CATS } from './newscat.js';
@@ -15,7 +15,10 @@ import { renderComments } from './social.js';
 import { firstTime } from './help.js';
 import { addPending, settlePending, pendingFor, pendingBadge } from './pending.js';
 import { playConfirm } from './sound.js';
-import { firmPubHtml } from './firmpub.js';   // öffentliche Ansicht einer Spielerfirma
+import { firmPubHero, firmPubLead, firmPubFolds } from './firmpub.js';   // öffentliche Ansicht einer Spielerfirma
+import { pubHeroHtml, KPI, folder, foldsHtml, epsSentence, epsColumns, beats, bold1, inT, nOf } from './firmpublic.js';   // Bausteine der öffentlichen Ansicht
+import { lead } from './firmfold.js';
+import { siteHtml } from './karte.js';   // Standort mit Ortsbild
 import { fillToast, sumFills } from './fills.js';
 import { creditHtml, corpBondHtml, ratingBadge } from './credit.js';
 import { renderDerivTab } from './derivs.js';
@@ -86,11 +89,6 @@ const listShown = () => tradeView() && !(S.view === 'handeln' && narrow()) && !a
 const stockShown = () => tradeView() && !(S.view === 'markt' && narrow());
 
 // ================================================================ Marktliste
-/** Spielerfirma: öffentliche Ansicht im Stil des Firmenporträts (firmpub.js; nur was die Firma öffentlich zeigt) */
-function firmHtml(c) {
-  return c.firm ? firmPubHtml(c.firm, c.symbol) : '';
-}
-
 function statusBadges(t, { long = false } = {}) {
   const b = [];
   if (t.status === 'call') b.push(`<span class="badge-s auction" title="Auktion: Orders werden gesammelt">${gl('Auktion', 'Auktion')}</span>`);
@@ -840,7 +838,7 @@ function renderStabs() {
   if (stab === 'company') {
     if (c.kind === 'etf') patch(el, etfHtml(c));
     else if (c.kind && c.kind !== 'stock') { patch(el, causesHtml(c) + instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); paintGas(c.gas); }
-    else patch(el, causesHtml(c) + companyHtml(c));
+    else patch(el, companyHtml(c));
   }
   else if (stab === 'lending') patch(el, lendingHtml(c));
   else if (stab === 'holders') patch(el, holdersHtml(c));
@@ -855,8 +853,19 @@ function renderStabs() {
 const NEWS_CAP = 6;
 let newsAll = '';   // Wert, dessen Meldungen gerade ganz gezeigt werden
 
-// „Warum bewegt sich der Kurs?“ – Ursachen der Verschiebung des inneren Werts, Rest = Handel/Orderfluss
+/** Karte „Warum bewegt sich der Kurs?“ (Rohstoffe, Devisen, Anleihen); bei Aktien steht der Inhalt in einer Klappe */
 function causesHtml(c) {
+  const open = c.why || (c.causes ?? []).some((d) => d.day === S.market?.day);
+  // Hilfeknopf neben (nicht in) der Zusammenfassung: Bedienelemente innerhalb von <summary> sind per Tastatur/Screenreader nicht erreichbar
+  return `<div class="ui-causes-w"><details class="causes" data-k="causes" ${open ? 'open' : ''}><summary><b>Warum bewegt sich der Kurs?</b></summary>${causesBody(c)}</details><button type="button" class="help-q ui-causes-q" data-term="Innerer Wert" aria-label="Erklärung: innerer Wert">?</button></div>`;
+}
+/** Stand für die Zeile der Klappe: Tagesveränderung und wichtigster Grund */
+function causesSt(c) {
+  const w = c.why, top = (w?.causes ?? []).reduce((a, x) => (Math.abs(x.pct ?? 0) > Math.abs(a?.pct ?? 0) ? x : a), null), chg = w?.change ?? ticker()?.change;
+  return `${Number.isFinite(chg) ? `<b class="${dirCls(chg)}">${pct(chg, 1)}</b> heute` : ''}${top?.label ? ` · vor allem: ${esc(top.label)}` : ''}`;
+}
+// Ursachen der Verschiebung des inneren Werts, Rest = Handel/Orderfluss
+function causesBody(c) {
   const days = c.causes ?? [];
   const t = ticker();
   const today = days.find((d) => d.day === S.market?.day);
@@ -877,107 +886,108 @@ function causesHtml(c) {
     body = `<p class="small">Heute ${t.change >= 0 ? '+' : ''}${num(t.change ?? 0, 2)} % – davon:</p><ul class="plain cz">${rows(items, t.change)}</ul>`;
   } else body = '<p class="muted small">Heute gab es noch kein Ereignis, das den inneren Wert verschoben hat – Bewegungen kommen aus Angebot und Nachfrage im Orderbuch.</p>';
   const older = days.filter((d) => d !== today).slice(0, 2);
-  // Hilfeknopf neben (nicht in) der Zusammenfassung: Bedienelemente innerhalb von <summary> sind per Tastatur/Screenreader nicht erreichbar
-  return `<div class="ui-causes-w"><details class="causes" data-k="causes" ${today || w ? 'open' : ''}><summary><b>Warum bewegt sich der Kurs?</b></summary>
-    ${body}
+  return `${body}
     ${older.length ? `<details class="tm-fold" data-k="causes-older"><summary>Frühere Tage <small class="muted">${older.map((d) => dayLbl(d.day, { wd: true })).join(' · ')}</small></summary><div class="tm-fold-b">
       ${older.map((d) => `<p class="small muted">${dayLbl(d.day, { wd: true })}:</p><ul class="plain cz">${rows(d.items)}</ul>`).join('')}</div></details>` : ''}
-    <p class="muted small">${w ? 'Die Meldungen verschieben den inneren Wert; der Kurs folgt mit Verzögerung, Überreaktionen durch große Orders laufen zurück. Begriffe:' : 'Ungefähre Beiträge zur Veränderung des inneren Werts. Der Kurs folgt mit Verzögerung; Überreaktionen durch große Orders laufen zurück.'}${w ? ` ${helpQ('Ganzer Markt')} ganzer Markt · ${helpQ('Branchenbewegung')} Branche · ${helpQ('Handel ohne Nachricht')} ohne Nachricht` : ''}</p></details><button type="button" class="help-q ui-causes-q" data-term="Innerer Wert" aria-label="Erklärung: innerer Wert">?</button></div>`;
+    <p class="muted small">${w ? 'Die Meldungen verschieben den inneren Wert; der Kurs folgt mit Verzögerung, Überreaktionen durch große Orders laufen zurück. Begriffe:' : 'Ungefähre Beiträge zur Veränderung des inneren Werts. Der Kurs folgt mit Verzögerung; Überreaktionen durch große Orders laufen zurück.'}${w ? ` ${helpQ('Ganzer Markt')} ganzer Markt · ${helpQ('Branchenbewegung')} Branche · ${helpQ('Handel ohne Nachricht')} ohne Nachricht` : ''}</p>`;
 }
 
-function companyHtml(c) {
+/** Kursziele der Analysehäuser: Spanne, Median, Kurs, einzelne Häuser */
+function analystsHtml(c) {
   const a = c.analysts;
-  const qs = c.quarters ?? [];
-  const maxEps = Math.max(0.01, ...qs.map((q) => Math.max(Math.abs(q.eps), Math.abs(q.est))), Math.abs(c.consensus ?? 0));
-  // Handy: höchstens die letzten sechs Quartale, sonst laufen die Beschriftungen ineinander
-  const old = Math.max(0, qs.length - 6);
-  const bars = qs.map((q, i) => {
-    const beat = q.eps >= q.est;
-    return `<div class="b${i < old ? ' b-old' : ''}" title="${esc(q.label)}: Gewinn je Aktie ${epsNum(q.eps)} € (Erwartung ${epsNum(q.est)} €, ${pct(q.surprise * 100, 1)})">
-      <span class="v">${epsNum(q.eps)}</span><span class="bh"><i class="${beat ? '' : 'miss'}" style="height:${(Math.abs(q.eps) / maxEps) * 100}%"></i></span><span>${esc(q.label)}</span><span class="${dirCls(q.surprise)}">${arrow(q.surprise)}${num(Math.abs(q.surprise * 100), 1)}%</span></div>`;
-  }).join('') + (c.consensus ? `<div class="b" title="Konsens für das nächste Quartal"><span class="v">${epsNum(c.consensus)}</span><span class="bh"><i class="est" style="height:${(Math.abs(c.consensus) / maxEps) * 100}%"></i></span><span>nächstes</span><span class="muted">Konsens</span></div>` : '');
-  let range = '';
-  if (a) {
-    const lo = Math.min(a.low, c.last), hi = Math.max(a.high, c.last);
-    const pos = (v) => ((v - lo) / Math.max(1e-9, hi - lo)) * 100;
-    range = `
-      <div class="an-counts"><span class="up">Kaufen ${a.buy}</span> · <span class="gold-t">Halten ${a.hold}</span> · <span class="down">Verkaufen ${a.sell}</span></div>
+  if (!a) return emptyArt('chart', 'Keine Einschätzungen der Analysten.', { size: 'sm' });
+  const lo = Math.min(a.low, c.last), hi = Math.max(a.high, c.last);
+  const pos = (v) => ((v - lo) / Math.max(1e-9, hi - lo)) * 100;
+  return `<div class="an-counts"><span class="up">Kaufen ${a.buy}</span> · <span class="gold-t">Halten ${a.hold}</span> · <span class="down">Verkaufen ${a.sell}</span></div>
       <div class="range" aria-label="Spanne der Kursziele ${num(a.low)} bis ${num(a.high)} Euro, Median ${num(a.target)}, aktueller Kurs ${num(c.last)}">
         <div class="range-bar" style="left:${pos(a.low)}%;width:${pos(a.high) - pos(a.low)}%"></div>
         <div class="range-mark med" style="left:${pos(a.target)}%" title="Median-Kursziel"></div>
         <div class="range-mark cur" style="left:${pos(c.last)}%" title="Aktueller Kurs"></div>
       </div>
       <div class="range-lbl"><span>Tief ${num(a.low)} €</span><span>Median ${num(a.target)} €</span><span>Hoch ${num(a.high)} €</span></div>
-      <details><summary>Einzelne Analysehäuser</summary><table class="mini-t"><tbody>${a.ratings.map((r) => `<tr><td>${esc(r.firm)}</td><td class="rating r-${esc(r.rating)}">${esc(r.rating)}</td><td class="num">${num(r.target)} €</td></tr>`).join('')}</tbody></table></details>`;
-  }
-  const sens = (x, what) => (Number.isFinite(x) && x !== 0 ? `<span class="${dirCls(x)}">${x > 0 ? '+' : '−'}${num(Math.abs(x), 2)}</span> <small class="muted">(${what} +10 % → Gewinn ${x > 0 ? '+' : '−'}${num(Math.abs(x) * 10, 1)} %)</small>` : '<span class="muted">kaum betroffen</span>');
-  const office = S.government?.me?.office ?? S.profile?.office;
-  const conflict = office?.sectors?.includes(c.sector);
-  const policy = (c.policy ?? []).length
-    ? `<ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn · ${p.startDay > c.day ? 'in Kraft ab' : 'in Kraft seit'} ${dayLbl(p.startDay)}${Number.isFinite(p.passedDay) ? ` <small class="muted">(beschlossen ${dayLbl(p.passedDay)})</small>` : ''}</li>`).join('')}</ul>` : '';
-  // Aufbau: laufende Ereignisse, Profil/Kennzahlen/Analysten, Quartale und Bilanz offen; alles Weitere als aufklappbare Abschnitte
-  const fold = (k, title, teaser, body) => (body ? `<details class="tm-fold trd-fold" data-k="cf-${k}"><summary><span>${title}</span>${teaser ? `<small class="muted">${teaser}</small>` : ''}</summary><div class="tm-fold-b">${body}</div></details>` : '');
-  const st = c.strategy, gd = c.guidance?.guidance, desk = c.desk;
-  const deskN = [desk?.calls?.list?.length ? `${int(desk.calls.list.length)} ${plural(desk.calls.list.length, 'Konferenz', 'Konferenzen')}` : '', desk?.deals?.rows?.length ? `${int(desk.deals.rows.length)} ${plural(desk.deals.rows.length, 'Meldung', 'Meldungen')}` : '', desk?.shorts?.length ? `${int(desk.shorts.length)} ${plural(desk.shorts.length, 'Studie', 'Studien')}` : ''].filter(Boolean).join(' · ');
-  const chr = c.chronicle;
-  const exposure = `<details class="tm-fold" data-k="cf-sens"><summary>Ressort und Abhängigkeiten</summary><div class="tm-fold-b"><dl class="kv">
-        <dt>Zuständiges Ministerium</dt><dd>${esc(c.ministry ?? '–')}${conflict ? ' <span class="badge-s halt" title="Du leitest dieses Ressort">dein Ressort</span>' : ''}</dd>
-        <dt>Ölpreis-Empfindlichkeit</dt><dd>${sens(c.oilSens, 'Öl')}</dd>
-        <dt>Gaspreis-Empfindlichkeit</dt><dd>${sens(c.gasSens, 'Gas')}</dd>
-        <dt>Dollar-Empfindlichkeit</dt><dd>${sens(c.fxSens, 'Dollar')}</dd>
-      </dl></div></details>`;
-  return `
-  ${corpHtml(c)}
-  ${firmHtml(c)}
-  <div class="grid3 trd-facts">
-    <div>
-      <h3 class="h4">Profil</h3>
-      <p>${storyShortHtml(c.story, c.desc)}</p>
-      <dl class="kv">
-        <dt>Sektor</dt><dd>${esc(c.sectorName)}</dd><dt>Sitz</dt><dd>${esc(c.hq)}</dd>
-        <dt>Gegründet</dt><dd>${esc(c.founded)}</dd><dt>Mitarbeitende</dt><dd>${int(c.employees)}</dd>
-        <dt>Aktien</dt><dd>${compact(c.shares)}</dd><dt>Börsenwert</dt><dd>${compact(c.mcap)} €</dd>
-        <dt>Volatilität p. a.</dt><dd>${frac(volOf(c), 0)}</dd>
-        ${c.seg ? `<dt>${gl('Marktsegment', 'Segment')}</dt><dd>${esc(SEG_SHORT[c.seg] ?? c.seg)}${c.liq < 1 ? ' · weniger liquide (breitere Spanne)' : ''}</dd>` : ''}
-        ${c.indexWeights?.length ? `<dt>Indizes</dt><dd>${c.indexWeights.map((w) => `${esc(w.name)} ${num(w.weight * 100, 1)}\u00a0%`).join(' · ')}</dd>` : ''}
-      </dl>
-    </div>
-    <div>
-      <h3 class="h4">Kennzahlen</h3>
-      <dl class="kv">
+      <table class="mini-t"><thead><tr><th>Analysehaus</th><th>Urteil</th><th class="num">Kursziel</th></tr></thead><tbody>${a.ratings.map((r) => `<tr><td>${esc(r.firm)}</td><td class="rating r-${esc(r.rating)}">${esc(r.rating)}</td><td class="num">${num(r.target)} €</td></tr>`).join('')}</tbody></table>
+      <p class="muted small">Kursziele sind Einschätzungen der Häuser, kein „fairer Wert“.</p>`;
+}
+/** Kennzahlen zu Aktie, Gewinn und Dividende, darunter die letzten Quartale gegen die Erwartung */
+function figuresHtml(c) {
+  const qs = (c.quarters ?? []).slice(-6).reverse();
+  return `<div class="pub-two"><dl class="kv">
         <dt>Gewinn je Aktie (12 M.)</dt><dd>${eur(c.epsTTM)}</dd>
         <dt>${gl('KGV')} / Sektor</dt><dd>${c.pe ? num(c.pe, 1) : 'n. a.'} / ${num(c.sectorPe, 0)}</dd>
         <dt>Erw. Wachstum</dt><dd>${frac(c.growth, 1)}</dd>
         <dt>Ausschüttungsquote</dt><dd>${frac(c.payout, 0)}</dd>
         <dt>Letzte ${gl('Dividende')}</dt><dd>${eur(c.lastDividend)} (${frac(c.divYield, 2)} p. a.)</dd>
         ${c.pendingDividend ? `<dt>Nächste Dividende</dt><dd>${eur(c.pendingDividend)} · ${gl('Ex-Tag')} ${c.exDivIn === 0 ? 'heute' : tdIn(c.exDivIn)}</dd>` : ''}
-        <dt>Nächste Zahlen</dt><dd>${c.earningsIn <= 0 ? 'heute' : tdIn(c.earningsIn)} · Konsens ${epsEur(c.consensus)}</dd>
-        ${c.lastAuction?.price ? `<dt>Letzte Auktion</dt><dd>${eur(c.lastAuction.price)} · ${int(c.lastAuction.volume)} St.</dd>` : ''}
-      </dl>
-      ${exposure}
-    </div>
-    <div>
-      <h3 class="h4">Analysten <span class="muted small">(kein „fairer Wert“ – nur Kursziele)</span></h3>
-      ${range || emptyArt('chart', 'Keine Einschätzungen der Analysten.', { size: 'sm' })}
-    </div>
-  </div>
-  <h3 class="h4">Quartale: Gewinn je Aktie <span class="muted small">(Balken grün = Erwartung übertroffen, rot = verfehlt)</span></h3>
-  <div class="bars">${bars}</div>
-  ${creditHtml(c)}
-  <div class="trd-folds">
-  ${fold('strat', 'Strategie &amp; Vorstand', st?.kind ? [st.label, st.phaseLabel !== st.label ? st.phaseLabel : '', st.uncertain ? 'Führung neu' : ''].filter(Boolean).map(esc).join(' · ') : '', stratHtml(st, { heading: false }))}
-  ${fold('guide', 'Prognose &amp; Investorentag', gd ? `${eur(gd.lo)} bis ${eur(gd.hi)} je Aktie · ${esc(gd.status ?? '')}` : '', guideHtml(c.guidance, { heading: false }))}
-  ${fold('desk', "Telefonkonferenz &amp; Directors' Dealings", deskN, deskHtml(desk))}
-  ${fold('policy', 'Gewinnwirkung von Gesetzen, Studien und Strategie', c.policy?.length ? `${int(c.policy.length)} ${plural(c.policy.length, 'Wirkung', 'Wirkungen')} auf den Gewinn` : '', policy)}
-  ${fold('voices', 'Stimmen zur Aktie', c.mktDocs?.length ? `${int(c.mktDocs.length)} ${plural(c.mktDocs.length, 'Bericht', 'Berichte')}` : '', mktListHtml(c.mktDocs, { title: 'Stimmen zur Aktie' }))}
-  ${chr ? fold('chron', 'Chronik', chr.items?.[0] ? `${int(chr.total ?? chr.items.length)} Einträge · zuletzt: ${esc(chr.items[0].title ?? '')}` : '', chronicleHtml(chr, { limit: 6, heading: '' }))
-    : c.corporate?.history?.length ? fold('chron', 'Unternehmensereignisse', `${int(c.corporate.history.length)} Einträge`, `<ul class="plain">${c.corporate.history.map((h) => `<li><span class="muted">${dayLbl(h.day)} ·</span> ${esc(h.title)}</li>`).join('')}</ul>`) : ''}
-  </div>
-  <p class="prt-hint">${portraitBtn(c.symbol, { cls: 'btn ghost small', label: 'Firmenporträt öffnen' })} <span class="muted small">Alle Zahlen, Chronik und Wettbewerber auf einer Seite – zum Drucken oder als PDF.</span></p>`;
+        <dt>Nächste Zahlen</dt><dd>${c.earningsIn <= 0 ? 'heute' : tdIn(c.earningsIn)} · Konsens ${epsEur(c.consensus)}</dd></dl>
+      <dl class="kv"><dt>Aktien</dt><dd>${compact(c.shares)}</dd><dt>Börsenwert</dt><dd>${compact(c.mcap)} €</dd>
+        <dt>Volatilität p. a.</dt><dd>${frac(volOf(c), 0)}</dd>
+        ${c.seg ? `<dt>${gl('Marktsegment', 'Segment')}</dt><dd>${esc(SEG_SHORT[c.seg] ?? c.seg)}${c.liq < 1 ? ' · weniger liquide (breitere Spanne)' : ''}</dd>` : ''}
+        ${c.indexWeights?.length ? `<dt>Indizes</dt><dd>${c.indexWeights.map((w) => `${esc(w.name)} ${num(w.weight * 100, 1)} %`).join(' · ')}</dd>` : ''}
+        ${c.lastAuction?.price ? `<dt>Letzte Auktion</dt><dd>${eur(c.lastAuction.price)} · ${int(c.lastAuction.volume)} St.</dd>` : ''}</dl></div>
+    ${qs.length ? `<div class="scroll-x"><table class="mini-t"><thead><tr><th>Quartal</th><th class="num">Gewinn je Aktie</th><th class="num">Erwartung</th><th class="num">Abweichung</th></tr></thead><tbody>${qs.map((q) => `<tr><td>${esc(q.label)}</td><td class="num">${epsEur(q.eps)}</td><td class="num">${epsEur(q.est)}</td><td class="num ${dirCls(q.surprise)}">${pct(q.surprise * 100, 1)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+}
+/** Reiter „Unternehmen“ einer Aktie: laufende Ereignisse, Kopf, Satz mit Diagramm, dann Klappen nach Themen */
+function companyHtml(c) {
+  const a = c.analysts, qs = c.quarters ?? [], f = c.firm, F = folder('cf');
+  const sens = (x, what) => (Number.isFinite(x) && x !== 0 ? `<span class="${dirCls(x)}">${x > 0 ? '+' : '−'}${num(Math.abs(x), 2)}</span> <small class="muted">(${what} +10 % → Gewinn ${x > 0 ? '+' : '−'}${num(Math.abs(x) * 10, 1)} %)</small>` : '<span class="muted">kaum betroffen</span>');
+  const office = S.government?.me?.office ?? S.profile?.office;
+  const conflict = office?.sectors?.includes(c.sector);
+  const policy = (c.policy ?? []).length
+    ? `<ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn · ${p.startDay > c.day ? 'in Kraft ab' : 'in Kraft seit'} ${dayLbl(p.startDay)}${Number.isFinite(p.passedDay) ? ` <small class="muted">(beschlossen ${dayLbl(p.passedDay)})</small>` : ''}</li>`).join('')}</ul>` : '';
+  const st = c.strategy, gd = c.guidance?.guidance, desk = c.desk, chr = c.chronicle, k = c.credit;
+  const deskN = [desk?.calls?.ask?.can ? 'Fragen möglich' : '', desk?.deals?.rows?.length ? nOf(desk.deals.rows.length, 'Geschäft des Vorstands', 'Geschäfte des Vorstands') : '', desk?.shorts?.length ? nOf(desk.shorts.length, 'Studie', 'Studien') : ''].filter(Boolean).join(' · ');
+  const pr = c.corporate?.products, next = pr?.pending?.[0];
+  const [hit, of] = beats(qs), P = f ? firmPubFolds(f, c.symbol, F, { ort: false }) : null;
+  const hero = f ? firmPubHero(f, c.symbol, { stock: true }) : pubHeroHtml({ symbol: c.symbol, name: c.name, sector: c.sector, sectorName: c.sectorName, mark: c.mark, hq: c.hq, employees: c.employees, listed: true, mcap: c.mcap, w10: (c.indexWeights ?? []).some((w) => w.id === 'WIBO10'), desc: storyShortHtml(c.story, c.desc),
+    kpis: [KPI.mcap(c.mcap, c.indexWeights?.[0]?.name ?? ''), KPI.revenue(qs), KPI.eps(qs), KPI.rating(k?.rating, k?.outlook)] });
+  const head = f ? firmPubLead(f) : lead({ id: '', say: bold1(epsSentence(qs)), sub: of > 1 ? `In ${int(hit)} von ${int(of)} Quartalen lag der Gewinn über der Erwartung.` : '', pic: epsColumns(qs, c.consensus),
+    facts: [['KGV', c.pe ? num(c.pe, 1) : 'n. a.', `Branche ${num(c.sectorPe, 0)}`], ['Dividende', frac(c.divYield, 1), 'vom Kurs im Jahr'], ['Kursziel', a ? `${num(a.target)} €` : null, a ? `${pct((a.target / c.last - 1) * 100, 0)} zum Kurs` : ''], ['Nächste Zahlen', inT(c.earningsIn)]] });
+  const stock = [
+    F('why', 'Warum bewegt sich der Kurs?', causesBody(c), { st: causesSt(c) }),
+    F('an', 'Analysten', analystsHtml(c), { st: a ? `${int(a.buy)} Kaufen · ${int(a.hold)} Halten · ${int(a.sell)} Verkaufen` : 'keine Einschätzung' }),
+    F('kz', 'Kennzahlen, Bilanz und Bonität', `${figuresHtml(c)}${creditHtml(c)}`, { st: `KGV ${c.pe ? num(c.pe, 1) : 'n. a.'}${k ? ` · ${esc(k.rating)}` : ''}` }),
+    F('policy', 'Gewinnwirkung von Gesetzen, Studien und Strategie', policy, { st: c.policy?.length ? nOf(c.policy.length, 'Wirkung', 'Wirkungen') : '' }),
+  ];
+  const biz = [
+    F('strat', 'Strategie und Vorstand', stratHtml(st, { heading: false }), { st: st?.kind ? [st.label, st.phaseLabel !== st.label ? st.phaseLabel : '', st.uncertain ? 'Führung neu' : ''].filter(Boolean).map(esc).join(' · ') : '' }),
+    F('guide', 'Prognose und Investorentag', guideHtml(c.guidance, { heading: false }), { st: gd ? `${eur(gd.lo)} bis ${eur(gd.hi)} je Aktie · ${esc(gd.status ?? '')}` : '' }),
+    F('desk', "Telefonkonferenz und Directors' Dealings", deskHtml(desk), { st: deskN }),
+    F('fue', 'Produkte und Forschung', productsHtml(pr), { st: next ? `${esc(next.label)} ${esc(inT(next.daysLeft))}` : pr?.recent?.[0] ? `zuletzt ${pr.recent[0].ok ? 'Erfolg' : 'Rückschlag'}` : '' }),
+    ...(P?.biz ?? []),
+    F('ort', 'Standort und Abhängigkeiten', `${siteHtml({ sym: c.symbol, name: c.name, sector: c.sector, hq: c.hq, sites: f?.ctl?.sites })}<dl class="kv">
+        <dt>Zuständiges Ministerium</dt><dd>${esc(c.ministry ?? '–')}${conflict ? ' <span class="badge-s halt" title="Du leitest dieses Ressort">dein Ressort</span>' : ''}</dd>
+        <dt>Ölpreis-Empfindlichkeit</dt><dd>${sens(c.oilSens, 'Öl')}</dd>
+        <dt>Gaspreis-Empfindlichkeit</dt><dd>${sens(c.gasSens, 'Gas')}</dd>
+        <dt>Dollar-Empfindlichkeit</dt><dd>${sens(c.fxSens, 'Dollar')}</dd>
+        <dt>Gegründet</dt><dd>${esc(c.founded)}</dd></dl>`, { st: esc(c.hq ?? '') }),
+  ];
+  const past = [
+    ...(P?.news ?? []),
+    F('voices', 'Stimmen zur Aktie', mktListHtml(c.mktDocs, { title: 'Stimmen zur Aktie' }), { st: c.mktDocs?.length ? nOf(c.mktDocs.length, 'Bericht', 'Berichte') : '' }),
+    chr ? F('chron', 'Chronik', chronicleHtml(chr, { limit: 6, heading: '' }), { st: chr.items?.length ? nOf(chr.total ?? chr.items.length, 'Eintrag', 'Einträge') : 'noch leer' })
+      : F('chron', 'Unternehmensereignisse', c.corporate?.history?.length ? `<ul class="plain">${c.corporate.history.map((h) => `<li><span class="muted">${dayLbl(h.day)} ·</span> ${esc(h.title)}</li>`).join('')}</ul>` : '', { st: nOf(c.corporate?.history?.length ?? 0, 'Eintrag', 'Einträge') }),
+  ];
+  return `<div class="ck pub">${corpHtml(c)}${hero}${head}
+    ${foldsHtml([['Aktie', stock], [f ? 'Geschäft' : 'Firma', biz], ...(P ? [['Vorstand und Eigentümer', P.gov]] : []), [P ? 'Nachrichten und Verlauf' : 'Verlauf', past]])}
+    <p class="prt-hint">${portraitBtn(c.symbol, { cls: 'btn ghost small', label: 'Firmenporträt öffnen' })} <span class="muted small">Dazu alle Quartale, Wettbewerber und Nachrichten, auch zum Drucken.</span></p></div>`;
 }
 
 const symLink = (sym, label = sym) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(sym)}">${esc(label)}</button>`;
 
+/** Produkte und Forschung (npcproducts.js): angekündigte Termine und letzte Ereignisse */
+function productsHtml(pr) {
+  if (!pr?.pending?.length && !pr?.recent?.length) return '';
+  const next = (pr.pending ?? []).map((x) => `<div class="kpis">
+        <div><small>${esc(x.label)}</small><b>„${esc(x.name)}“</b></div>
+        <div><small>Termin</small><b>${x.daysLeft <= 0 ? 'heute' : `in ${int(x.daysLeft)} T`}</b><small>${esc(dayLbl(x.day))}</small></div>
+        <div><small>Erfolgschance</small><b>${frac(x.probability, 0)}</b></div>
+        <div><small>bei Erfolg</small><b class="up">▲ ${pct(x.up * 100, 1)}</b></div>
+        <div><small>bei Misserfolg</small><b class="down">▼ ${pct(-x.down * 100, 1)}</b></div>
+      </div>`).join('');
+  const last = (pr.recent ?? []).slice(0, 4).map((h) => `<li><span class="muted">${esc(dayLbl(h.day))} ·</span> <span class="${h.ok ? 'up' : 'down'}">${h.ok ? 'Erfolg' : 'Rückschlag'}</span> ${esc(h.title)}</li>`).join('');
+  return `${next}${next ? '<p class="muted small">Wirkung auf das Gewinnniveau. Der Kurs preist die Erfolgschance schon ein – am Termin bewegt er sich nur um die Überraschung. Der Termin steht auch im Kalender.</p>' : ''}
+      ${last ? `<ul class="plain small">${last}</ul>` : ''}`;
+}
 /** Übernahmeangebot, Studie, Beherrschung – oben in der Unternehmensansicht */
 function corpHtml(c) {
   const k = c.corporate;
@@ -1028,21 +1038,6 @@ function corpHtml(c) {
         <div><small>bei Misserfolg</small><b class="down">▼ ${pct(-t.down * 100, 0)}</b></div>
       </div>
       <p class="muted small">Wirkung auf den Unternehmenswert. Der Kurs preist die Erfolgschance schon ein – bei der Veröffentlichung bewegt er sich nur um die Überraschung.</p></div>`);
-  }
-  const pr = k.products;
-  if (pr?.pending?.length || pr?.recent?.length) {
-    const next = (pr.pending ?? []).map((x) => `<div class="kpis">
-        <div><small>${esc(x.label)}</small><b>„${esc(x.name)}“</b></div>
-        <div><small>Termin</small><b>${x.daysLeft <= 0 ? 'heute' : `in ${int(x.daysLeft)} T`}</b><small>${esc(dayLbl(x.day))}</small></div>
-        <div><small>Erfolgschance</small><b>${frac(x.probability, 0)}</b></div>
-        <div><small>bei Erfolg</small><b class="up">▲ ${pct(x.up * 100, 1)}</b></div>
-        <div><small>bei Misserfolg</small><b class="down">▼ ${pct(-x.down * 100, 1)}</b></div>
-      </div>`).join('');
-    const last = (pr.recent ?? []).slice(0, 4).map((h) => `<li><span class="muted">${esc(dayLbl(h.day))} ·</span> <span class="${h.ok ? 'up' : 'down'}">${h.ok ? 'Erfolg' : 'Rückschlag'}</span> ${esc(h.title)}</li>`).join('');
-    out.push(`<div class="corp-box">
-      <h3 class="h4">${icon('sparkles', { size: 16 })} ${gl('Produkte & Forschung')}</h3>
-      ${next}${next ? '<p class="muted small">Wirkung auf das Gewinnniveau. Der Kurs preist die Erfolgschance schon ein – am Termin bewegt er sich nur um die Überraschung. Der Termin steht auch im Kalender.</p>' : ''}
-      ${last ? `<ul class="plain small">${last}</ul>` : ''}</div>`);
   }
   const sp = c.split?.pending;
   if (sp) {

@@ -40,13 +40,13 @@ export function lineSvg(series, { w = 720, h = 220, yFmt = (v) => num(v, 2), xLb
   const all = series.flatMap((s) => s.pts);
   if (all.length < 2) return `<svg class="prt-line" viewBox="0 0 ${w} ${h}" aria-hidden="true"><text x="${w / 2}" y="${h / 2}" text-anchor="middle" class="prt-ax">Noch zu wenig Kursverlauf für ein Diagramm.</text></svg>`;
   const evH = events.length ? 26 : 0;   // Ereignisleiste über der Zeitachse
-  const pl = 8, pr = 58, pt = 10, pb = 22 + evH;
+  const pl = 8, pr = 64, pt = 10, pb = 22 + evH;
   const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs);
   let y0 = Math.min(...ys), y1 = Math.max(...ys);
   if (base !== null) { y0 = Math.min(y0, base); y1 = Math.max(y1, base); }
   const pad = (y1 - y0) * 0.08 || Math.abs(y1) * 0.02 || 1;
-  y0 -= pad; y1 += pad;
+  y0 -= marks.some((m) => m.below) ? pad * 2.4 : pad; y1 += marks.length ? pad * 1.6 : pad;   // Platz für „Hoch“ und „Tief“
   const X = (x) => pl + ((x - x0) / Math.max(1, x1 - x0)) * (w - pl - pr);
   const Y = (y) => pt + (1 - (y - y0) / (y1 - y0)) * (h - pt - pb);
   // Achsen: Hilfslinien auf runden Werten (1-2-5-Raster), Teilstriche an der Preisachse, 5 Tagesmarken
@@ -73,12 +73,12 @@ export function lineSvg(series, { w = 720, h = 220, yFmt = (v) => num(v, 2), xLb
     const groups = [];
     for (const e of [...events].sort((a, b) => a.x - b.x)) {
       const xx = X(e.x), g = groups.at(-1);
-      if (g && xx - g.x0 < 22) g.list.push(e); else groups.push({ x0: xx, list: [e] });
+      if (g && xx - g.x0 < 34) g.list.push(e); else groups.push({ x0: xx, list: [e] });
     }
     ev = `<rect x="${pl}" y="${h - 22 - evH}" width="${w - pl - pr}" height="${evH}" class="prt-evband"/>` + groups.map((g) => {
       const e = g.list[0], xx = Math.max(pl + 10, Math.min(w - pr - 10, g.x0));
       const txt = g.list.map((q) => `${q.label}: ${q.title}${q.text ? ` – ${q.text}` : ''}`).join('\n');
-      return `<g class="prt-ev prt-ev-${esc(e.kind)}" data-tip="${esc(txt)}"><title>${esc(txt)}</title><line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${pt}" y2="${(ey - 9).toFixed(1)}" class="prt-evl"/><rect x="${(xx - 9).toFixed(1)}" y="${(ey - 9).toFixed(1)}" width="18" height="18" rx="5" class="prt-evr"/><text x="${xx.toFixed(1)}" y="${(ey + 3.5).toFixed(1)}" class="prt-evg">${esc(e.glyph)}</text>${g.list.length > 1 ? `<text x="${(xx + 12).toFixed(1)}" y="${(ey - 4).toFixed(1)}" class="prt-evn">${g.list.length}</text>` : ''}</g>`;
+      return `<g class="prt-ev prt-ev-${esc(e.kind)}" data-tip="${esc(txt)}"><title>${esc(txt)}</title><line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${pt}" y2="${(ey - 9).toFixed(1)}" class="prt-evl"/><rect x="${(xx - 9).toFixed(1)}" y="${(ey - 9).toFixed(1)}" width="18" height="18" rx="5" class="prt-evr"/><text x="${xx.toFixed(1)}" y="${(ey + 4.5).toFixed(1)}" class="prt-evg">${esc(e.glyph)}</text>${g.list.length > 1 ? `<text x="${(xx + 12).toFixed(1)}" y="${(ey + 4.5).toFixed(1)}" class="prt-evn">${g.list.length}</text>` : ''}</g>`;
     }).join('');
   }
   // Fadenkreuz (portrait.js bewegt es): Geometrie als Daten am SVG

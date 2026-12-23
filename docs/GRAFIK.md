@@ -555,9 +555,7 @@ jüngsten Battle im Verlauf). Bei „Animationen reduzieren“ stehen Säulen, F
 - **Firmenlogos** (`public/js/logos.js`): Die Zuordnung Firma → Bildmarke und Farbe bleibt unverändert (`markSvg`, Pool in
   `logopool.js`). Neu ist nur die Platte: je Branche eine Stilfamilie (`logoFamily`: glas, metall, emaille, kraft) mit
   eigenem Verlauf, Glanz, Kontur und Eckenradius (`FAMILY_RX`). Bis 18 px zeichnet `logo()` eine flache Kleinfassung
-  (Sprite-Symbol mit Endung `-s`, größere Bildmarke, kräftigere Kontur, ohne Filter). `logoBig()` liefert ein
-  eigenständiges großes Logo, das Firmenporträt nutzt es in der Großansicht über dem Kopfbild des Firmensitzes
-  (`art/hq.js`, über `hqFigHtml` aus `karte.js`).
+  (Sprite-Symbol mit Endung `-s`, größere Bildmarke, kräftigere Kontur, ohne Filter).
 - **Spielerfigur** (`public/js/art/look.js`, Zeichnung in `art/people.js`): Katalog `LOOK_SLOTS` mit Bausteinen (Haut,
   Gesicht, Frisur, Kleidung, Zubehör, Hintergrund, Profilbanner). Teile mit `need` sind ab einer Stufe (`{lv}`) oder mit
   einem Erfolg (`{ach: [...]}`) frei. Gespeichert wird nur ein Objekt aus Kennungen (`p.look`); der Server

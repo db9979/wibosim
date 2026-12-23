@@ -8,7 +8,7 @@ import { COMPANIES } from './world.js';
 import { INSTRUMENTS } from './assets.js';
 import { ETFS } from './etf.js';
 import { POOL } from '../public/js/logopool.js';
-import { glossSvg, markSvg, logoBig, genMark, logo, noteMark } from '../public/js/logos.js';
+import { glossSvg, markSvg, genMark, logo, noteMark } from '../public/js/logos.js';
 
 const check = (svg, what) => {
   const r = XMLValidator.validate(`<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg>`);
@@ -21,7 +21,7 @@ test('Logos aller Wertpapiere, Pool-Marken und erzeugter Marken sind gültiges X
   const list = [...COMPANIES, ...INSTRUMENTS, ...(Array.isArray(ETFS) ? ETFS : [])];
   assert.ok(list.length > 60);
   for (const c of list) for (const small of [false, true]) check(glossSvg(c.symbol, c.name, 'g', { small }), `${c.symbol}${small ? ' klein' : ''}`);
-  for (const c of list) { check(markSvg(c.symbol, c.name), `${c.symbol} Marke`); check(logoBig(c.symbol), `${c.symbol} groß`); check(logo(c.symbol, { size: 24, name: c.name }), `${c.symbol} Kachel`); }
+  for (const c of list) { check(markSvg(c.symbol, c.name), `${c.symbol} Marke`); check(logo(c.symbol, { size: 24, name: c.name }), `${c.symbol} Kachel`); }
   const pool = Object.keys(POOL);
   assert.ok(pool.length > 20);
   for (const k of pool) { noteMark('NEUX', k, 'tech'); for (const small of [false, true]) check(glossSvg('NEUX', 'Neue Firma', 'g', { mark: k, sector: 'tech', small }), `Pool ${k}`); }

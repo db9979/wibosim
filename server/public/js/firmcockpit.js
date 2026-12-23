@@ -1,6 +1,7 @@
 // Meine Firma, Cockpit (Übersicht): Kopf mit Bild des Firmensitzes, Name und vier Kennzahlen; „Jetzt entscheiden“ mit den
 // Möglichkeiten direkt zum Antippen (firmchoice.js); Verlauf von Umsatz und Ergebnis mit einem Satz dazu; „Zuletzt
 // passiert“ und „Als Nächstes“ nebeneinander. Nur Darstellung aus firmView.firm, ohne eigenen Zustand (testbar ohne Browser).
+// Kopf (heroShell, kpiTile), Satz und Diagramm zum Verlauf nutzt auch die öffentliche Ansicht jeder Firma (firmpublic.js).
 import { esc, int, num, frac } from './util.js';
 import { icon } from './icons.js';
 import { mio, sMio, dep, pct, sPct, LBL, softNote } from './firmfmt.js';
@@ -21,12 +22,14 @@ export function sparkHtml(vals, label) {
   return `<svg class="ck-sp" viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label="${esc(label)}" focusable="false"><path class="ck-sp-a" d="M0,28 L${pts.join(' L')} L100,28Z"/><polyline class="ck-sp-l" points="${pts.join(' ')}"/></svg>`;
 }
 /** Veränderung mit Pfeil und Bezug („+0,7 Mio. € seit dem Bericht“) */
-function delta(d, txt, ref) {
+export function deltaHtml(d, txt, ref) {
   if (!Number.isFinite(d)) return '';
   const s = Math.abs(d) < 1e-9 ? 0 : Math.sign(d);
   return `<span class="ck-d ${s > 0 ? 'up' : s < 0 ? 'down' : ''}"><b>${s > 0 ? '▲ ' : s < 0 ? '▼ ' : ''}${nb(txt)}</b> ${esc(ref)}</span>`;
 }
-const kpi = (area, label, val, sub, spark = '') => `<button type="button" class="ck-kpi" data-act="firmGo" data-area="${area}"><small>${esc(label)}</small><b class="ck-v">${nb(val)}</b>${sub || '<span class="ck-d"></span>'}${spark}</button>`;
+/** Kennzahl am Kopfbild; go: Attribute des Ziels beim Antippen (ohne: kein Knopf) */
+export const kpiTile = (label, val, sub, spark = '', go = '') => `<${go ? `button type="button" class="ck-kpi" ${go}` : 'div class="ck-kpi"'}><small>${esc(label)}</small><b class="ck-v">${nb(val)}</b>${sub || '<span class="ck-d"></span>'}${spark}</${go ? 'button' : 'div'}>`;
+const kpi = (area, label, val, sub, spark = '') => kpiTile(label, val, sub, spark, `data-act="firmGo" data-area="${area}"`);
 
 /** die vier Kennzahlen am Kopfbild; px: Schlusskurse der letzten Handelstage (alt → neu) */
 export function kpis4Html(f, px = []) {
@@ -39,13 +42,22 @@ export function kpis4Html(f, px = []) {
   const pxD = li && from > 0 ? last / from - 1 : NaN;
   const cashHist = [...(f.info?.monthly?.list ?? []).map((x) => x.cash).slice(-10), f.balance?.cash];
   return `<div class="ck-kpis">
-    ${kpi('vorstand/aufsicht', 'Dein Beteiligungswert', dep(m.value), delta(stakeD, sPct(stakeD), 'zur Einlage'))}
-    ${kpi('finanzen/ergebnis', `Ergebnis ${a ? a.label : 'des Quartals'}`, a ? mio(a.profit) : 'noch offen', a && b ? delta(a.profit - b.profit, sMio(a.profit - b.profit), `zu ${b.label}`) : `<span class="ck-d">${a ? 'erster Bericht' : `Zahlen ${esc(inDays(f.nextReportIn) || 'nach dem Quartal')}`}</span>`, sparkHtml(q.map((x) => x.profit), `Ergebnis der letzten ${q.length} Quartale`))}
-    ${kpi('finanzen/kasse', 'Kasse', mio(f.balance?.cash), cash?.since != null ? delta(cash.now - cash.since, sMio(cash.now - cash.since), a ? `seit ${a.label}` : 'seit Gründung') : '', sparkHtml(cashHist, 'Verlauf der Kasse'))}
-    ${li ? kpi('vorstand/kapitalmarkt', 'Kurs je Aktie', `${num(last)} €`, delta(pxD, sPct(pxD), line.length > 2 ? `in ${int(line.length - 1)} Tagen` : 'seit Ausgabe'), sparkHtml(line, `Kurs der letzten ${line.length} Handelstage`))
+    ${kpi('vorstand/aufsicht', 'Dein Beteiligungswert', dep(m.value), deltaHtml(stakeD, sPct(stakeD), 'zur Einlage'))}
+    ${kpi('finanzen/ergebnis', `Ergebnis ${a ? a.label : 'des Quartals'}`, a ? mio(a.profit) : 'noch offen', a && b ? deltaHtml(a.profit - b.profit, sMio(a.profit - b.profit), `zu ${b.label}`) : `<span class="ck-d">${a ? 'erster Bericht' : `Zahlen ${esc(inDays(f.nextReportIn) || 'nach dem Quartal')}`}</span>`, sparkHtml(q.map((x) => x.profit), `Ergebnis der letzten ${q.length} Quartale`))}
+    ${kpi('finanzen/kasse', 'Kasse', mio(f.balance?.cash), cash?.since != null ? deltaHtml(cash.now - cash.since, sMio(cash.now - cash.since), a ? `seit ${a.label}` : 'seit Gründung') : '', sparkHtml(cashHist, 'Verlauf der Kasse'))}
+    ${li ? kpi('vorstand/kapitalmarkt', 'Kurs je Aktie', `${num(last)} €`, deltaHtml(pxD, sPct(pxD), line.length > 2 ? `in ${int(line.length - 1)} Tagen` : 'seit Ausgabe'), sparkHtml(line, `Kurs der letzten ${line.length} Handelstage`))
     : kpi('finanzen/bilanz', 'Buchwert je Aktie', f.valuation?.bps != null ? `${num(f.valuation.bps)} €` : '–', f.valuation?.fv != null ? `<span class="ck-d">innerer Wert ${nb(`${num(f.valuation.fv)} €`)}</span>` : '')}
   </div>`;
 }
+/**
+ * Gerüst des Kopfs, gemeinsam für „Meine Firma“ und die öffentliche Ansicht: Bild, darauf Logo, Name, Eckdaten und Abzeichen,
+ * daran die Kennzahlen. h: Überschriftenebene, more: weitere Zeile unter den Eckdaten, id/cls: Kennung und Klasse
+ */
+export const heroShell = ({ id = '', cls = '', pic = '', logo = '', name, facts = [], more = '', badges = '', kpis = '', h = 'h1' }) => `<section class="ck-hero${cls ? ` ${cls}` : ''}"${id ? ` id="${id}"` : ''} aria-label="Firma auf einen Blick">
+    ${pic}
+    <div class="ck-id">${logo}<div class="ck-id-t"><${h}>${esc(name)}</${h}><p>${facts.map(esc).join(' <span aria-hidden="true">·</span> ')}</p>${more}
+      <p class="ck-badges">${badges}</p></div></div>
+    ${kpis}</section>`;
 /**
  * Kopf der Übersicht: Bild über die volle Breite, darauf Logo, Name, Branche, Ort und Status, daran die vier Kennzahlen.
  * o: { pic (HTML des Bilds samt kleinem Lageplan, karte.js), logo, status [Text, Klasse], badges, px }
@@ -54,11 +66,8 @@ export function heroHtml(f, o = {}) {
   const [st, cls] = o.status ?? ['', ''];
   const facts = [f.sectorName, f.hq, f.employees > 0 ? `${int(f.employees)} Mitarbeitende` : ''].filter(Boolean);
   const build = !f.ctl?.crisis && (f.ctl?.projects?.length ?? 0) > 0;
-  return `<section class="ck-hero" id="firmKpis" aria-label="Firma auf einen Blick">
-    ${o.pic ?? ''}
-    <div class="ck-id">${o.logo ?? ''}<div class="ck-id-t"><h1>${esc(f.name)}</h1><p>${facts.map(esc).join(' <span aria-hidden="true">·</span> ')}</p>
-      <p class="ck-badges"><span class="badge-s${cls ? ` ${cls}` : ''}">${esc(st)}</span>${o.badges ?? ''}${f.ctl?.crisis ? '<span class="badge-s short">in der Krise</span>' : ''}${build ? '<span class="badge-s">Projekt läuft</span>' : ''}</p></div></div>
-    ${kpis4Html(f, o.px)}</section>`;
+  return heroShell({ id: 'firmKpis', pic: o.pic, logo: o.logo, name: f.name, facts, kpis: kpis4Html(f, o.px),
+    badges: `<span class="badge-s${cls ? ` ${cls}` : ''}">${esc(st)}</span>${o.badges ?? ''}${f.ctl?.crisis ? '<span class="badge-s short">in der Krise</span>' : ''}${build ? '<span class="badge-s">Projekt läuft</span>' : ''}` });
 }
 
 // ================================================================ Jetzt entscheiden
@@ -95,14 +104,14 @@ export function decideHtml(f, open = null) {
 }
 
 // ================================================================ Verlauf
-/** ein Satz zu den letzten Zahlen (rein, testbar) */
-export function flowSentence(f) {
+/** ein Satz zu den letzten Zahlen (rein, testbar); o: { fmt (Betrag als Text), near (gilt als gleich), word (Name des Gewinns) } */
+export function flowSentence(f, { fmt = mio, near = 50_000, word = 'Gewinn' } = {}) {
   const q = f.quarters ?? [], a = q.at(-1), b = q.at(-2);
   if (!a) return `Die ersten Quartalszahlen kommen ${inDays(f.nextReportIn) || 'nach dem ersten Quartal'}.`;
   const p = a.profit, d = b ? p - b.profit : null;
-  const head = p >= 0 ? `${mio(p)} Gewinn in ${a.label}` : `${mio(-p)} Verlust in ${a.label}`;
-  const cmp = d == null ? '' : Math.abs(d) < 50_000 ? ', etwa so viel wie im Quartal davor' : p < 0 && b.profit >= 0 ? `, im Quartal davor waren es ${mio(b.profit)} Gewinn` : `, ${mio(Math.abs(d))} ${d > 0 ? 'mehr' : 'weniger'} als im Quartal davor`;
-  return `${head}${p < 0 && b?.profit < 0 && d != null && Math.abs(d) >= 50_000 ? `, das Ergebnis ist ${mio(Math.abs(d))} ${d > 0 ? 'besser' : 'schlechter'} als im Quartal davor` : cmp}.`;
+  const head = p >= 0 ? `${fmt(p)} ${word} in ${a.label}` : `${fmt(-p)} Verlust in ${a.label}`;
+  const cmp = d == null ? '' : Math.abs(d) < near ? ', etwa so viel wie im Quartal davor' : p < 0 && b.profit >= 0 ? `, im Quartal davor waren es ${fmt(b.profit)} Gewinn` : p >= 0 && b.profit < 0 && word !== 'Gewinn' ? `, im Quartal davor waren es ${fmt(-b.profit)} Verlust` : `, ${fmt(Math.abs(d))} ${d > 0 ? 'mehr' : 'weniger'} als im Quartal davor`;
+  return `${head}${p < 0 && b?.profit < 0 && d != null && Math.abs(d) >= near ? `, das Ergebnis ist ${fmt(Math.abs(d))} ${d > 0 ? 'besser' : 'schlechter'} als im Quartal davor` : cmp}.`;
 }
 /** warum das berichtete Ergebnis vom laufenden Geschäft abweicht (nur bei deutlichem Abstand) */
 function flowWhy(a) {
@@ -112,8 +121,10 @@ function flowWhy(a) {
   return `Ohne Sondereffekte (${sMio(sp)}) waren es ${mio(a.op)}.`;
 }
 const MAXQ = 8;
-/** Balken (Umsatz) und Linie (Ergebnis) je Quartal, zwei Felder mit gemeinsamer Zeitachse; Werte stehen dran */
-export function flowChart(quarters) {
+/** Maßeinheit einer Reihe: ab 1 Mrd. € in Mrd., ab 100 Mio. € ohne Nachkommastelle; v in Mio. € */
+const unitOf = (max) => (max >= 1000 ? ['Mrd.', (v) => num(v / 1000, 1)] : ['Mio.', (v) => num(v, max >= 100 ? 0 : 1)]);
+/** Balken (Umsatz) und Linie (Ergebnis) je Quartal, zwei Felder mit gemeinsamer Zeitachse; Werte stehen dran. rev: Name der Balken */
+export function flowChart(quarters, { rev = 'Umsatz' } = {}) {
   const q = (quarters ?? []).slice(-MAXQ);
   if (!q.length) return '';
   // ganz am Anfang Platz für die nächsten Quartale lassen, statt einen Balken über die volle Breite zu ziehen
@@ -122,13 +133,13 @@ export function flowChart(quarters) {
   const lo = Math.min(0, ...ps), hi = Math.max(0, ...ps), span = hi - lo || 1;
   const y = (v) => 100 - ((v - lo) / span) * 100;
   const x = (i) => ((i + 0.5) / slots) * 100;
-  const m1 = (v) => num(v / 1e6, 1);
-  const alt = `Umsatz und Ergebnis je Quartal: ${q.map((k) => `${k.label} Umsatz ${num(k.revenue, 1)} Mio. €, Ergebnis ${mio(k.profit)}`).join('; ')}`;
+  const [ru, rv] = unitOf(rMax >= 1000 ? rMax : 0), [pu, pv] = unitOf(Math.max(...ps.map(Math.abs)) / 1e6);
+  const alt = `${rev} und Ergebnis je Quartal: ${q.map((k) => `${k.label} ${rev} ${num(k.revenue, 1)} Mio. €, Ergebnis ${mio(k.profit)}`).join('; ')}`;
   return `<div class="ck-ch" style="--n:${slots}" role="img" aria-label="${esc(alt)}">
-    <p class="ck-ch-l"><i class="k-bar"></i>Umsatz in Mio. €</p>
-    <div class="ck-ch-b">${q.map((k) => `<span><b>${k.revenue != null ? num(k.revenue, 1) : '–'}</b><i style="--h:${((k.revenue ?? 0) / rMax).toFixed(4)}"></i></span>`).join('')}</div>
-    <p class="ck-ch-l"><i class="k-line"></i>Ergebnis in Mio. €</p>
-    <div class="ck-ch-p"><i class="zero" style="top:${y(0).toFixed(1)}%"></i>${n > 1 ? `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${ps.map((v, i) => `${x(i).toFixed(2)},${y(v).toFixed(2)}`).join(' ')}"/></svg>` : ''}${ps.map((v, i) => `<span class="${v < 0 ? 'neg' : 'pos'}${y(v) > 60 && v >= 0 && span > 0 ? '' : v < 0 ? ' under' : ''}" style="left:${x(i).toFixed(2)}%;top:${y(v).toFixed(2)}%"><b>${m1(v)}</b></span>`).join('')}</div>
+    <p class="ck-ch-l"><i class="k-bar"></i>${esc(rev)} in ${ru} €</p>
+    <div class="ck-ch-b">${q.map((k) => `<span><b>${k.revenue != null ? rv(k.revenue) : '–'}</b><i style="--h:${((k.revenue ?? 0) / rMax).toFixed(4)}"></i></span>`).join('')}</div>
+    <p class="ck-ch-l"><i class="k-line"></i>Ergebnis in ${pu} €</p>
+    <div class="ck-ch-p"><i class="zero" style="top:${y(0).toFixed(1)}%"></i>${n > 1 ? `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${ps.map((v, i) => `${x(i).toFixed(2)},${y(v).toFixed(2)}`).join(' ')}"/></svg>` : ''}${ps.map((v, i) => `<span class="${v < 0 ? 'neg' : 'pos'}${y(v) > 60 && v >= 0 && span > 0 ? '' : v < 0 ? ' under' : ''}" style="left:${x(i).toFixed(2)}%;top:${y(v).toFixed(2)}%"><b>${pv(v / 1e6)}</b></span>`).join('')}</div>
     <div class="ck-ch-x">${q.map((k) => `<span>${esc(k.label)}</span>`).join('')}${n < slots ? '<span class="soon">folgt</span>' : ''}</div></div>`;
 }
 const LIQ = { ok: ['gesichert', 'up'], knapp: ['knapp', 'down'], luecke: ['Linie überzogen', 'down'] };

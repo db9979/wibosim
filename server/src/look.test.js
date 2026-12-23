@@ -6,7 +6,7 @@ import { LOOK_SLOTS, LOOK_KEYS, lookCode, lookDecode, normLook, lookFromSeed, lo
 import { setLook, lookView, lookOf, showcaseOf, looksMap, lookCodeOf } from './look.js';
 import { achTier, achBadge, RARITIES, RARITY_LABEL } from '../public/js/art/badge.js';
 import { trophySvg } from '../public/js/art/trophy.js';
-import { logoFamily, logoBig, FAMILY_RX } from '../public/js/logos.js';
+import { logoFamily, FAMILY_RX } from '../public/js/logos.js';
 import { ACHIEVEMENTS } from './achievements.js';
 
 const fakeGame = (players = []) => {
@@ -111,7 +111,7 @@ test('Seltenheiten: Bronze bis Platin, Platin-Abzeichen mit Kennzeichen', () => 
   assert.match(svg, /data-tier="platinum"/);
 });
 
-test('Pokale: Metall und Gravur, Logos: Familie und Großansicht', () => {
+test('Pokale: Metall und Gravur, Logos: Familie', () => {
   const t = trophySvg('x', { size: 40, place: 1, metal: 'platin', plate: '2026', label: 'Pokal' });
   assert.match(t, /data-metal="platin"/);
   assert.match(t, /2026/);
@@ -119,7 +119,4 @@ test('Pokale: Metall und Gravur, Logos: Familie und Großansicht', () => {
   const fam = logoFamily('NVLT');
   assert.ok(Object.hasOwn(FAMILY_RX, fam));
   assert.equal(logoFamily('NVLT'), fam);   // stabil
-  const big = logoBig('NVLT', { size: 96, name: 'Novalith Systems AG', label: 'Logo' });
-  assert.match(big, /class="tlogo lgx lg-big"/);
-  assert.match(big, /aria-label="Logo"/);
 });

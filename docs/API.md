@@ -851,7 +851,8 @@ stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST 
 
 ## Firmenporträt
 
-Eine ausführliche, druckbare Seite je Aktie (`src/portrait.js`, Client `public/js/portrait.js`). Nur lesen, auch ohne Anmeldung.
+Eine ausführliche, druckbare Seite je Aktie mit fünf Reitern (`src/portrait.js`, Client `public/js/portrait.js`, Bausteine
+`public/js/firmpublic.js`). Nur lesen, auch ohne Anmeldung.
 
 - `portrait {symbol}` (nur lesend, WebSocket oder `POST /api/action/portrait`) → `{portrait}` mit
   `symbol, day, generatedAt, dated, head {symbol, name, sector, sectorName, desc, founded, hq, employees, ipo {day, price}|null,
@@ -1745,7 +1746,7 @@ Abschnitt `aktivismusBieterkampf`: `kampagnen` (laufend, beendet, Zähler, Verka
 ## Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien (`npccall.js`, `npcdeals.js`, `npcshort.js`, Client `public/js/npcdesk.js`)
 
 Nur Computerfirmen (NPC-Aktien), BALANCING.md Abschnitt 51. Anzeige auf der Aktienseite (Reiter „Unternehmen“, unter
-„Prognose & Investorentag“) und im Firmenporträt (Abschnitte „Telefonkonferenz zu den Zahlen“, „Directors' Dealings“,
+„Prognose & Investorentag“) und im Firmenporträt (Klappen „Telefonkonferenz zu den Zahlen“, „Directors' Dealings“,
 „Leerverkäufer-Studien“).
 
 ### Client → Server
@@ -1997,7 +1998,7 @@ Glossar-Beispiel) bekommen nur Daten der betroffenen Person und gehen nur an sie
 - `todayWidget` → `{widget: {day, when, held, watch, dates[{..., symbol, name, mark: Depot|Watchlist}], events[{symbol, kind, tag,
   title, day, ts, name, mark}]}}` – die nächsten 3 Termine eigener Werte (Depot und Watchlist, auch Dividende `exdiv`) und die
   jüngsten Firmenereignisse dieser Werte (Watchlist-Alarme des Tages, Mitteilungen der Firmen).
-- Firmenporträt: `portrait.facts` = Karte wie oben (oben im Porträt), `null` bei Spielerfirmen oder ohne Schalter.
+- Firmenporträt: `portrait.facts` = Karte wie oben (Klappe „Steckbrief“), `null` bei Spielerfirmen oder ohne Schalter.
 - App: Ansicht `#kompakt` („Heute kompakt“, erste Verknüpfung im PWA-Manifest), Steckbrief in der Watchlist (aufklappbare Zeile),
   als Popover beim Überfahren von Kürzeln (Maus) bzw. als Blatt nach langem Tippen (Touch).
 - Infomonitor: die Ereignisse eigener Werte stehen auf der Seite `termine` unter den Terminen (`src/eink/morepages.js`; die frühere

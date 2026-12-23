@@ -4,7 +4,7 @@
 //  – Watchlist (Termine › Plan): jede Zeile lässt sich aufklappen (fcRowHtml, Knopf fcToggleHtml)
 //  – Kürzel als Verweis (data-act="sym" data-sym="…" – überall in der App): Maus darauf → kleine Einblendung;
 //    am Handy lange drücken → kleines Blatt von unten (der kurze Tipp öffnet weiter die Aktie)
-//  – Firmenporträt: Karte oben (factsTopHtml)
+//  – Firmenporträt: Klappe „Steckbrief“ im Überblick
 // Die Karten werden je Handelstag zwischengespeichert (Speicher und localStorage); mehrere Anfragen kurz nacheinander
 // gehen gebündelt an den Server. Reine Darstellung.
 import { S } from './state.js';
@@ -123,11 +123,6 @@ export function factCardHtml(x, { head = true, cls = '' } = {}) {
   </div>`;
 }
 
-/** Karte oben im Firmenporträt */
-export function factsTopHtml(x) {
-  if (!x) return '';
-  return `<section class="prt-sec prt-facts" id="prt-facts" aria-labelledby="prt-facts-h"><h2 id="prt-facts-h">Steckbrief</h2>${factCardHtml(x, { head: false, cls: 'sb-wide' })}</section>`;
-}
 
 // ---------------------------------------------------------------- Watchlist: aufklappbare Zeilen
 /** Knopf in der Watchlist-Zeile */

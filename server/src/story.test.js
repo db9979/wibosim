@@ -391,8 +391,7 @@ test('Neue Welt: Vorgeschichte übernimmt Vorlagen, behält Geschichten gleichna
 
 test('Client: Porträt-Abschnitt, Reiter „Unternehmen“, Zeichnung mit Prospekt, Admin-Knopf, CSS', () => {
   const prt = read('public/js/portrait.js'), sty = read('public/js/story.js'), trade = read('public/js/trade.js'), info = read('public/js/info.js'), adm = read('public/js/admincontrol.js'), css = read('public/style.css');
-  assert.match(sty, /Geschichte &amp; Geschäftsmodell|Geschichte & Geschäftsmodell/);
-  assert.match(prt, /storySectionHtml\(d\.story/);
+  assert.match(prt, /Geschichte und Geschäftsmodell', storyBodyHtml\(st\)/);
   assert.match(trade, /storyShortHtml\(c\.story/);
   assert.match(info, /prospectusHtml\(x\.prospectus/);
   assert.match(adm, /data-a="storyRewrite"/);

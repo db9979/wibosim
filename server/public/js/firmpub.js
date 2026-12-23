@@ -1,17 +1,14 @@
-// Öffentliche Ansicht einer Spielerfirma (Unternehmensansicht der Aktie und – für Startups – als Dialog aus der
-// Unternehmer-Rangliste). Gestaltet wie das Firmenporträt: Kopf mit Logo, Branche, Stand und Gründer, Kacheln mit
-// öffentlichen Zahlen, dann Abschnitte (Produkte, Meilensteine, Glaubwürdigkeit, Meldungen, Aktionärsbrief,
-// Hauptversammlung und Investorentag, Inhaber). Grundlage ist allein die öffentliche Firmenansicht des Servers
-// (firmInfo: head, play, ctl, depth, info) – Insiderzahlen, Kasse und Budget kommen dort gar nicht an.
+// Öffentliche Ansicht einer Spielerfirma: als Dialog (nicht notierte Firmen aus Rangliste, Karte, Mitteilungen) und als
+// Teile für den Reiter „Unternehmen“ der Aktienseite (trade.js). Kopf, Satz mit Diagramm und Klappen wie im Firmenporträt
+// (firmpublic.js). Grundlage ist allein die öffentliche Firmenansicht des Servers (firmInfo: head, play, ctl, depth, info) –
+// Insiderzahlen, Kasse und Budget kommen dort gar nicht an.
 import { S } from './state.js';
 import { request } from './net.js';
 import { toast, openModal } from './ui.js';
 import { esc, int, num, frac, player, date } from './util.js';
-import { logo, markSvg, noteMark } from './logos.js';
-import { icon } from './icons.js';
 import { art } from './art.js';
 import { dayLbl } from './days.js';
-import { mio, sPct } from './firmfmt.js';
+import { mio } from './firmfmt.js';
 import { publicCtlHtml } from './firmctl.js';
 import { publicInfoHtml } from './firminfo.js';
 import { publicP1Html } from './firmpaket1.js';   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
@@ -19,14 +16,13 @@ import { plusPubHtml } from './firmplus.js';   // [Paket Strategie] Verantwortun
 import { growthPubHtml } from './firmgrowth.js';   // Wachstum über Saisons
 import { legacyPubHtml } from './firmlegacy.js';   // [Vermächtnis] Tradition und Chronik
 import { netPubHtml } from './firmnet.js';   // Liefernetz, Mentor, Wirtschaftsrat
-import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan
+import { siteHtml } from './karte.js';   // Standort mit Ortsbild
+import { pubHeroHtml, KPI, folder, foldsHtml, flowLead, bold1, inT, nOf } from './firmpublic.js';   // Bausteine der öffentlichen Ansicht
+import { lead, columns } from './firmfold.js';
 import { texteHtml } from './firmtexte.js';   // Paket 4: freigegebene Texte des Vorstands
 
 const STATUS = { startup: 'nicht notiert', ipo: 'Zeichnung läuft', listed: 'börsennotiert', closed: 'beendet' };
 const ADHOC_ST = { open: ['offen', ''], covered: ['gedeckt', 'up'], uncovered: ['nicht gedeckt', 'down'], void: ['gegenstandslos', ''] };
-const tile = (sym, name, o, size) => `<svg class="tlogo firm-logo" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true" focusable="false">${markSvg(sym, name, o)}</svg>`;
-const sec = (id, title, body, sub = '') => (body ? `<section class="fpb-sec" id="fpb-${esc(id)}" aria-labelledby="fpb-${esc(id)}-h"><h3 class="fpb-h" id="fpb-${esc(id)}-h">${title}${sub ? ` <small class="muted">${sub}</small>` : ''}</h3>${body}</section>` : '');
-const kpi = (label, val, small = '') => `<div class="fpb-kpi"><small>${esc(label)}</small><b>${val}</b>${small ? `<small class="muted">${small}</small>` : ''}</div>`;
 const GRADE_CLS = (g) => (/^A/.test(g) ? 'g-a' : /^B/.test(g) ? 'g-b' : /^C/.test(g) ? 'g-c' : 'g-d');
 
 /** Glaubwürdigkeit als Balken mit Verlauf (auch im eigenen Bereich „Kapitalmarkt“) */
@@ -35,7 +31,7 @@ export function credBarHtml(cred, { id = 'fpbCred' } = {}) {
   const v = Math.max(0, Math.min(100, cred.v ?? 0));
   const tone = v >= 75 ? 'good' : v >= 55 ? 'mid' : 'bad';
   const hist = cred.hist ?? [];
-  return `<div class="fpb-cred" id="${esc(id)}">
+  return `<div class="fpb-cred"${id ? ` id="${esc(id)}"` : ''}>
     <div class="fpb-meter ${tone}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${int(v)}" aria-label="Glaubwürdigkeit ${int(v)} von 100 (${esc(cred.label)})"><i style="width:${v}%"></i></div>
     <p class="small"><b>${int(v)}</b> von 100 – ${esc(cred.label)}${cred.misses ? ` · ${int(cred.misses)} verfehlte Prognose${cred.misses === 1 ? '' : 'n'}` : ''}</p>
     ${hist.length > 1 ? `<ol class="fpb-hist" aria-label="Verlauf je Quartal">${hist.map((h) => `<li class="${h.missed ? 'miss' : ''}" title="${esc(`${h.label}: ${h.v}${h.missed ? ', Prognose verfehlt' : ''}`)}"><i style="height:${Math.max(4, h.v)}%"></i><span>${esc(h.label.replace(/^Q(\d).*/, 'Q$1'))}</span></li>`).join('')}</ol>` : '<p class="muted small">Der Verlauf füllt sich mit jedem Quartalsbericht.</p>'}
@@ -47,101 +43,98 @@ export function gradesRowHtml(grades, { max = 4 } = {}) {
   return `<ul class="fpb-grades plain">${grades.slice(0, max).map((g) => `<li><span class="fq-grade ${GRADE_CLS(g.grade)}" aria-label="Note ${esc(g.grade)}">${esc(g.grade)}</span><div><b>${esc(g.label)}</b><small>${esc((g.reasons ?? []).map((r) => (typeof r === 'string' ? r : r.t)).join(' · ') || 'ohne besondere Ereignisse')}</small></div></li>`).join('')}</ul>`;
 }
 
-function headHtml(f, sym) {
-  const h = f.head ?? {};
-  const listed = f.status === 'listed';
-  if (h.mark) noteMark(sym, h.mark, h.sector);
-  const mark = listed ? logo(sym, { size: 56, name: f.name, cls: 'fpb-logo' }) : tile(sym, f.name, { mark: h.mark, sector: h.sector }, 56);
-  return `<header class="fpb-head">
-    <div class="fpb-id">${mark}
-      <div class="fpb-id-t"><p class="fpb-kicker">Spielerfirma · ${esc(h.sectorName ?? '')} <span class="badge-s${listed ? ' earn' : f.status === 'ipo' ? ' warn' : ''}">${esc(STATUS[f.status] ?? f.status)}</span></p>
-        <h3 class="fpb-name">${esc(f.name)} <span class="fpb-sym">${esc(sym)}</span></h3>
-        <p class="fpb-founder">${icon('rocket', { size: 14 })} gegründet von ${player(f.founder, { av: 24 })}${h.hq ? ` · Sitz ${esc(h.hq)}` : ''}${Number.isFinite(f.foundedAt) ? ` · seit ${esc(date(f.foundedAt))}` : Number.isFinite(f.foundedDay) ? ` · seit ${esc(dayLbl(f.foundedDay, { year: false }))}` : ''}</p></div></div>
-    ${h.desc ? `<p class="fpb-desc">${esc(h.desc)}</p>` : ''}
-  </header>`;
+/** Kopf; sec: Kennzahlen neben dem Kurs der Aktienseite (dort steht der Kurs schon oben) */
+export function firmPubHero(f, sym, { stock = false, h = 'h2', at = 'cf' } = {}) {
+  const x = f.head ?? {}, q = x.quarters ?? [], listed = f.status === 'listed';
+  const flow = q.map((y) => ({ label: y.label, profit: y.op }));
+  const kpis = listed ? [stock ? '' : KPI.price(x.last, x.change * 100), KPI.mcap(x.mcap, f.rank ? `Platz ${int(f.rank.rank)} von ${int(f.rank.of ?? f.rank.rank)} der Spielerfirmen` : ''), stock ? KPI.revenue(q) : '', KPI.profit(flow), KPI.rating(x.rating, x.outlook)]
+    : [KPI.revenue(q, { none: 'noch keine Zahlen' }), KPI.text('Eigenkapital', x.equity != null ? mio(x.equity) : '–', 'laut Handelsregister'), KPI.rating(x.rating, x.outlook), KPI.text('Nächste Zahlen', inT(x.nextReportIn), nOf(x.reports ?? 0, 'Bericht bisher', 'Berichte bisher'))];
+  return pubHeroHtml({ symbol: sym, name: f.name, sector: x.sector, sectorName: x.sectorName, mark: x.mark ?? null, hq: x.hq, employees: x.employees, listed, player: true, desc: esc(x.desc ?? ''), status: f.status, sites: f.ctl?.sites ?? [], tier: f.growth?.tier ?? 0, w10: !!f.growth?.w10,
+    build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long ?? []).some((y) => y.status === 'laeuft'), kpis: kpis.filter(Boolean),
+    badges: [[`Spielerfirma von ${f.founder}`], [STATUS[f.status] ?? f.status, listed ? '' : f.status === 'ipo' ? 'warn' : '']] }, { h, at });
 }
-function kpisHtml(f) {
-  const h = f.head ?? {}, q = h.quarters ?? [], a = q.at(-1);
-  const listed = f.status === 'listed';
-  const next = Number.isFinite(h.nextReportIn) ? (h.nextReportIn <= 0 ? 'heute' : `in ${int(h.nextReportIn)} T.`) : '–';
-  const rev = a?.revenue != null ? `${num(a.revenue, 1)} Mio. €` : '–';
-  const tiles = listed ? [
-    kpi('Kurs', `${num(h.last)} €`, Number.isFinite(h.change) ? `<span class="${h.change >= 0 ? 'up' : 'down'}">${sPct(h.change)}</span> heute` : ''),
-    kpi('Börsenwert', mio(h.mcap)),
-    kpi(`Umsatz${a ? ` ${a.label}` : ''}`, rev),
-    kpi('Bereinigtes Ergebnis', a?.op != null ? mio(a.op) : '–', a?.surprise != null ? `Überraschung ${sPct(a.surprise)}` : ''),
-    kpi('Bonität', esc(h.rating ?? '–'), esc(h.outlook ?? '')),
-    kpi('Mitarbeitende', Number.isFinite(h.employees) ? int(h.employees) : '–'),
-    kpi('Gründergruppe', f.groupPct != null ? frac(f.groupPct, 1) : '–', Number.isFinite(f.lockUntil) && (S.market?.day ?? 0) < f.lockUntil ? `Haltefrist bis ${esc(dayLbl(f.lockUntil, { year: false }))}` : 'Haltefrist abgelaufen'),
-    kpi('Nächste Zahlen', next),
-  ] : [
-    kpi(`Umsatz${a ? ` ${a.label}` : ''}`, rev, a ? '' : 'noch keine Zahlen'),
-    kpi('Eigenkapital', h.equity != null ? mio(h.equity) : '–', 'laut Handelsregister'),
-    kpi('Bonität', esc(h.rating ?? '–'), esc(h.outlook ?? '')),
-    kpi('Mitarbeitende', Number.isFinite(h.employees) ? int(h.employees) : '–'),
-    kpi('Quartalsberichte', int(h.reports ?? 0)),
-    kpi('Nächste Zahlen', next),
-  ];
-  const max = Math.max(1, ...q.map((x) => x.revenue ?? 0));
-  const bars = q.length > 1 ? `<ol class="fpb-rev" aria-label="Umsatz je Quartal">${q.map((x) => `<li title="${esc(`${x.label}: ${x.revenue != null ? `${num(x.revenue, 1)} Mio. €` : '–'}`)}"><i style="height:${Math.max(3, Math.round(((x.revenue ?? 0) / max) * 100))}%"></i><span>${esc(x.label.replace(/^Q(\d).*/, 'Q$1'))}</span></li>`).join('')}</ol>` : '';
-  return `<div class="fpb-kpis">${tiles.join('')}</div>${bars}`;
+/** Satz und Diagramm: Ergebnis (notiert), sonst Umsatz */
+export function firmPubLead(f) {
+  const x = f.head ?? {}, q = x.quarters ?? [], next = inT(x.nextReportIn);
+  if (f.status === 'listed') return flowLead(q.map((y) => ({ label: y.label, revenue: y.revenue, profit: y.op })), { word: 'bereinigter Gewinn', sub: 'Bereinigt heißt: ohne einmalige Sondereffekte.', none: next, facts: [['Gründergruppe', f.groupPct != null ? frac(f.groupPct, 1) : '–', Number.isFinite(f.lockUntil) && (S.market?.day ?? 0) < f.lockUntil ? `Haltefrist bis ${esc(dayLbl(f.lockUntil, { year: false }))}` : 'darf verkaufen'], ['Marktanteil', f.depth?.share ? frac(f.depth.share.now, 1) : null, f.depth?.share?.rank ? `Platz ${int(f.depth.share.rank)} von ${int(f.depth.share.n)}` : ''], ['Glaubwürdigkeit', f.play?.cred ? `${int(f.play.cred.v)} von 100` : null, esc(f.play?.cred?.label ?? '')], ['Nächste Zahlen', next]] });
+  const l = q.filter((y) => Number.isFinite(y.revenue)), a = l.at(-1), b = l.at(-2), d = b?.revenue > 0 ? a.revenue / b.revenue - 1 : null;
+  const say = !a ? `Die ersten Zahlen kommen <b>${esc(next)}</b>.` : bold1(`${num(a.revenue, 1)} Mio. € Umsatz in ${a.label}${d == null ? '' : `, ${Math.abs(d) < 0.005 ? 'so viel wie im Quartal davor' : `${num(Math.abs(d) * 100, 1)} % ${d > 0 ? 'mehr' : 'weniger'} als im Quartal davor`}`}.`);
+  return lead({ say, id: '', sub: f.status === 'closed' ? 'Die Firma ist beendet.' : f.status === 'ipo' && x.ipo ? `Die Zeichnung läuft: ${num(x.ipo.lo)} bis ${num(x.ipo.hi)} € je Aktie, zu finden unter „Termine“, „Börsengänge“.` : 'Noch nicht an der Börse: Die Aktie lässt sich nicht handeln, öffentlich sind nur Umsatz, Eigenkapital und Bonität.',
+    pic: columns(l.map((y) => ({ l: y.label, v: y.revenue, t: num(y.revenue, 1) })), { label: 'Umsatz je Quartal', cap: 'Umsatz je Quartal in Mio. €' }) });
 }
+const list = (l) => `<ul class="fpb-list plain">${l.join('')}</ul>`;
+const tag = (d) => `<span class="muted">${esc(dayLbl(d, { year: false }))}</span>`;
 function productsHtml(f) {
   const d = f.depth;
   if (!d) return '';
-  const prods = d.products?.length ? `<ul class="fpb-prods plain">${d.products.map((p) => `<li><b>${esc(p.name)}</b><span class="badge-s">${esc(p.phase)}</span></li>`).join('')}</ul>` : '<p class="muted small">Noch kein eigenes Produkt am Markt – Produkte entstehen aus Projekten.</p>';
-  const share = d.share ? `<div class="fpb-share"><div class="fpb-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${num((d.share.now ?? 0) * 100, 1)}" aria-label="Marktanteil"><i style="width:${Math.min(100, Math.max(1, (d.share.now ?? 0) * 100 * 4))}%"></i></div><p class="small">Marktanteil in der Branche <b>${frac(d.share.now, 1)}</b>${d.share.rank ? ` · Platz ${int(d.share.rank)} von ${int(d.share.n)}` : ''}</p></div>` : '';
-  const keys = d.keys?.length ? `<p class="small muted">Führung: ${d.keys.map((k) => `${esc(k.name)} (${esc(k.title)})`).join(', ')}</p>` : '';
-  const proj = f.ctl?.projects?.length ? `<p class="small">In Arbeit: ${f.ctl.projects.map((x) => `${esc(x.name)} (${esc(x.stage)})`).join(', ')}</p>` : '';
-  return sec('prod', 'Produkte und Marktanteil', `${prods}${share}${proj}${keys}`);
-}
-function milesHtml(f) {
-  const m = f.depth?.miles ?? [];
-  return sec('miles', 'Meilensteine', m.length ? `<ul class="fd-badges" aria-label="Meilensteine">${m.map((x) => `<li title="${esc(x.label)}">${art(x.art, { cls: 'fd-badge-art', label: x.label })}<span>${esc(x.label)}</span></li>`).join('')}</ul>` : '<p class="muted small">Noch kein Meilenstein erreicht.</p>');
+  const prods = d.products?.length ? list(d.products.map((p) => `<li><b>${esc(p.name)}</b> <span class="muted">${esc(p.phase)}</span></li>`)) : '<p class="muted">Noch kein eigenes Produkt am Markt – Produkte entstehen aus Projekten.</p>';
+  const share = d.share ? `<p>Marktanteil in der Branche: <b>${frac(d.share.now, 1)}</b>${d.share.rank ? `, Platz ${int(d.share.rank)} von ${int(d.share.n)}` : ''}.</p>` : '';
+  const keys = d.keys?.length ? `<p>Führung: ${d.keys.map((k) => `${esc(k.name)} (${esc(k.title)})`).join(', ')}.</p>` : '';
+  const proj = f.ctl?.projects?.length ? `<p>In Arbeit: ${f.ctl.projects.map((x) => `${esc(x.name)} (${esc(x.stage)})`).join(', ')}.</p>` : '';
+  return `${prods}${share}${proj}${keys}`;
 }
 function credHtml(f) {
-  const c = f.play?.cred;
-  const grades = gradesRowHtml(f.play?.grades);
-  const body = `${c ? credBarHtml(c) : ''}${grades ? `${c ? '<h4 class="fpb-h4">Quartalsnoten des Vorstands</h4>' : ''}${grades}` : ''}`;
-  return sec('cred', c ? 'Glaubwürdigkeit des Vorstands' : 'Quartalsnoten des Vorstands', body || '<p class="muted small">Die erste Quartalsnote kommt mit den ersten Zahlen.</p>');
+  const c = f.play?.cred, grades = gradesRowHtml(f.play?.grades);
+  return `${c ? credBarHtml(c, { id: '' }) : ''}${grades ? `${c ? '<h4 class="fpb-h4">Quartalsnoten des Vorstands</h4>' : ''}${grades}` : ''}` || '<p class="muted">Die erste Quartalsnote kommt mit den ersten Zahlen.</p>';
 }
 function newsHtml(f, sym) {
-  const ad = f.adhoc?.length ? `<h4 class="fpb-h4">Ad-hoc-Meldungen</h4><ul class="fpb-list plain">${f.adhoc.slice(0, 5).map((a) => `<li><span class="muted small">${esc(dayLbl(a.day, { year: false }))}</span> <b>${esc(a.label)}</b> (${esc(a.sizeLabel)}) <span class="${ADHOC_ST[a.status]?.[1] ?? ''} small">${esc(ADHOC_ST[a.status]?.[0] ?? a.status)}</span></li>`).join('')}</ul>` : '';
-  const notes = f.notices?.length ? `<h4 class="fpb-h4">Börsenaufsicht</h4><ul class="fpb-list plain">${f.notices.slice(0, 3).map((x) => `<li><span class="muted small">${esc(dayLbl(x.day, { year: false }))}</span> <span class="down">${esc(x.text)}</span></li>`).join('')}</ul>` : '';
-  const press = publicInfoHtml(f, sym);   // Gewinnbrücke mit Aktionärsbrief, Pressemitteilungen (mit Melden-Knopf)
-  return sec('news', 'Meldungen und Aktionärsbrief', `${ad}${notes}${press}` || '<p class="muted small">Noch keine Meldungen und Pressemitteilungen.</p>');
+  const ad = f.adhoc?.length ? `<h4 class="fpb-h4">Ad-hoc-Meldungen</h4>${list(f.adhoc.slice(0, 5).map((a) => `<li>${tag(a.day)} <b>${esc(a.label)}</b> (${esc(a.sizeLabel)}) <span class="${ADHOC_ST[a.status]?.[1] ?? ''}">${esc(ADHOC_ST[a.status]?.[0] ?? a.status)}</span></li>`))}` : '';
+  const notes = f.notices?.length ? `<h4 class="fpb-h4">Börsenaufsicht</h4>${list(f.notices.slice(0, 3).map((x) => `<li>${tag(x.day)} <span class="down">${esc(x.text)}</span></li>`))}` : '';
+  return `${ad}${notes}${publicInfoHtml(f, sym)}`;   // dazu Gewinnbrücke mit Aktionärsbrief und Pressemitteilungen (mit Melden-Knopf)
 }
 function agmHtml(f, sym) {
   const a = f.lastAgm;
-  const agm = a ? `<p class="small">Letzte Hauptversammlung (${esc(dayLbl(a.day, { year: false }))}): ${(a.results ?? []).map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span>`).join(' · ')}</p>` : '';
-  const ctl = publicCtlHtml(f, sym, { info: false, depth: false });   // Aufsichtsrat (mit Abstimmung), Anleihen, Investorentag (mit Fragen)
-  if (f.status !== 'listed' && !ctl) return '';
-  return sec('agm', 'Hauptversammlung, Investorentag und Betrieb', `${agm}${ctl}` || '<p class="muted small">Die erste Hauptversammlung setzt die Börse nach dem Börsengang an.</p>');
+  const agm = a ? `<p>Letzte Hauptversammlung (${esc(dayLbl(a.day, { year: false }))}): ${(a.results ?? []).map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span>`).join(' · ')}</p>` : '';
+  const ctl = publicCtlHtml(f, sym);   // Aufsichtsrat (mit Abstimmung), Anleihen, Investorentag (mit Fragen)
+  return f.status !== 'listed' && !ctl ? '' : `${agm}${ctl}` || '<p class="muted">Die erste Hauptversammlung setzt die Börse nach dem Börsengang an.</p>';
 }
 function holdersHtml(f) {
   const hs = f.holders ?? [];
   if (!hs.length) return '';
-  const dd = f.dd?.length ? `<h4 class="fpb-h4">Eigengeschäfte (Directors' Dealings)</h4><ul class="fpb-list plain">${f.dd.slice(0, 5).map((d) => `<li><span class="muted small">${esc(dayLbl(d.day, { year: false }))}</span> ${esc(d.name)} (${esc(d.role)}) ${d.side === 'sell' ? 'verkauft' : 'kauft'} ${int(d.qty)} Aktien zu ${num(d.price)} €</li>`).join('')}</ul>` : '';
-  const lev = f.levers ? `<p class="small muted">Strategie: ${esc(f.levers.price)} · ${esc(f.levers.invest)} · ${esc(f.levers.focus)} · ${esc(f.levers.debt)}${f.levers.guidance ? ` · Prognose ${esc(f.levers.guidance)} · Dividendenquote ${int(f.levers.payout)} %` : ''}</p>` : '';
-  return sec('hold', 'Inhaber', `<ul class="fpb-holders plain">${hs.map((h) => `<li>${player(h.name, { av: 22 })}<span class="muted small">${esc(h.role)}</span><b class="num">${h.pct != null ? frac(h.pct, 1) : '–'}</b></li>`).join('')}</ul>${lev}${dd}`);
+  const dd = f.dd?.length ? `<h4 class="fpb-h4">Eigengeschäfte (Directors' Dealings)</h4>${list(f.dd.slice(0, 5).map((d) => `<li>${tag(d.day)} ${esc(d.name)} (${esc(d.role)}) ${d.side === 'sell' ? 'verkauft' : 'kauft'} ${int(d.qty)} Aktien zu ${num(d.price)} €</li>`))}` : '';
+  const lev = f.levers ? `<p class="muted">Strategie: ${[f.levers.price, f.levers.invest, f.levers.focus, f.levers.debt, f.levers.guidance ? `Prognose ${f.levers.guidance}` : '', f.levers.guidance ? `Dividendenquote ${int(f.levers.payout)} %` : ''].filter(Boolean).map(esc).join(' · ')}</p>` : '';
+  const since = Number.isFinite(f.foundedAt) ? date(f.foundedAt) : Number.isFinite(f.foundedDay) ? dayLbl(f.foundedDay, { year: false }) : '';
+  return `<ul class="fpb-holders plain">${hs.map((h) => `<li>${player(h.name, { av: 22 })}<span class="muted">${esc(h.role)}</span><b class="num">${h.pct != null ? frac(h.pct, 1) : '–'}</b></li>`).join('')}</ul>${since ? `<p class="muted">Gegründet am ${esc(since)} von ${player(f.founder)}.</p>` : ''}${lev}${dd}`;
 }
 
-/** Die öffentliche Ansicht (Teil der Unternehmensansicht bzw. Inhalt des Dialogs) */
+/**
+ * Klappen einer Spielerfirma, nach Themen. F: Klappenbauer der Fläche (firmpublic.js folder). Eine offene Abstimmung im
+ * Aufsichtsrat, der laufende Investorentag und offene Aktionärsanträge tragen ein Abzeichen und stehen oben.
+ */
+export function firmPubFolds(f, sym, F, { ort = true } = {}) {
+  const d = f.depth ?? {}, c = f.ctl ?? {}, p1 = publicP1Html(f, sym), x = f.p1 ?? {}, g = f.play?.grades?.[0], press = f.info?.press?.length ?? 0;
+  const vote = c.boardReq?.mySeat && c.boardReq.myVote == null, ask = c.iday && !c.iday.report;
+  const props = (x.act?.props ?? []).filter((p) => p.status === 'offen' || p.status === 'hv');
+  const sec = (st = '', alert = '') => (id, title, body) => F(id, title, body, { st, alert });
+  const miles = d.miles ?? [], part = (t, b) => (b ? `<section><h4 class="fpb-h4">${t}</h4>${b}</section>` : '');
+  return {
+    biz: [
+      F('prod', 'Produkte und Marktanteil', `${productsHtml(f)}${part('Großkunden', p1.cli)}${part('Patente und Lizenzen', p1.pat)}`, { st: [nOf(d.products?.length ?? 0, 'Produkt', 'Produkte'), d.share ? `${frac(d.share.now, 1)} Marktanteil` : ''].filter(Boolean).join(' · ') }),
+      netPubHtml(f, sec(f.net?.supply?.length ? nOf(f.net.supply.length, 'Liefervertrag', 'Lieferverträge') : '')),
+      growthPubHtml(f, sec(esc(f.growth?.tier ?? ''))),
+      f.status === 'closed' || !ort ? null : F('ort', 'Standort', siteHtml({ sym, name: f.name, sector: f.head?.sector, hq: f.head?.hq, sites: c.sites ?? [] }), { st: esc(f.head?.hq ?? '') }),
+    ],
+    gov: [
+      F('agm', 'Hauptversammlung und Investorentag', `${agmHtml(f, sym)}${part('Aktionärsanträge', p1.akt)}`, { st: f.lastAgm ? `zuletzt ${esc(dayLbl(f.lastAgm.day, { year: false }))}` : '', alert: vote ? 'Deine Stimme fehlt' : ask ? 'Fragen möglich' : props.length ? nOf(props.length, 'Antrag offen', 'Anträge offen') : '' }),
+      F('hold', 'Inhaber und Strategie', holdersHtml(f), { st: f.groupPct != null ? `Gründergruppe ${frac(f.groupPct, 1)}` : nOf(f.holders?.length ?? 0, 'Inhaber', 'Inhaber') }),
+      F('cred', 'Quartalsnoten und Telefonkonferenz', `${credHtml(f)}${part('Telefonkonferenz', p1.tel)}`, { st: g ? `zuletzt Note ${esc(g.grade)}` : 'noch keine Note' }),
+      plusPubHtml(f, sec(f.plus?.esg ? `Rating ${esc(f.plus.esg.letter)}` : '')),
+      legacyPubHtml(f, sec(f.legacy?.forSale ? 'steht zum Verkauf' : esc(f.legacy?.trad?.label ?? ''))),
+    ],
+    news: [
+      F('news', 'Meldungen und Mitteilungen des Vorstands', `${newsHtml(f, sym)}${texteHtml(f, null, { max: 3, pub: true })}`, { st: press ? nOf(press, 'Pressemitteilung', 'Pressemitteilungen') : f.texte?.length ? nOf(f.texte.length, 'Mitteilung', 'Mitteilungen') : '' }),
+      F('miles', 'Meilensteine', miles.length ? `<ul class="fd-badges" aria-label="Meilensteine">${miles.map((m) => `<li title="${esc(m.label)}">${art(m.art, { cls: 'fd-badge-art', label: m.label })}<span>${esc(m.label)}</span></li>`).join('')}</ul>` : '', { st: `${int(miles.length)} erreicht` }),
+    ],
+  };
+}
+
+/** Die öffentliche Ansicht als Inhalt des Dialogs */
 export function firmPubHtml(f, sym) {
   if (!f) return '';
-  const listed = f.status === 'listed';
-  const ended = f.ended ? `<p class="note small">Die Firma ist beendet.</p>` : '';
-  const note = !listed && f.status !== 'closed' ? `<p class="fpb-note" role="note">${icon('info', { size: 16 })} <span><b>Noch nicht börsennotiert.</b> ${f.status === 'ipo' && f.head?.ipo ? `Die Zeichnung läuft: Preisspanne ${num(f.head.ipo.lo)}–${num(f.head.ipo.hi)} € (unter „Termine → Börsengänge“).` : 'Die Aktie lässt sich noch nicht handeln; nicht notierte Firmen veröffentlichen nur Umsatz, Eigenkapital und Bonität.'}</span></p>` : '';
-  return `<article class="fpb${listed ? ' listed' : ' startup'}" id="fpb-${esc(sym)}" aria-label="${esc(`Spielerfirma ${f.name}`)}">
-    ${headHtml(f, sym)}${ended}${note}
-    ${f.status !== 'closed' ? hqFigHtml({ sym, name: f.name, sector: f.head?.sector, hq: f.head?.hq, mark: f.head?.mark ?? null, tier: f.growth?.tier ?? 0, status: f.status, employees: f.head?.employees ?? 0, w10: !!f.growth?.w10, player: true, sites: f.ctl?.sites ?? [], build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long ?? []).some((x) => x.status === 'laeuft'), cls: 'hq-pub' }) : ''}
-    ${kpisHtml(f)}
-    ${f.rank ? `<p class="small fpb-rank">${icon('trophy', { size: 14 })} Unternehmer-Rangliste: <b>Platz ${int(f.rank.rank)} von ${int(f.rank.of ?? f.rank.rank)}</b> · ${int(f.rank.score)} Punkte${f.rank.gap ? ` · ${int(f.rank.gap)} Punkt${f.rank.gap === 1 ? '' : 'e'} bis Platz ${int(f.rank.rank - 1)}` : ''}</p>` : ''}
-    <div class="fpb-grid">${productsHtml(f)}${milesHtml(f)}${credHtml(f)}${holdersHtml(f)}${plusPubHtml(f, sec)}${legacyPubHtml(f, sec)}${netPubHtml(f, sec)}${growthPubHtml(f, sec)}</div>
-    ${newsHtml(f, sym)}
-    ${publicP1Html(f, sym)}
-    ${texteHtml(f, null, { max: 3, pub: true })}
-    ${agmHtml(f, sym)}
+  const l = firmPubFolds(f, sym, folder('fpb'));
+  return `<article class="ck pub fpb" id="fpb-${esc(sym)}" aria-label="${esc(`Spielerfirma ${f.name}`)}">
+    ${firmPubHero(f, sym, { at: 'fpb' })}${firmPubLead(f)}
+    ${foldsHtml([['Geschäft', l.biz], ['Vorstand und Eigentümer', l.gov], ['Nachrichten', l.news]], { due: 'fpbDue' })}
   </article>`;
 }
 

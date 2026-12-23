@@ -61,13 +61,14 @@ test('Produktbild: eigenes Foto je Produkt, sonst Fläche mit Logo; Name nur als
 });
 
 test('Firmensitz und ausgeschaltetes Bildmodell', async () => {
-  const f = firm('KORC'), o = { sym: 'KORC', name: f.name, sector: 'industry', mark: null, player: true, hero: true, tier: 1, status: 'startup' };
+  const f = firm('KORC'), o = { sym: 'KORC', name: f.name, sector: 'industry', mark: null, player: true, tier: 1, status: 'startup' };
   await answer(f, { on: true, model: true, hq: true, map: {}, w: {}, scenes: {}, products: {} });
   assert.ok(photosOn() && photosOn('hq'));
   const calm = hqFigHtml(o);
   assert.match(calm, /fcalm/);
   assert.ok(!/data-ill=|class="hq-svg/.test(calm), 'keine Zeichnung');
-  assert.ok(!/fcalm/.test(hqFigHtml({ ...o, sym: 'NPCX', player: false, hero: false })), 'Computerfirmen wie bisher');
+  const pub = { ...o, sym: 'NPCX', player: false, pub: true };
+  assert.ok(/fcalm/.test(hqFigHtml(pub)) && !/data-ill=|class="hq-svg/.test(hqFigHtml(pub)), 'öffentliche Ansicht: ruhige Fläche');
   // Bildmodell aus: Gebäude gezeichnet, keine leeren Bildflächen
   const g = firm('KORD');
   await answer(g, { on: false, model: false, hq: false, map: {}, w: {}, scenes: {}, products: {} });
@@ -76,6 +77,7 @@ test('Firmensitz und ausgeschaltetes Bildmodell', async () => {
   assert.equal(productPicHtml(g, g.depth.products[0]), '');
   const draw = hqFigHtml({ ...o, sym: 'KORD' });
   assert.ok(!/fcalm/.test(draw) && /svg|data-ill/.test(draw));
+  assert.ok(/fcalm/.test(hqFigHtml({ ...pub, sym: 'NPCY' })), 'öffentlich auch ohne Bildmodell keine Zeichnung');
 });
 
 test('Personen auf Firmenseiten: Initialen statt gezeichneter Köpfe; andere Seiten unverändert', () => {

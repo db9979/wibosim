@@ -1,6 +1,7 @@
 // Meine Firma: Bausteine der Firmenseiten. Jede Seite beginnt mit einem Kopf (ein Satz mit Zahl, ein Bild oder Diagramm,
 // höchstens eine hervorgehobene Aktion); alles Weitere liegt in Klappen, deren Zeile schon den Stand nennt. Was eine
 // Entscheidung oder laufende Frist enthält, steht oben unter „Jetzt zu tun“, ist offen und trägt ein Abzeichen.
+// Dieselben Bausteine tragen das Firmenporträt und die öffentliche Ansicht der Firmen (firmpublic.js).
 // Rein und ohne DOM (testbar); die Kartenfunktionen der Bereiche liefern den Inhalt.
 import { esc } from './util.js';
 import { icon } from './icons.js';
@@ -32,17 +33,17 @@ export function group(title, list, { id = '' } = {}) {
 }
 /** alle Klappen mit Handlungsbedarf zusammen, vor den Gruppen. Offen ist nur eine: steht darüber schon eine Entscheidung
  *  offen (shut), bleiben sie zu und zeigen Abzeichen und Frist */
-export function dueGroup(lists, { shut = false } = {}) {
+export function dueGroup(lists, { shut = false, id = 'firmDue' } = {}) {
   const l = lists.flat().filter((x) => x?.on).map((x, i) => (shut || i ? { ...x, html: x.html.replace(/^(<details [^>]*) open>/, '$1>') } : x));
-  return l.length ? `<section class="sx-g due" id="firmDue"><h2 class="sx-gh">Jetzt zu tun</h2><div class="sx-l">${l.map((x) => x.html).join('')}</div></section>` : '<section class="sx-g due" id="firmDue" hidden></section>';
+  return l.length ? `<section class="sx-g due" id="${id}"><h2 class="sx-gh">Jetzt zu tun</h2><div class="sx-l">${l.map((x) => x.html).join('')}</div></section>` : `<section class="sx-g due" id="${id}" hidden></section>`;
 }
 /** Knopf zu einer Seite oder einem Abschnitt (klappt ihn auf) */
 export const goBtn = (label, area, { ghost = false } = {}) => `<button type="button" class="btn${ghost ? ' ghost' : ''}" data-act="firmGo" data-area="${esc(area)}">${esc(label)}</button>`;
 
 /** Kopf einer Seite: Satz, Zusatz, Diagramm, Kennzahlen [Name, Wert, Zusatz, Klasse], Aktion */
-export function lead({ say, sub = '', facts = [], pic = '', act = '', tone = '' }) {
+export function lead({ say, sub = '', facts = [], pic = '', act = '', tone = '', id = 'firmLead' }) {
   const f = facts.filter((x) => x && x[1] != null && x[1] !== '');
-  return `<section class="card sx-lead${tone ? ` ${tone}` : ''}${pic ? '' : ' nopic'}" id="firmLead"><div class="sx-say"><p class="sx-h">${say}</p>${sub ? `<p class="sx-sub">${sub}</p>` : ''}${act ? `<div class="sx-act">${act}</div>` : ''}</div>
+  return `<section class="card sx-lead${tone ? ` ${tone}` : ''}${pic ? '' : ' nopic'}"${id ? ` id="${id}"` : ''}><div class="sx-say"><p class="sx-h">${say}</p>${sub ? `<p class="sx-sub">${sub}</p>` : ''}${act ? `<div class="sx-act">${act}</div>` : ''}</div>
     ${pic ? `<div class="sx-pic">${pic}</div>` : ''}
     ${f.length ? `<dl class="sx-facts">${f.map(([k, v, s, c]) => `<div><dt>${esc(k)}</dt><dd><b${c ? ` class="${c}"` : ''}>${v}</b>${s ? `<small>${s}</small>` : ''}</dd></div>`).join('')}</dl>` : ''}</section>`;
 }
@@ -54,11 +55,11 @@ export function bars(rows, { label = '', cap = '' } = {}) {
   if (!r.length) return '';
   return `<figure class="sx-bars"${label ? ` aria-label="${esc(label)}"` : ''}><ul class="plain">${r.map((x) => `<li${x.cls ? ` class="${x.cls}"` : ''}><span class="l">${x.l}</span><b class="v">${x.v}</b><span class="t" aria-hidden="true"><i style="width:${clamp(x.p).toFixed(1)}%"></i>${x.mark != null ? `<em style="left:${clamp(x.mark).toFixed(1)}%"></em>` : ''}</span></li>`).join('')}</ul>${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
 }
-/** senkrechte Säulen für einen Verlauf: {l: Beschriftung, v: Zahl, t: Text}; die letzte ist hervorgehoben */
+/** senkrechte Säulen für einen Verlauf: {l: Beschriftung, v: Zahl, t: Text, cls: miss|soon}; die letzte ist hervorgehoben */
 export function columns(rows, { label = '', cap = '' } = {}) {
   if (rows.length < 2) return '';
   const hi = Math.max(1e-9, ...rows.map((x) => Math.abs(x.v)));
-  return `<figure class="sx-cols" role="img" aria-label="${esc(`${label}: ${rows.map((x) => `${x.l} ${x.t}`).join(', ')}`)}"><div>${rows.map((x) => `<span${x.v < 0 ? ' class="neg"' : ''}><b>${esc(x.t)}</b><i style="height:${Math.max(3, (Math.abs(x.v) / hi) * 100).toFixed(1)}%"></i><small>${esc(x.l)}</small></span>`).join('')}</div>${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
+  return `<figure class="sx-cols" role="img" aria-label="${esc(`${label}: ${rows.map((x) => `${x.l} ${x.t}`).join(', ')}`)}"><div>${rows.map((x) => `<span${x.v < 0 ? ' class="neg"' : x.cls ? ` class="${x.cls}"` : ''}><b>${esc(x.t)}</b><i style="height:${Math.max(3, (Math.abs(x.v) / hi) * 100).toFixed(1)}%"></i><small>${esc(x.l)}</small></span>`).join('')}</div>${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
 }
 /** Spanne auf einer Achse: Punkte {v, l, cls}, von lo bis hi (Kursziele gegen Kurs) */
 export function range(points, { label = '', fmt = String } = {}) {
