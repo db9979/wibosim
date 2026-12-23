@@ -589,7 +589,7 @@ try {
           all.sort((a, b) => b[0] - a[0]);
           wide.push(...all.slice(0, 5).map((x) => `außerhalb: ${x[1]}`));
         }
-        return { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5), cards: document.querySelectorAll('#v-gruender .card, #v-gruender .fm-head').length };
+        return { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5), cards: document.querySelectorAll('#v-gruender .card, #v-gruender .ck-hero').length };
       }, dk === 'phone');
       const fmCheck = (tag, g) => {
         if (!g.cards) errors.push(`[${where}/${tag}] keine Karten`);
@@ -618,7 +618,7 @@ try {
       await fp.waitForTimeout(500);
       await fp.evaluate(() => document.querySelectorAll('.modal-bg, .tour, #splash, .cel-wrap').forEach((m) => m.remove()));
       await openFirm(fp);
-      if (!await fp.waitForSelector('#firmKpis .td-kpi', { timeout: 10_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Kopf der Firmenseite (#firmKpis) fehlt`);
+      if (!await fp.waitForSelector('#firmKpis .ck-kpi', { timeout: 10_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Kopf der Firmenseite (#firmKpis) fehlt`);
       else {
         // Paket 2: alle sechs Bereiche und ihre Unterreiter aus der Leiste, je ohne Querscrollen; Seitenlängen ins Protokoll
         const goFirm = async (ar, act = 'firmGo') => {

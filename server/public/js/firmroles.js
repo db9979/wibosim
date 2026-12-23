@@ -4,16 +4,13 @@
 import { ask } from './ui.js';
 import { esc, $, int, num, plural } from './util.js';
 import { mio, sMio, help, levelE } from './firmfmt.js';
+import { canArea } from './firmchoice.js';
 
 const LABEL = { einkauf: 'Einkauf', logistik: 'Lager & Logistik', vertrieb: 'Vertrieb' };
 const pctS = (x) => (Number.isFinite(x) ? `${x > 0 ? '+' : x < 0 ? '−' : '±'}${num(Math.abs(x) * 100, Math.abs(x) < 0.1 ? 1 : 0)} %` : '–');
 const pc = (x) => `${int(Math.round(x * 100))} %`;
 
-/** darf der Betrachter im Bereich entscheiden? (Gründer immer, Mitgründer im zugewiesenen Bereich) */
-export function canArea(f, area) {
-  if (f?.isFounder) return true;
-  return (f?.depth?.sc?.mine ?? []).includes(area);
-}
+export { canArea };
 export const areaDis = (f, area) => (canArea(f, area) ? '' : ' disabled');
 /** Hinweis am Reiterende: wer entscheidet hier */
 export function areaNote(f, area) {

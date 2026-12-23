@@ -1,36 +1,25 @@
-// Meine Firma, Spieltiefe: Quartals-Spielschleife als Phasenleiste (mit den Entscheidungstagen der Projekte, Krisen
-// und der Hauptversammlung), Investitionsbudget des Quartals als Balken, „Deine ersten Schritte“, Quartalsnote des
+// Meine Firma, Spieltiefe: Quartals-Spielschleife als schmale Phasenleiste (die Entscheidungstage stehen im Cockpit
+// unter „Als Nächstes“), Investitionsbudget des Quartals als Balken, „Deine ersten Schritte“, Quartalsnote des
 // Vorstands und die Hebel-Vorschau bei der Gründung. Daten: firmView.firm.play (Server: firmplay.js).
 import { esc, int } from './util.js';
 import { icon } from './icons.js';
-import { dayLbl } from './days.js';
 import { mio, card, help } from './firmfmt.js';
 import { gradesRowHtml } from './firmpub.js';
 
 const GRADE_CLS = (g) => (/^A/.test(g) ? 'g-a' : /^B/.test(g) ? 'g-b' : /^C/.test(g) ? 'g-c' : 'g-d');
-const MARK_IC = { project: 'bolt', crisis: 'warn', agm: 'users', z: 'bars' };
-const inT = (d) => (d < 0 ? 'überfällig' : d === 0 ? 'heute' : d === 1 ? 'morgen' : `in ${int(d)} T.`);
+const inT = (d) => (d < 0 ? 'überfällig' : d === 0 ? 'heute' : d === 1 ? 'morgen' : `in ${int(d)} Tagen`);
+const NEXT = { bilanz: 'Zahlen und Quartalsnote ansehen, dann die Vorstandssitzung.', vorstand: 'Der Vorstand legt Kurs und Investitionsbudget fest.', initiativen: 'Projekte, Standorte und Marke angehen, im Rahmen des Budgets.', zwischenstand: 'Zwischenstand prüfen, Krisen lösen, Projektstufen entscheiden.', bericht: 'Die Quartalszahlen kommen.' };
 
-/** Phasenleiste des Quartals: sechs Schritte, heute markiert, darunter die Entscheidungstage auf derselben Zeitachse */
+/** Quartalsleiste: sechs Schritte in einer schmalen Zeile, heute markiert, daneben was gerade dran ist und bis wann */
 export function loopHtml(f) {
   const c = f.play?.cycle;
   if (!c) return '';
   const cur = c.phases.findIndex((p) => p.id === c.phase);
-  const span = Math.max(1, c.end - c.start);
-  const pos = (d) => Math.max(0, Math.min(100, ((d - c.start) / span) * 100));
-  const marks = (c.marks ?? []).filter((m) => m.kind !== 'z' && m.day >= c.start && m.day <= c.end + 1);
-  const NEXT = { bilanz: 'Zahlen und Quartalsnote ansehen, dann die Vorstandssitzung.', vorstand: 'Der Vorstand legt Kurs und Investitionsbudget für das Quartal fest.', initiativen: 'Projekte, Standorte und Marke angehen – im Rahmen des Budgets.', zwischenstand: 'Zwischenstand prüfen, Krisen lösen, Projektstufen entscheiden.', bericht: 'Die Quartalszahlen kommen.' };
-  const act = c.phase === 'vorstand' && f.isFounder ? '<button type="button" class="btn small" data-act="firmGo" data-area="vorstand">Zur Vorstandssitzung</button>'
-    : c.phase === 'bilanz' ? '<button type="button" class="btn small ghost" data-act="firmGo" data-area="berichte">Bilanz ansehen</button>' : '';
-  return card('firmLoop', `Quartal <span class="muted small">bis zu den Zahlen ${inT(c.end - c.day)}</span>`, `
-    <ol class="fl-phases" aria-label="Ablauf des Quartals">${c.phases.map((p, i) => `<li class="${i === cur ? 'now' : p.done || i < cur ? 'done' : ''}"${i === cur ? ' aria-current="step"' : ''}><span class="fl-dot">${p.done || i < cur ? icon('check', { size: 12, label: 'erledigt' }) : int(i + 1)}</span><span class="fl-l">${esc(p.label)}${p.grade ? ` <b class="fq-grade sm ${GRADE_CLS(p.grade)}">${esc(p.grade)}</b>` : ''}</span></li>`).join('')}</ol>
-    <div class="fl-axis" role="list" aria-label="Entscheidungstage bis zum nächsten Bericht">
-      <i class="fl-today" style="left:${pos(c.day)}%" aria-hidden="true"></i>
-      ${marks.map((m) => `<button type="button" role="listitem" class="fl-mark k-${esc(m.kind)}" style="left:${pos(m.day)}%" data-act="firmGo" data-area="${esc(m.area ?? 'uebersicht')}" title="${esc(`${m.label} – ${dayLbl(m.day, { year: false })}`)}" aria-label="${esc(`${m.label}, ${inT(m.day - c.day)}`)}">${icon(MARK_IC[m.kind] ?? 'pin', { size: 12 })}</button>`).join('')}
-    </div>
-    <div class="fl-axis-l small muted"><span>${esc(dayLbl(c.start, { year: false }))}</span><span class="fl-today-l" style="left:${pos(c.day)}%">heute</span><span>Zahlen ${esc(dayLbl(c.end, { year: false }))}</span></div>
-    ${marks.length ? `<ul class="fl-marks plain small">${marks.slice(0, 4).map((m) => `<li>${icon(MARK_IC[m.kind] ?? 'pin', { size: 13 })} ${esc(m.label)} <span class="muted">${inT(m.day - c.day)}</span></li>`).join('')}</ul>` : ''}
-    <p class="small fl-next"><b>Jetzt:</b> ${esc(NEXT[c.phase] ?? '')} ${act}</p>`, { cls: 'fl-card' });
+  const go = c.phase === 'vorstand' && f.isFounder ? ['vorstand', 'Zur Vorstandssitzung'] : c.phase === 'bilanz' ? ['berichte', 'Bilanz ansehen'] : null;
+  return `<section class="ck-loop" id="firmLoop" aria-label="Ablauf des Quartals">
+    <div class="ck-loop-t"><h2>${cur >= 0 ? `Schritt ${int(cur + 1)} von ${int(c.phases.length)}: ${esc(c.phases[cur].label)}` : 'Quartal'}</h2><p>${esc(NEXT[c.phase] ?? '')} Quartalszahlen ${inT(c.end - c.day)}.</p></div>
+    <ol class="ck-steps">${c.phases.map((p, i) => `<li class="${i === cur ? 'now' : p.done || i < cur ? 'done' : ''}"${i === cur ? ' aria-current="step"' : ''}><i aria-hidden="true"></i><span>${esc(p.label)}${p.grade ? ` <b class="fq-grade sm ${GRADE_CLS(p.grade)}">${esc(p.grade)}</b>` : ''}</span></li>`).join('')}</ol>
+    ${go ? `<button type="button" class="btn small ghost" data-act="firmGo" data-area="${go[0]}">${go[1]}</button>` : ''}</section>`;
 }
 
 /** Investitionsbudget des Quartals: Balken (verbraucht, frei, überzogen), Posten, Kostenrahmen */
@@ -52,16 +41,17 @@ export function budgetHtml(f, { compact = false } = {}) {
     ${help(`Die Vorstandssitzung legt den Rahmen fest: ein Quartalsgewinn (${mio(b.E)}) plus ein kleiner Teil der Kasse, mal ${String(b.factors.gewinn).replace('.', ',')} („Gewinn mitnehmen“), ${String(b.factors.normal).replace('.', ',')} („normal“) oder ${String(b.factors.offensiv).replace('.', ',')} („offensiv“). Projekte, Standorte, Werbung, Produktpflege und Preiskämpfe zehren davon. Überziehen geht nur mit Begründung: ${Math.round(b.feeK * 100)} % Aufschlag auf den überzogenen Teil (Zwischenfinanzierung), notierte Firmen verlieren zusätzlich etwas Ansehen, und die Quartalsnote sinkt.`, 'Woher kommt das Budget?')}`, { cls: `fb-card fb-${tone}` });
 }
 
-/** „Deine ersten Schritte“: Haken, kurzes Warum, Sprung in den Bereich */
+/** „Deine ersten Schritte“: der nächste Schritt groß, die ganze Liste aufklappbar */
 export function stepsHtml(f) {
   const s = f.play?.steps;
   if (!s || !f.isFounder) return '';
   const next = s.list.find((x) => !x.done);
-  return card('firmSteps', `Deine ersten Schritte <span class="muted small">${int(s.done)} von ${int(s.n)}</span>`, `
+  return `<section class="ck-first" id="firmSteps"><div class="ck-first-h"><div><small class="ck-over">Deine ersten Schritte, ${int(s.done)} von ${int(s.n)} erledigt</small><h2>${esc(next ? next.t : 'Alles geschafft')}</h2>${next ? `<p>${esc(next.why)}</p>` : ''}</div>
+      ${next ? `<button type="button" class="btn ghost" data-act="firmGo" data-area="${esc(next.area)}" aria-label="${esc(`${next.t}: öffnen`)}">Los</button>` : ''}</div>
     <div class="firm-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${s.n}" aria-valuenow="${s.done}" aria-label="Erste Schritte erledigt"><i style="width:${Math.round((s.done / s.n) * 100)}%"></i></div>
-    <ol class="fs-list plain">${s.list.map((x) => `<li class="${x.done ? 'ok' : ''}${x === next ? ' next' : ''}">${icon(x.done ? 'check-circle' : 'circle', { size: 16, label: x.done ? 'erledigt' : 'offen' })}
+    <details class="tm-fold" data-k="ck-first"><summary>Alle Schritte ansehen</summary><div class="tm-fold-b"><ol class="fs-list plain">${s.list.map((x) => `<li class="${x.done ? 'ok' : ''}${x === next ? ' next' : ''}">${icon(x.done ? 'check-circle' : 'circle', { size: 16, label: x.done ? 'erledigt' : 'offen' })}
       <div><b>${esc(x.t)}</b><small>${esc(x.why)}</small></div>
-      ${!x.done ? `<button type="button" class="btn small${x === next ? '' : ' ghost'}" data-act="firmGo" data-area="${esc(x.area)}" aria-label="${esc(`${x.t}: öffnen`)}">Los</button>` : ''}</li>`).join('')}</ol>`, { cls: 'fs-card' });
+      ${!x.done ? `<button type="button" class="btn small ghost" data-act="firmGo" data-area="${esc(x.area)}" aria-label="${esc(`${x.t}: öffnen`)}">Los</button>` : ''}</li>`).join('')}</ol></div></details></section>`;
 }
 
 /** Quartalsnote des Vorstands: große Note, Gründe, letzte Noten */

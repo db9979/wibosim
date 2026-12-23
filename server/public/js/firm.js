@@ -1,6 +1,6 @@
 // Meine Firma (Spielerfirmen): Gründung in drei Schritten (Logo aus dem Pool, Entwurf bleibt in der Sitzung erhalten),
 // danach „Cockpit + Bereiche“ (Paket 2: sechs Bereiche): ein kompakter Firmenkopf mit Bereichsleiste (klebt oben), das
-// Cockpit (Kennzahlen, „Jetzt entscheiden“, Quartalsleiste, erste Schritte, Zuletzt passiert, Termine, Kacheln) und die
+// Cockpit (firmcockpit.js: Kopfbild mit Kennzahlen, „Jetzt entscheiden“, Verlauf, Quartalsleiste, Meldungen, Termine) und die
 // Bereiche Vorstand & Aufsicht, Geschäft, Personal, Finanzen sowie Wachstum & Berichte mit Unterreitern (firmareas.js).
 // Bereich und Unterbereich stehen in der Adresse (#gruender/<bereich>[/<unter>]); alte Adressen leiten weiter.
 // Die Regeln stehen auf dem Server (firm.js, firmgov.js, firmmodel.js, firminfo.js); hier nur Darstellung und Formulare.
@@ -22,7 +22,7 @@ import { tabsHtml, tilesHtml, tabHtml, finCtlHtml, supervisoryHtml, secHtml, kap
 import { inboundHtml, milesCardHtml, afterRender as depthAfter, initFirmDepth } from './firmdepth.js';   // Tiefe (Produkte, Meilensteine, Zukäufe)
 import { initFirmRoles } from './firmroles.js';   // Lieferkette Stufe 4
 import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js';   // eigenes Firmenlogo
-import { reportsHtml, cashQuarterHtml, calendarHtml, coachHtml, monthlyHtml, initFirmInfo } from './firminfo.js';
+import { reportsHtml, cashQuarterHtml, coachHtml, monthlyHtml, initFirmInfo } from './firminfo.js';
 import { loopHtml, budgetHtml, stepsHtml, gradeHtml, leverPreview } from './firmloop.js';   // Spielschleife, Budget, erste Schritte, Note
 import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansicht (Dialog für Startups)
 import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan und Standorten
@@ -32,12 +32,12 @@ import { initFirmPersonal } from './firmpersonal.js';   // Paket 5: Personalplan
 import { initFirmGrowth } from './firmgrowth.js';   // Wachstum über Saisons
 import { legacyAreaHtml, legacyBadge, playerLegacyHtml, initFirmLegacy } from './firmlegacy.js';   // [Vermächtnis] Chronik, Tradition, Nachfolge
 import { initFirmNet } from './firmnet.js';   // Mentoring, Wirtschaftsrat
-import { riskBanners } from './firmrisk.js';   // Vorstandsanlass und Bankgespräch oben in der Übersicht
+import { heroHtml, decideHtml, flowHtml, recentHtml, nextHtml } from './firmcockpit.js';   // Übersicht: Kopfbild, Entscheidungen, Verlauf, Meldungen, Termine
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 import { dailyHtml, dailyLineHtml } from './firmdaily.js';   // Tageszahlen (Finanzen → Ergebnis, Zeile im Cockpit)
 import { liqHtml, guvHtml, driversHtml, bilanzHtml, kapitalflussHtml } from './firmbilanz.js';
 import { texteHtml } from './firmtexte.js';   // Paket 4: Texte des Vorstands je Bereich (ohne Spielwirkung)
-import { sceneHtml, areaSceneHtml, initFirmScene } from './firmscene.js';   // Paket 3: Firmenszenen (Fotos vom Bildmodell, ohne Spielwirkung)   // Hauptbuch: Liquidität, GuV, Euro-Treiber, Bilanz, Kapitalfluss (Bereich Finanzen)
+import { areaSceneHtml, initFirmScene } from './firmscene.js';   // Paket 3: Firmenszenen (Fotos vom Bildmodell, ohne Spielwirkung)   // Hauptbuch: Liquidität, GuV, Euro-Treiber, Bilanz, Kapitalfluss (Bereich Finanzen)
 
 const STATUS = { startup: 'nicht notiert', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -47,8 +47,6 @@ const ENDED = {
 const ADHOC_ST = { open: ['offen – die Zahlen entscheiden', ''], covered: ['von den Zahlen gedeckt', 'up'], uncovered: ['nicht gedeckt', 'down'], void: ['gegenstandslos', ''] };
 /** Größe einer Ad-hoc-Meldung (Abweichung des Quartalsergebnisses, firmmodel.ADHOC_SIZE) */
 const ADHOC_K = { leicht: 0.05, deutlich: 0.1, stark: 0.2 };
-/** eigener Anteil an der Firma (0…1) oder null */
-const myPct = (f) => (f.shares > 0 && f.mine ? (f.mine.shares ?? 0) / f.shares : null);
 const inDays = (d) => (d == null ? '' : d < 0 ? 'überfällig' : d === 0 ? 'heute' : d === 1 ? 'morgen' : `in ${int(d)} T.`);
 
 /** Logo-Kachel (SVG) einer Firma aus dem Pool – auch bevor sie an der Börse ist */
@@ -168,83 +166,30 @@ function teaserHtml(v) {
 
 // ================================================================ Firmenkopf (kompakt, klebt mit der Bereichsleiste oben)
 let descOpen = false;
+/** Status der Firma als [Text, Klasse] */
+const statusOf = (f) => (f.ended ? [`beendet: ${ENDED[f.ended.reason] ?? f.ended.reason}`, ''] : [STATUS[f.status], f.status === 'listed' ? 'earn' : f.status === 'ipo' ? 'warn' : '']);
+/** Kopf aller Bereiche: Name in einer Zeile, darunter Kasse und Termin der Zahlen, daneben die Bereichsleiste. Im Cockpit
+ *  steht der Name auf dem Kopfbild, dort bleibt nur die Leiste. */
 function headHtml(f) {
-  const listed = f.status === 'listed';
-  const st = f.ended ? `beendet: ${ENDED[f.ended.reason] ?? f.ended.reason}` : STATUS[f.status];
+  const listed = f.status === 'listed', cockpit = curTab() === 'uebersicht';
+  const [st, cls] = statusOf(f);
   noteMark(f.symbol, f.mark, f.sector);
-  return `<header class="firm-top" id="firmTop">
-    <div class="firm-top-id">${listed ? logo(f.symbol, { size: 30, name: f.name }) : markTile(f.symbol, f.name, { mark: f.mark, sector: f.sector }, 30)}
-      <div class="firm-top-n"><b class="firm-name">${esc(f.name)}</b><small class="muted">${esc(f.symbol)} · ${esc(f.sectorName)}</small></div>
-      <span class="badge-s${listed ? ' earn' : f.status === 'ipo' ? ' warn' : ''}">${esc(st)}</span>${legacyBadge(f)}
-      <span class="firm-top-k"><small>Kasse</small><b>${mio(f.balance?.cash)}</b></span>
-      <span class="firm-top-k"><small>Zahlen</small><b>${f.nextReportIn != null ? inDays(f.nextReportIn) : '–'}</b></span>
-    </div>
+  return `<header class="firm-top${cockpit ? ' solo' : ''}" id="firmTop">
+    ${cockpit ? '' : `<div class="firm-top-id">${listed ? logo(f.symbol, { size: 30, name: f.name }) : markTile(f.symbol, f.name, { mark: f.mark, sector: f.sector }, 30)}
+      <div class="firm-top-n"><b class="firm-name">${esc(f.name)}</b><small>Kasse ${mio(f.balance?.cash)}${f.nextReportIn != null ? ` · Zahlen ${inDays(f.nextReportIn)}` : ''}</small></div>
+      <span class="badge-s${cls ? ` ${cls}` : ''}">${esc(st)}</span>${legacyBadge(f)}</div>`}
     ${tabsHtml(f)}
   </header>`;
 }
 
-// ================================================================ Cockpit (Übersicht)
-/** Trend aus zwei Werten: Pfeil und Veränderung */
+// ================================================================ Cockpit (Übersicht, firmcockpit.js)
+/** Trend aus zwei Werten: Pfeil und Veränderung (Kasse & Bilanz) */
 function trend(cur, prev, fmt = sMio) {
   if (!Number.isFinite(cur) || !Number.isFinite(prev)) return '';
   const d = cur - prev;
   if (Math.abs(d) < 1e-9) return '<small class="muted">unverändert</small>';
   return `<small class="${d > 0 ? 'up' : 'down'}">${icon(d > 0 ? 'chart-up' : 'chart-down', { size: 12, label: d > 0 ? 'gestiegen' : 'gesunken' })} ${fmt(d)}</small>`;
 }
-/** Kennzahl im Kopf (gleiches Muster wie „Mein Tag“, „Depot“, „Politik“: .td-kpi) */
-const kpi = (label, val, sub = '', cls = '') => `<div class="td-kpi${cls ? ` ${cls}` : ''}"><small>${esc(label)}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
-/** offene Entscheidungen (ohne die Krise, wenn sie schon als Banner oben steht) */
-const todoList = (f) => (f.info?.todo ?? []).filter((x) => !(x.id.startsWith('crisis') && f.ctl?.crisis));
-const todoDay = (f) => (f.info?.cal?.[0] ? f.info.cal[0].day - f.info.cal[0].in : null);
-/** Kopf der Übersicht: wichtigste Kennzahlen und die eine nächste Entscheidung */
-function kpisHtml(f) {
-  const listed = f.status === 'listed', li = f.listedInfo;
-  const q = f.quarters ?? [], a = q.at(-1), b = q.at(-2);
-  const cash = f.info?.cash;
-  const list = todoList(f), t = list[0], day = todoDay(f);
-  // Umsatz laut Bericht; weicht der gebuchte Umsatz (Hauptbuch) ab, steht er daneben (eine Zahl je Begriff, LBL)
-  const led = a?.revLed != null && a.revenue != null && Math.abs(a.revLed - a.revenue) >= 0.05 ? `gebucht ${num(a.revLed, 1)} Mio. €` : '';
-  const rev = [a && b && a.revenue != null && b.revenue != null ? trend(a.revenue * 1e6, b.revenue * 1e6) : '', led, !led && Number.isFinite(f.growth) ? `Wachstum erwartet ${pct1(f.growth)}` : ''].filter(Boolean).join(' · ');
-  const nb = (t) => t.replace(/Depot-€/g, 'Depot\u2011€');   // „Depot-€“ nicht am Bindestrich umbrechen
-  const next = t
-    ? `<div class="fm-next fi-${esc(t.level)}" id="firmNext"><span class="fm-next-ic">${icon(TODO_IC[t.level] ?? 'info', { size: 18 })}</span>
-        <div class="fm-next-t"><small>Jetzt entscheiden${list.length > 1 ? ` <span class="badge-s halt" aria-label="${int(list.length)} offen">${int(list.length)}</span>` : ''}</small><b>${esc(t.title)}</b><span>${esc(t.text)}${t.due != null && day != null ? ` · <b>${inDays(t.due - day)}</b>` : ''}${t.founder && !f.isFounder ? ' · entscheidet der Gründer' : ''}</span></div>
-        <button type="button" class="btn${t.level === 'warn' ? ' sell' : ''}" data-act="firmGo" data-area="${esc(t.area ?? 'uebersicht')}">Öffnen</button></div>`
-    : `<div class="fm-next fi-ok" id="firmNext"><span class="fm-next-ic">${icon('check', { size: 18 })}</span>
-        <div class="fm-next-t"><small>Jetzt entscheiden</small><b>Gerade wartet keine Entscheidung auf dich.</b><span>Nächste Quartalszahlen ${f.nextReportIn != null ? inDays(f.nextReportIn) : 'nach dem Quartal'}.</span></div></div>`;
-  return `<section class="fm-head" id="firmKpis" aria-label="Firma auf einen Blick">${next}
-    <div class="fm-kpis">
-      ${kpi('Dein Beteiligungswert', nb(dep(f.mine?.value)), nb([myPct(f) != null ? `Anteil ${pct1(myPct(f))}` : '', `Einlage ${dep(f.mine?.paid)}`].filter(Boolean).join(' · ')))}
-      ${listed ? kpi('Kurs', `${num(li.last)} €`, `Ausgabe ${num(li.ipoPrice)} € · Börsenwert ${mio(li.mcap)}`) : kpi('Buchwert je Aktie', `${num(f.valuation?.bps)} €`, `innerer Wert ${num(f.valuation?.fv)} €${f.mine?.soft ? ` · Anteilswert ${num(f.mine.soft.ps)} €` : ''}`)}
-      ${kpi(`${LBL.rep}${a ? ` ${a.label}` : ''}`, a ? mio(a.profit) : '–', a ? [b ? trend(a.profit, b.profit) : '', `bereinigt ${mio(a.op)}`].filter(Boolean).join(' · ') : 'nach Steuern, mit Sondereffekten')}
-      ${kpi(LBL.rev, a?.revenue != null ? `${num(a.revenue, 1)} Mio. €` : '–', rev)}
-      ${kpi('Kasse', mio(f.balance?.cash), [cash?.since != null ? trend(cash.now, cash.since) : '', liqLine(f)].filter(Boolean).join(' · '))}
-      ${kpi('Bonität', esc(f.rating ?? '–'), `${esc(f.outlook ?? '')}${f.employees != null ? `${f.outlook ? ' · ' : ''}${int(f.employees)} Mitarbeitende` : ''}`)}
-    </div>${stakeLine(f)}</section>`;
-}
-/** Zeile unter den Kennzahlen: Anteil im Firmenmaßstab, Dividenden und eine noch verteilte Wertminderung (die Karte bleibt so hoch wie ihre Nachbarn) */
-function stakeLine(f) {
-  const nb = (t) => t.replace(/Depot-€/g, 'Depot\u2011€');
-  const x = [myPct(f) != null && f.scale ? `Beteiligungswert im Firmenmaßstab ${mio((f.mine?.value ?? 0) * f.scale)}` : '', f.mine?.divs ? `Dividenden erhalten ${dep(f.mine.divs)}` : ''].filter(Boolean).join(' · ');
-  const soft = f.mine?.soft ? `<span class="fm-soft" id="firmSoftKpi">${esc(softNote(f.mine.soft, { short: true }))}</span>` : '';
-  return x || soft ? `<p class="fm-line muted small">${[nb(x), soft].filter(Boolean).join('. ')}</p>` : '';
-}
-/** Liquidität in einem Halbsatz (Kennzahl „Kasse“ im Cockpit): Stufe 5 mit Reserve, sonst Nettokasse bzw. Nettoschulden */
-const LIQ_KPI = { ok: ['gesichert', 'up'], knapp: ['knapp', 'down'], luecke: ['Kreditlinie überzogen', 'down'] };
-function liqLine(f) {
-  const l = f.acc?.liq, b = f.balance;
-  if (l && LIQ_KPI[l.state]) return `Liquidität <b class="${LIQ_KPI[l.state][1]}">${LIQ_KPI[l.state][0]}</b>${l.reserve != null ? `, Reserve ${mio(l.reserve)}` : ''}`;
-  if (!b || !Number.isFinite(b.netDebt)) return '';
-  return b.netDebt < 0 ? `Nettokasse ${mio(-b.netDebt)}` : `Nettoschulden ${mio(b.netDebt)}`;
-}
-function crisisBanner(f) {
-  const c = f.ctl?.crisis;
-  if (!c) return '';
-  return `<section class="firm-crisis" id="firmCrisisBanner" role="alert">${icon('warn', { size: 22, label: 'Krise' })}
-    <div><b>Krise: ${esc(c.title)}</b><small>${c.left <= 0 ? 'Frist endet heute' : `noch ${int(c.left)} Handelstag${c.left === 1 ? '' : 'e'}`} – ohne Entscheidung gilt die schlechteste Reaktion.</small></div>
-    <button type="button" class="btn sell" data-act="firmGo" data-area="geschaeft/lage">Jetzt entscheiden</button></section>`;
-}
-const TODO_IC = { warn: 'warn', hint: 'alarm', idea: 'bulb' };
 /** gekürzte Listen („Alle anzeigen“ wie in „Mein Tag“): welche ganz offen sind */
 const moreOpen = new Set();
 function capList(k, list, n = 3) {
@@ -253,24 +198,21 @@ function capList(k, list, n = 3) {
   const btn = list.length > n + 1 ? `<button type="button" class="td-more" data-act="firmMore" data-k="${esc(k)}" aria-expanded="${open}">${open ? 'Weniger anzeigen' : `Alle ${int(list.length)} anzeigen <span class="muted">(${int(list.length - shown.length)} weitere)</span>`}</button>` : '';
   return { shown, btn };
 }
-/** weitere offene Entscheidungen (die erste steht im Kopf) */
-function todoHtml(f) {
-  const rest = todoList(f).slice(1);
-  if (!rest.length) return '';
-  const day = todoDay(f);
-  const { shown, btn } = capList('todo', rest);
-  return card('firmTodo', `Weitere Entscheidungen <span class="badge-s halt">${int(rest.length)}</span>`, `<ul class="firm-todo plain">${shown.map((x) => `<li class="fi-${esc(x.level)}"><span class="firm-todo-ic">${icon(TODO_IC[x.level] ?? 'info', { size: 16 })}</span>
-      <div><b>${esc(x.title)}</b><small>${esc(x.text)}${x.due != null && day != null ? ` · <b>${inDays(x.due - day)}</b>` : ''}${x.founder && !f.isFounder ? ' · entscheidet der Gründer' : ''}</small></div>
-      <button type="button" class="btn small${x.level === 'warn' ? ' sell' : ' ghost'}" data-act="firmGo" data-area="${esc(x.area ?? 'uebersicht')}">Öffnen</button></li>`).join('')}</ul>${btn}`, { cls: 'fm-list' });
-}
-const TONE_IC = { good: ['check', 'gut'], bad: ['warn', 'schlecht'], info: ['info', 'Hinweis'] };
-function recentHtml(f) {
-  const all = (f.info?.recent ?? []).slice(0, 8);
-  if (!all.length) return '';
-  const { shown: list, btn } = capList('recent', all);
-  return card('firmRecent', 'Zuletzt passiert', `<ul class="firm-recent plain">${list.map((r) => `<li class="tone-${esc(r.tone)}"><span class="firm-recent-ic">${icon(TONE_IC[r.tone]?.[0] ?? 'info', { size: 15, label: TONE_IC[r.tone]?.[1] ?? '' })}</span>
-    <div><b>${esc(r.title)}</b><small>${esc(r.text)}</small><small class="muted">${esc(dayLbl(r.day, { year: false }))}</small></div>
-    ${r.area ? `<button type="button" class="btn small ghost" data-act="firmGo" data-area="${esc(r.area)}" aria-label="${esc(`${r.title}: öffnen`)}">${icon('go', { size: 14 })}</button>` : ''}</li>`).join('')}</ul>${btn}`, { cls: 'fm-list' });
+/** gerade aufgeklappte Entscheidung im Cockpit (Schlüssel aus firmchoice.decisions), sonst die dringlichste */
+let decOpen = null;
+/** Schlusskurse für die Verlaufslinie der Kennzahl „Kurs“ (einmal je Handelstag geladen) */
+const PX_DAYS = 30;
+let px = { key: null, list: [] };
+function loadPx(f) {
+  const key = f.status === 'listed' && !f.ended ? `${f.symbol}|${S.market?.day ?? ''}` : null;
+  if (px.key === key) return;
+  px = { key, list: px.key?.split('|')[0] === f.symbol ? px.list : [] };
+  if (!key) return;
+  request('sparks', { symbols: [f.symbol], days: PX_DAYS }, { feedback: false }).then((r) => {
+    if (px.key !== key) return;
+    px.list = r.sparks?.closes?.[f.symbol] ?? [];
+    changed('firm');
+  }).catch(() => {});
 }
 /** Weg zur Börse: Voraussetzungen als Checkliste mit Fortschritt */
 function ipoSteps(f, v) {
@@ -291,26 +233,22 @@ function sixNoteHtml() {
   return `<div class="note small fm-six" id="firmSixNote" role="note"><p><b>Neu sortiert:</b> „Meine Firma“ hat jetzt sechs Bereiche. Geld heißt Finanzen (mit Reitern für Kasse, Ergebnis, Bilanz und Finanzierung), Team und Tarifrunde stehen unter Personal, Kapitalmarkt und Verantwortung unter Vorstand & Aufsicht, Strategie und Chronik unter Wachstum & Berichte. Alte Lesezeichen und Links führen weiter an die neue Stelle.</p>
     <button type="button" class="btn small ghost" data-act="firmSixOk">Verstanden</button></div>`;
 }
-function cockpitHtml(f, v) {
-  const x = f.info ?? {};
-  // Paket 2: höchstens etwa drei Handybildschirme – Kennzahlen, Jetzt entscheiden, Liquidität (in der Kennzahl Kasse),
-  // Quartalsleiste, Zuletzt passiert, Als Nächstes, Kacheln. Budget, Note, Coach und Zwischenstand stehen in ihren Bereichen,
-  // der Weg zur Börse als Karte „Börsengang“ unter Vorstand & Aufsicht (im Cockpit als „Jetzt entscheiden“, sobald er möglich ist).
-  return `${crisisBanner(f)}
-    ${riskBanners(f)}
-    ${hqFigHtml({ sym: f.symbol, name: f.name, sector: f.sector, hq: f.hq, mark: f.mark ?? null, tier: f.growth?.shown ?? 0, status: f.status, employees: f.employees ?? 0, w10: !!f.growth?.index?.member, player: true,
-      sites: (f.ctl?.sites ?? []).slice().sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0)).map((x) => x.region), crisis: !!f.ctl?.crisis, build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long?.list ?? []).some((x) => x.status === 'laeuft'), cls: 'hq-own' })}
-    ${sceneHtml(f, 'halle', 'thumb')}
-    ${kpisHtml(f)}
+function cockpitHtml(f) {
+  loadPx(f);
+  // Reihenfolge: Firma auf einen Blick, was zu entscheiden ist, wie es läuft, wo das Quartal steht, was war und was kommt.
+  // Budget, Note, Coach und Zwischenstand stehen in ihren Bereichen, der Weg zur Börse als Karte „Börsengang“ unter
+  // Vorstand & Aufsicht (hier als „Jetzt entscheiden“, sobald er möglich ist).
+  const listed = f.status === 'listed';
+  const pic = hqFigHtml({ sym: f.symbol, name: f.name, sector: f.sector, hq: f.hq, mark: f.mark ?? null, tier: f.growth?.shown ?? 0, status: f.status, employees: f.employees ?? 0, w10: !!f.growth?.index?.member, player: true, hero: true,
+    sites: (f.ctl?.sites ?? []).slice().sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0)).map((x) => x.region), crisis: !!f.ctl?.crisis, build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long?.list ?? []).some((x) => x.status === 'laeuft'), cls: 'hq-own' });
+  return `<div class="ck">${heroHtml(f, { pic, logo: listed ? logo(f.symbol, { size: 56, name: f.name }) : markTile(f.symbol, f.name, { mark: f.mark, sector: f.sector }, 56), status: statusOf(f), badges: legacyBadge(f), px: px.list })}
+    ${decideHtml(f, decOpen)}
     ${sixNoteHtml()}
-    ${dailyLineHtml(f)}
-    ${loopHtml(f)}
     ${stepsHtml(f)}
-    <div class="fm-cols">
-      <div class="fm-col">${todoHtml(f)}${recentHtml(f)}</div>
-      <div class="fm-col">${calendarHtml(x, 3)}</div>
-    </div>
-    ${tilesHtml(f)}`;
+    ${flowHtml(f, dailyLineHtml(f))}
+    ${loopHtml(f)}
+    <div class="ck-two">${recentHtml(f, (d) => dayLbl(d, { year: false }))}${nextHtml(f)}</div>
+    ${tilesHtml(f)}</div>`;
 }
 
 // ================================================================ Vorstand & Börse
@@ -846,7 +784,7 @@ function goArea(area, { push = true, nav = false } = {}) {
   const top = $('#v-gruender .firm-area');
   const bar = $('#firmTop');
   if (top && bar) {
-    const y = top.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - 8;
+    const y = top.getBoundingClientRect().top + window.scrollY - bar.offsetHeight + (bar.querySelector('.firm-top-id')?.offsetHeight ?? 0) - 8;   // die Namenszeile rollt mit weg
     if (window.scrollY > y) window.scrollTo?.({ top: Math.max(0, y), behavior: smooth() });
   }
 }
@@ -862,6 +800,7 @@ const CLICK = {
   },
   firmSixOk: () => { store.set('firmSixSeen', true); render(true); },
   firmMore: (a) => { const k = a.dataset.k; if (moreOpen.has(k)) moreOpen.delete(k); else moreOpen.add(k); render(true); },
+  firmDecOpen: (a) => { decOpen = a.dataset.k; render(true); $('#firmNext')?.scrollIntoView?.({ block: 'nearest', behavior: smooth() }); },
   firmStep: (a) => {
     const to = Number(a.dataset.step);
     if (to > fstep) {

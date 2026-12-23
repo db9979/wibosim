@@ -133,7 +133,7 @@ function hqPhoto(f, stage, crisis, build) {
 }
 /**
  * Firmensitz mit Lageplan. o: {sym, name, sector, hq (Sitz), mark, tier (Stufenname oder Zahl), status, employees,
- * mcap, w10, crisis, build, sites (Regionen oder Bezeichnungen), player, cls, title}
+ * mcap, w10, crisis, build, sites (Regionen oder Bezeichnungen), player, cls, title, hero (Kopfbild im Cockpit statt Bild mit Seitenteil)}
  */
 export function hqFigHtml(o) {
   const key = `hq:${o.sym}:${o.cls ?? ''}`;
@@ -159,6 +159,9 @@ export function hqFigHtml(o) {
         ? illHtml(plan(), { cls: 'hq-svg', big: true, label })
         : hq({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, phase: tod, after: null, weather: art, brand, logo, label: o.sym, name: o.name });
     const R = REGIONS[region];
+    // Kopfbild im Cockpit von „Meine Firma“: Bild über die volle Breite, Lageplan klein in der Ecke
+    if (o.hero) return `<figure class="hq-hero" data-geo-frag="${key}"><div class="hq-hero-pic">${svg}</div>
+      <button type="button" class="hq-hero-map" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" aria-label="${esc(`Lage ${R ? R.dat : 'der Firma'}: Karte von Wiborien groß öffnen`)}">${locatorHtml({ sym: o.sym, region, sites: o.sites ?? [] })}</button>${photo ? '<figcaption>KI-Bild</figcaption>' : ''}</figure>`;
     const sites = (f?.sites ?? []).length > 1 ? f.sites.filter((x) => !x.main).map((x) => REGIONS[x.region]?.short).filter(Boolean) : (o.sites ?? []).slice(1);
     return `<figure class="hq-fig ${o.cls ?? ''}" data-geo-frag="${key}"><div class="hq-pic">${svg}</div>
       <div class="hq-side"><div class="hq-loc" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" title="Karte groß öffnen">${locatorHtml({ sym: o.sym, region, sites: o.sites ?? [] })}</div>

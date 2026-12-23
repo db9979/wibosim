@@ -5,6 +5,7 @@
 import { esc, int, num, plural } from './util.js';
 import { mio, sMio, ofRev } from './firmfmt.js';
 import { areaDis, areaNote } from './firmroles.js';   // Stufe 4: Zuständigkeiten im Gründerteam
+import { choiceHtml, scChoice } from './firmchoice.js';   // Entscheidung zum Vergleichen
 import { wiboMapSvg } from './art/map.js';
 
 const MODE_LBL = { strasse: 'Straße', schiene: 'Schiene', schiff: 'Schiff', luft: 'Luft' };
@@ -38,13 +39,9 @@ function headHtml(f, lg, sc) {
 function decHtml(f, sc) {
   const list = decOf(sc);
   if (!list.length) return '';
-  const dis = areaDis(f, 'logistik');
-  return `<ul class="sc-decs">${list.map((d) => {
-    const rec = d.opts.find((o) => o.id === d.rec);
-    return `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)} – sonst: ${esc(rec?.label ?? '–')}</span>
+  return `<ul class="sc-decs">${list.map((d, i) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)}</span>
       ${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}
-      <div class="firm-opts">${d.opts.map((o) => `<button type="button" class="firm-opt${o.id === d.rec ? ' rec' : ''}" data-act="firmScDecide" data-id="${esc(d.id)}" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis}><b>${esc(o.label)}</b>${o.short ? `<span>${esc(o.short)}</span>` : ''}${o.id === d.rec ? '<small>Empfehlung</small>' : ''}</button>`).join('')}</div></li>`;
-  }).join('')}</ul>`;
+      ${choiceHtml(scChoice(f, d), { lead: i === 0 })}</li>`).join('')}</ul>`;
 }
 /** Wege je Strom (Eingang, Ausgang, Ausland): gewählter Weg, Lieferzeit, mögliche Wege als Chips */
 function modesHtml(f, lg) {

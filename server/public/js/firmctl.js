@@ -15,6 +15,7 @@ import { plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Paket Strategi
 import { growthTabHtml, growthTileHtml, longProjHtml } from './firmgrowth.js';   // Wachstum über Saisons
 import { netPartnerHtml } from './firmnet.js';   // Mentoring, Liefernetz, Hinweis Wirtschaftsrat
 import { anlassHtml, bankHtml, pickHtml, riskAct } from './firmrisk.js';   // Vorstandsanlässe, Bank und Preisrisiko, Stufenwahl
+import { choiceHtml, crisisChoice } from './firmchoice.js';   // Entscheidung zum Vergleichen
 import { succSelectHtml, einkaufTabHtml, einkaufTileHtml } from './firmsc.js';   // Lieferkette: Nachfolger eines Produkts, Einkauf (Stufe 1)
 import { logistikTabHtml, logistikTileHtml, kapitalCardHtml } from './firmlog.js';   // Lieferkette Stufe 2: Lager und Logistik, Kapitalbindung
 import { vertriebTabHtml, vertriebTileHtml } from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb
@@ -59,7 +60,6 @@ const sgnP = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : '−'}${num(M
 const opt = (list, cur, fmt = (x) => x.label) => list.map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(fmt(x))}</option>`).join('');
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${tidy(body)}</div></div>`;
 const fv = (r) => r?.firm?.firm ?? null;   // Firmenansicht aus der Antwort (für sprechende Bestätigungen)
-const dis = (f) => (f.isFounder ? '' : ' disabled');
 const onlyFounder = (f) => (f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>');
 
 /** offene Entscheidungen je Bereich und Unterreiter (Badges); alte Adressen der Meldungen über die Aliase */
@@ -112,7 +112,7 @@ export function tilesHtml(f) {
 // Reihenfolge für die eine Kachelreihe: erst alles mit Handlungsbedarf, dann die wichtigsten Bereiche
 const TILE_TOP = ['geschaeft/projekte', 'geschaeft/lage', 'geschaeft/produkte', 'personal/belegschaft', 'finanzen/finanzierung', 'geschaeft/kunden'];
 const TILE_MAX = 6;
-/** Kacheln aufteilen: eine Reihe mit höchstens sechs (Handlungsbedarf zuerst), der Rest unter „Weitere Bereiche“ (rein, testbar) */
+/** Kacheln im Cockpit: eingeklappt, Handlungsbedarf zuerst, dann die wichtigsten Bereiche (rein, testbar) */
 export function tilesSplitHtml(html) {
   const tiles = html.split('</button>').map((x) => x.trim()).filter((x) => x.startsWith('<button')).map((x, i) => {
     const tab = /data-tab="([^"]*)"/.exec(x)?.[1] ?? '';
@@ -123,8 +123,8 @@ export function tilesSplitHtml(html) {
   const main = [...tiles].sort((a, b) => a.rank - b.rank).slice(0, TILE_MAX);
   const keep = new Set(main);
   const rest = tiles.filter((x) => !keep.has(x));
-  const alerts = rest.filter((x) => x.rank < 100).length;
-  return `<div class="firm-tiles fm-tiles-main" id="firmTiles">${main.map((x) => x.html).join('')}</div>${rest.length ? `<details class="tm-fold fm-tiles-more" id="firmTilesMore"><summary>Weitere Bereiche <small class="muted">(${int(rest.length)}${alerts ? ` · ${int(alerts)} mit Handlungsbedarf` : ''})</small></summary><div class="tm-fold-b"><div class="firm-tiles">${rest.map((x) => x.html).join('')}</div></div></details>` : ''}`;
+  const open = main.filter((x) => x.rank < 100).length + rest.filter((x) => x.rank < 100).length;
+  return `<details class="tm-fold ck-tiles" id="firmTilesMore"><summary>Alle Bereiche im Überblick <small class="muted">(${int(tiles.length)}${open ? ` · ${int(open)} mit Handlungsbedarf` : ''})</small></summary><div class="tm-fold-b"><div class="firm-tiles" id="firmTiles">${[...main, ...rest].map((x) => x.html).join('')}</div></div></details>`;
 }
 
 /** Abschnitt in einem zusammengelegten Unterreiter (Ziel alter Adressen: #fsec-<abschnitt>) */
@@ -245,10 +245,9 @@ function crisisHtml(f) {
   if (!k) return card('Lage', `<p class="muted small">Gerade gibt es keine Krise.</p>${help('Krisen kommen im Mittel etwa alle vier Spielmonate (selten öfter als einmal im Quartal); dann habt ihr wenige Handelstage Zeit. Verpasst der Vorstand die Frist, gilt automatisch die schlechteste Reaktion.')}${c.fx ? `<p class="small muted">${int(c.fx)} ${plural(c.fx, 'Folge', 'Folgen')} früherer Entscheidungen ${plural(c.fx, 'zeigt', 'zeigen')} sich mit dem nächsten Quartalsbericht.</p>` : ''}${hist}`);
   return card(`Krise: ${esc(k.title)} <span class="badge-s halt">Frist: noch ${int(Math.max(0, k.left))} Handelstag${k.left === 1 ? '' : 'e'}</span>`, `
     <p id="firmCrisisStory">${esc(k.story?.text ?? k.text)}</p>
-    <p class="small muted">${k.pub ? 'Die Öffentlichkeit weiß davon.' : 'Bisher weiß nur der Vorstand davon.'} Entscheidung bis Handelstag ${int(k.due)}. Die Folgen kommen teils sofort, teils erst mit dem nächsten Quartalsbericht.</p>
-    <div class="firm-opts">${k.options.map((o) => `<button type="button" class="firm-opt${o.worst ? ' worst' : ''}" data-act="firmCrisisOpt" data-opt="${esc(o.id)}" data-label="${esc(o.label)}" data-cost="${esc(mio(o.cost))}"${dis(f)}>
-      <b>${esc(o.label)}</b><span>${esc(o.short)}</span><small>sofort ${mio(o.cost)} · im Mittel insgesamt ${o.exp >= 0 ? `etwa ${mio(o.exp)} Kosten` : `etwa ${mio(-o.exp)} Vorteil`}${o.worst ? ' · gilt bei verpasster Frist' : ''}</small></button>`).join('')}</div>
-    ${onlyFounder(f)}${hist}`, ' id="firmCrisisCard"');
+    <p class="small muted">${k.pub ? 'Die Öffentlichkeit weiß davon.' : 'Bisher weiß nur der Vorstand davon.'} Die Folgen kommen teils sofort, teils erst mit dem nächsten Quartalsbericht.</p>
+    ${choiceHtml(crisisChoice(f))}
+    ${hist}`, ' id="firmCrisisCard"');
 }
 function tendersHtml(f, cat) {
   const m = f.mkt;
