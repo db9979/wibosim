@@ -41,6 +41,7 @@ export function installRemarkable(app, ctx) {
     store, enabled: () => settings.game.remarkable !== false, cfg: () => settings.game,
   });
   rm.autoPump = true;
+  game.rmPaired = (pid) => settings.game.remarkable !== false && !!rm.recs.get(pid)?.box;   // Profil (game/views.js)
   installHint(app, { game, auth, admin, apiLimit }, rm);   // vor den Routen: Zähler nach jeder Entscheidung sofort neu
   /** @type {Map<string, {pid: string, kind: string, dev: string, ref: string|null, exp: number}>} */
   const links = new Map();

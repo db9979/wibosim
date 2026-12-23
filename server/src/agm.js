@@ -13,7 +13,7 @@
 //  – Spieltiefe Runde 2, Teil B (agmsocial.js, BALANCING.md Abschn. 41): Stimmrechtsvollmachten, Aktionärsvereinigung
 //    Wiborien mit vorab veröffentlichter Leitlinie, Gegenanträge als eigene Punkte, Stimmpakte mit Kaution. Antragsfrist
 //    und Stichtag (m.cutAt) mit Beginn des Abendhandels; Vollmachten zählen mit dem Bestand zum Stichtag.
-import { rnd, clamp, uid, fmt, r2 } from './util.js';
+import { rnd, clamp, uid, fmt, r2, plural } from './util.js';
 import * as S from './agmsocial.js';
 import { hashUnit } from './margins.js';
 import { deNum, deInt, TITLE_MAX, fitText } from './inboxtext.js';
@@ -130,7 +130,7 @@ export class Agm {
     const cut = g.clock.turbo ? 'zum Abendhandel' : stamp(this, m.cutAt);
     for (const p of g.players.values()) {
       if (p.rival || (p.positions[s.symbol]?.qty ?? 0) <= 0) continue;
-      g.notify(p.id, { kind: 'agm', title: `Einladung: Hauptversammlung ${s.name}`, text: `Als Aktionär stimmst du mit ${p.positions[s.symbol].qty} Stimmen über ${items.length} Punkte ab. Gegenanträge, Stimmpakte und Stichtag bis ${cut}; Vollmachten bis zum Ende der Abstimmung.`, action: { view: 'termine' } });
+      g.notify(p.id, { kind: 'agm', title: `Einladung: Hauptversammlung ${s.name}`, text: `Als Aktionär stimmst du mit ${p.positions[s.symbol].qty} ${plural(p.positions[s.symbol].qty, 'Stimme', 'Stimmen')} über ${items.length} ${plural(items.length, 'Punkt', 'Punkte')} ab. Gegenanträge, Stimmpakte und Stichtag bis ${cut}; Vollmachten bis zum Ende der Abstimmung.`, action: { view: 'termine' } });
     }
     try { g.npcAct?.onAgmAnnounced?.(m, s); } catch (e) { console.warn('[aktivisten]', e.message); }   // Gegenantrag eines Aktivisten (npcactivist.js)
     try { g.pAct?.onAgmAnnounced?.(m, s); } catch (e) { console.warn('[kampagne]', e.message); }   // Gegenantrag einer Aktionärskampagne (playeractivist.js)

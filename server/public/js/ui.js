@@ -5,6 +5,7 @@ import { logo } from './logos.js';
 import { art } from './art.js';
 import { badge, logoBadge } from './badges.js';
 import { logError } from './net.js';
+import { holdToast } from './uicore.js';
 import { armedButton, rearm } from './feedback.js';
 import { GLOSSARY } from './glossary.js';   // Glossar-Kurztexte (reine Daten, auch für den Server)
 
@@ -14,8 +15,29 @@ const MAX_TOASTS = 3;
  * @param {string} text @param {'info'|'ok'|'err'|'gold'|'warn'} [kind] @param {{title?: string, ms?: number, html?: boolean}} [opt]
  */
 const TOAST_ICON = { ok: 'check-circle', info: 'info', warn: 'warn', err: 'urgent', gold: 'star' };
-/** Meldung unten (Handy: oben). opt: {title, html, ms, icon: Icon-Name, art: Bild-Icon, logo: Symbol, badge: Art (js/badges.js), cls}; liefert das Element */
+// Hinweise, die von selbst kommen (Freischaltung, „Neu für dich“, Börsenuhr …), sind nicht dringend: Solange ein Dialog offen
+// ist, warten sie – am Handy läge die Meldung sonst mitten auf dem Dialog. Fehler, Warnungen, Bestätigungen (ok) und Antworten
+// auf eine eigene Eingabe (ohne Titel) kommen sofort. Nach dem Schließen folgen die wartenden der Reihe nach.
+const HOLD_MAX = 3, HOLD_MS = 180_000;
+const held = [];
+let heldTimer = null;
+function releaseHeld() {
+  heldTimer = null;
+  if (stack.length) return;
+  while (held.length && Date.now() - held[0].at > HOLD_MS) held.shift();
+  const h = held.shift();
+  if (!h) return;
+  toast(h.text, h.kind, h.opt);
+  if (held.length) heldTimer = setTimeout(releaseHeld, matchMedia('(max-width: 760px)').matches ? (h.opt.ms ?? 5000) : 400);
+}
+/** Meldung unten (Handy: oben). opt: {title, html, ms, now: auch über einem offenen Dialog, icon: Icon-Name, art: Bild-Icon, logo: Symbol, badge: Art (js/badges.js), cls};
+ *  liefert das Element, false wenn die Meldung auf das Schließen des Dialogs wartet */
 export function toast(text, kind = 'info', opt = {}) {
+  if (holdToast(kind, opt, stack.length > 0)) {
+    held.push({ text, kind, opt, at: Date.now() });
+    if (held.length > HOLD_MAX) held.shift();
+    return false;
+  }
   if (kind === 'err') logError(`Meldung: ${opt.html ? String(text).replace(/<[^>]*>/g, '') : text}`, 'toast');
   const box = $('#toasts');
   if (!box) return;
@@ -93,7 +115,7 @@ export function openModal(html, opt = {}) {
     bg.remove();
     const i = stack.indexOf(entry);
     if (i >= 0) stack.splice(i, 1);
-    if (!stack.length) { document.documentElement.classList.remove('modal-open'); if (!fromPop) dropModalEntry(); }
+    if (!stack.length) { document.documentElement.classList.remove('modal-open'); if (!fromPop) dropModalEntry(); if (held.length) { clearTimeout(heldTimer); heldTimer = setTimeout(releaseHeld, 500); } }
     opt.onClose?.(val);
     if (prev && document.contains(prev) && !coarse()) prev.focus?.();
   };

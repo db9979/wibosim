@@ -56,7 +56,7 @@ export function setTheme(pref) {
 /** HTML für die Auswahl in den Einstellungen */
 export const themeChooser = () => {
   const pref = themePref();
-  return `<div class="seg w-auto" role="group" aria-label="Farbschema">${THEMES.map((m) => `<button type="button" data-act="theme" data-mode="${m}" aria-pressed="${m === pref}"><span class="theme-ic" aria-hidden="true">${ICON[m]}</span> ${LABEL[m]}</button>`).join('')}</div>`;
+  return `<div class="seg w-auto seg-wrap" role="group" aria-label="Farbschema">${THEMES.map((m) => `<button type="button" data-act="theme" data-mode="${m}" aria-pressed="${m === pref}"><span class="theme-ic" aria-hidden="true">${ICON[m]}</span> ${LABEL[m]}</button>`).join('')}</div>`;
 };
 
 let inited = false;

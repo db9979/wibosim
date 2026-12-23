@@ -69,7 +69,9 @@ const bars = (rows, { key = 'd30', label = (r) => r.label, sub = null, max = nul
     <span class="dat-bar-t" role="img" aria-label="${esc(label(r))}: ${int(r[key])}"><i style="width:${Math.max(r[key] > 0 ? 2 : 0, Math.round((r[key] / m) * 100))}%"></i></span><b class="num">${int(r[key])}</b></li>`).join('')}</ul>`;
 };
 const kpi = (label, val, sub = '') => `<div><small>${esc(label)}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-const card = (title, body, extra = '') => `<div class="card dat-card ${extra}"><h3 class="card-h">${title}</h3><div class="body">${body}</div></div>`;
+/** Titel mit Symbol: Symbol und Text zusammen in .ch-t, ein Zusatz (<small>) steht rechts daneben */
+const titleHtml = (t) => { const i = t.indexOf(' <small'); return `<span class="ch-t">${i < 0 ? t : t.slice(0, i)}</span>${i < 0 ? '' : t.slice(i)}`; };
+const card = (title, body, extra = '') => `<div class="card dat-card ${extra}"><h3 class="card-h">${titleHtml(title)}</h3><div class="body">${body}</div></div>`;
 const dm = (d) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.` : '');
 
 // ---------------------------------------------------------------- Nutzung

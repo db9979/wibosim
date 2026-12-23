@@ -1,4 +1,4 @@
-// Termine & Morgenbriefing, Nachrichten, Ereignisse, Konjunktur und Börsenaufsicht.
+// Termine & Briefing, Nachrichten, Ereignisse, Konjunktur und Börsenaufsicht.
 import { initNpcPress } from './npcpress.js';   // Mitteilungen der Firmen im Ticker aufklappen
 import { initNpcDesk } from './npcdesk.js';   // Telefonkonferenz unter der Zahlenmeldung, Frage einreichen
 import { mktDocsBlock, initMktAi } from './mktai.js';   // Zentralbank, Rohstoffbericht, Bescheide (Märkte: KI-Texte)
@@ -495,7 +495,7 @@ function agmHtml(v) {
       <summary class="agm-sum">${logo(m.symbol, { size: 28 })}<span class="agm-st"><b>${esc(m.name)}</b> <span class="muted">(${esc(m.symbol)})</span><small class="muted">${int(m.items.length)} ${plural(m.items.length, 'Tagesordnungspunkt', 'Tagesordnungspunkte')} · Abstimmung bis ${when(m.endsAt)}</small></span>${m.live ? '<span class="badge-s allday">läuft jetzt</span>' : ''}${state}</summary>
       <p class="small agm-co"><button type="button" class="linkish" data-act="sym" data-sym="${esc(m.symbol)}">${esc(m.name)} öffnen</button></p>
       <form class="agm-form" data-id="${esc(m.id)}">${rows}
-        ${can ? `<div class="btn-row"><button type="submit" class="btn small">${m.mine ? 'Stimmen ändern' : m.myQty > 0 ? `Mit ${int(m.myQty)} Stimmen abstimmen` : 'Als Vertreter abstimmen'}</button></div>` : ''}
+        ${can ? `<div class="btn-row"><button type="submit" class="btn small">${m.mine ? 'Stimmen ändern' : m.myQty > 0 ? `Mit ${int(m.myQty)} ${plural(m.myQty, 'Stimme', 'Stimmen')} abstimmen` : 'Als Vertreter abstimmen'}</button></div>` : ''}
       </form>
       <p class="muted small">${int(m.voters)} ${plural(m.voters, 'Aktionär hat', 'Aktionäre haben')} abgestimmt. ${can ? 'Gezählt wird dein Bestand bei Versammlungsende (höchstens so viel wie bei der Stimmabgabe).' : loggedIn() ? `Abstimmen können nur Aktionäre – kaufe ${esc(m.symbol)}-Aktien, auch abends über den Market Maker.` : 'Zum Abstimmen bitte anmelden.'}</p>
       ${loggedIn() ? agmSocialHtml(m, v) : ''}

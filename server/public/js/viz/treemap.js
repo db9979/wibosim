@@ -119,39 +119,6 @@ function layoutOnce(stocks, { w, h, minW = 44, minH = 32, gap = 2, head = 16 } =
   };
 }
 
-// ---------------------------------------------------------------- Farbskala
-// Blau (Plus) – Grau (0) – Orange (Minus); je Thema eigene Stufen, geprüft gegen die Kartenfläche. Ab ±3 % volle Farbe.
-export const HEAT = {
-  dark: { neg: ['#8a4a12', '#e07a1f'], mid: '#3a4253', pos: ['#24508f', '#4a8fe8'] },
-  light: { neg: ['#f3c493', '#c2560a'], mid: '#d5dae2', pos: ['#a9c7ee', '#1f5bd8'] },
-};
-export const HEAT_MAX = 3;
-
-const hex2 = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const mix = (a, b, t) => { const x = hex2(a), y = hex2(b); return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`; };
-
-/**
- * Kachelfarbe zur Tagesveränderung in Prozent.
- * @param {number} chg @param {'dark'|'light'} theme
- */
-export function heatColor(chg, theme = 'dark') {
-  const p = HEAT[theme] ?? HEAT.dark;
-  if (!Number.isFinite(chg) || Math.abs(chg) < 0.05) return p.mid;
-  const t = Math.min(1, Math.abs(chg) / HEAT_MAX);
-  const arm = chg > 0 ? p.pos : p.neg;
-  // erste Hälfte: Grau → mittlere Stufe, zweite Hälfte: → volle Stufe
-  return t <= 0.5 ? mix(p.mid, arm[0], t / 0.5) : mix(arm[0], arm[1], (t - 0.5) / 0.5);
-}
-
-/** relative Leuchtdichte (WCAG) */
-export function luminance(hex) {
-  const [r, g, b] = hex2(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-export const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-/** Schriftfarbe auf einer Kachel: die mit dem höheren Kontrast */
-export const textOn = (bg) => (contrast(bg, '#ffffff') >= contrast(bg, '#111827') ? '#ffffff' : '#111827');
-
 /**
  * Heatmap der Handelsansicht: Gruppen (Branchen) als Blöcke, darin je Wert eine Kachel – beides squarified, Fläche ∝ Wert.
  * Anders als heatLayout ohne Sammelblock „Weitere“: jede Kachel bleibt maßstäblich (sehr kleine bekommen nur keine Schrift).

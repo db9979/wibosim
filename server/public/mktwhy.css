@@ -201,3 +201,17 @@ button.mw-bl { background: none; border: 0; padding: 0; font: inherit; color: va
 .mgh-chart { height: 96px; }
 .mgh-chart canvas { width: 100%; height: 100%; display: block; }
 .mgh-det { color: var(--text); }
+
+/* „Deine Werte heute“: je Wert eine Zeile, Antippen öffnet die Erklärung */
+.mw-ones { gap: 0; }
+.mw-ones > li { padding: 0; }
+.mw-one > summary { display: flex; align-items: baseline; gap: 10px; min-height: 44px; padding: 11px 0; cursor: pointer; list-style: none; box-sizing: border-box; }
+.mw-one > summary::-webkit-details-marker { display: none; }
+.mw-one > summary::before { content: ''; flex: none; align-self: center; width: 6px; height: 6px; margin: 0 2px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); }
+.mw-one[open] > summary::before { transform: rotate(45deg); }
+.mw-one-n { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mw-one-e { flex: none; }
+.mw-one-c { flex: none; min-width: 7ch; text-align: right; font-weight: 600; }
+.mw-one > .mw-st { padding: 0 0 10px 18px; }
+.mw-st-go { min-height: 36px; justify-self: start; text-align: left; justify-content: flex-start; }
+.mw-read > summary { cursor: pointer; padding: 4px 0; }

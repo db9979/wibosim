@@ -143,7 +143,7 @@ function groupHtml(f, x) {
 }
 function subsHtml(f, x) {
   if (!x.subs.length) {
-    return card('fplSubs', 'Tochterfirmen', `<p class="small">Noch keine Tochter. Beim Zukauf (Bereich Geld → Zukäufe) könnt ihr die gekaufte Firma <b>als Tochter führen</b> statt sie zu integrieren: kaum Integrationskosten (${pc(x.integK)} der üblichen), keine Synergien, Produkte und Standorte bleiben in der Tochter. ${x.listed ? '' : 'Zukaufen kann eine Firma erst nach dem Börsengang.'}</p>`);
+    return card('fplSubs', 'Tochterfirmen', `<p class="small">Noch keine Tochter. Beim Zukauf (Finanzen → Finanzierung → Zukäufe) könnt ihr die gekaufte Firma <b>als Tochter führen</b> statt sie zu integrieren: kaum Integrationskosten (${pc(x.integK)} der üblichen), keine Synergien, Produkte und Standorte bleiben in der Tochter. ${x.listed ? '' : 'Zukaufen kann eine Firma erst nach dem Börsengang.'}</p>`);
   }
   const list = x.subs.map((s) => {
     const acts = [];

@@ -5,7 +5,7 @@ import { art, emptyArt } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, ask } from './ui.js';
-import { esc, $, int, when, time, patch, store } from './util.js';
+import { esc, $, int, when, time, patch, store, plural } from './util.js';
 import { icon } from './icons.js';
 import { itemBadge } from './badges.js';
 import { rateHtml } from './textrate.js';   // Daumen am Wochenbrief (nur Offline-Text)
@@ -42,6 +42,8 @@ const openGroups = new Set();  // aufgeklappte Bündel
 let detail = false;            // schmale Bildschirme: Lesespalte statt Liste
 const PAGE = 30;               // Liste gekürzt: so viele Zeilen, dann „Weitere anzeigen“
 let limit = PAGE;
+let pickMode = false;          // Handy: Kästchen erst nach langem Druck auf eine Meldung oder „Auswählen“
+const LONG_MS = 450;           // so lange gilt ein Druck als „lang“
 
 const items = () => S.inbox?.items ?? [];
 const byId = (id) => items().find((i) => i.id === id);
@@ -184,6 +186,7 @@ function listHtml() {
   const ids = all.filter((r) => r.item).map((r) => r.item.id);
   const allPicked = ids.length && ids.every((id) => picked.has(id));
   const nConv = extraConvs().length;
+  const found = visible(), nAll = found.length + nConv, nNew = q ? 0 : found.filter((i) => !i.read).length;   // zählt jede Meldung, auch die in Bündeln
   const inArch = folder === 'archive' && !q;
   const bulk = picked.size ? `<div class="ib-bulk" role="toolbar" aria-label="Auswahl bearbeiten"><b>${int(picked.size)} ausgewählt</b>
       <button type="button" class="btn ghost small" data-ib="bulk" data-op="read">Gelesen</button>
@@ -193,7 +196,8 @@ function listHtml() {
       <button type="button" class="btn ghost small danger" data-ib="bulk" data-op="delete">${icon('trash', { size: 14 })} Löschen</button>
       <button type="button" class="btn ghost small" data-ib="unpick">Auswahl aufheben</button></div>` : '';
   const head = `<div class="ib-lhead"><label class="ib-chk"><input type="checkbox" data-ib="pickAll" ${allPicked ? 'checked' : ''} ${ids.length ? '' : 'disabled'} aria-label="Alle sichtbaren auswählen"></label>
-    <b>${esc(q ? `Suche: „${q}“` : fl.label)}</b><span class="muted small">${int(ids.length + nConv)}</span>
+    <b>${esc(q ? `Suche: „${q}“` : fl.label)}</b><span class="muted small ib-total">${int(nAll)} ${plural(nAll, 'Meldung', 'Meldungen')}${nNew ? ` · ${int(nNew)} ungelesen` : ''}</span>
+    <button type="button" class="btn ghost small ib-pickb" data-ib="pickMode" aria-pressed="${pickMode}">${pickMode ? 'Fertig' : 'Auswählen'}</button>
     ${!q && count(folder) && folder !== 'archive' && folder !== 'star' ? '<button type="button" class="btn ghost small ib-readf" data-ib="readFolder">Alle gelesen</button>' : ''}</div>`;
   const empty = q ? emptyArt('inbox', 'Keine Meldung passt zu deiner Suche.', { size: 'sm' })
     : folder === 'archive' ? emptyArt('inbox', 'Archivierte Meldungen landen hier.', { title: 'Das Archiv ist leer' })
@@ -289,6 +293,7 @@ export function showInbox() {
       <div class="ib-cols"><nav class="ib-folders" aria-label="Ordner"></nav><div class="ib-lcol"></div><div class="ib-pane" aria-live="polite"></div></div></div>`;
   }
   el.querySelector('.ib').classList.toggle('ib--detail', detail);
+  el.querySelector('.ib').classList.toggle('ib--pick', pickMode || picked.size > 0);
   patch(el.querySelector('.ib-folders'), foldersHtml());
   const msgs = folder === 'msgs' && !query.trim();
   patch(el.querySelector('.ib-lcol'), msgs ? dmListHtml(selConv()) : listHtml());
@@ -368,19 +373,41 @@ export function initInbox() {
     const b = e.target.closest('[data-ib]');
     if (!b || !b.closest('#v-post')) return;
     const k = b.dataset.ib;
-    if (k === 'folder') { limit = PAGE; folder = b.dataset.f; store.set('inboxFolder', folder); query = ''; const q = $('#ibQ'); if (q) q.value = ''; picked.clear(); detail = false; selId = null; threadState.with = null; rerender(); }
+    if (pickMode && (k === 'open' || k === 'group')) { b.closest('.ib-row')?.querySelector('.ib-chk input')?.click(); return; }   // Auswahl läuft: Antippen wählt
+    if (k === 'pickMode') { pickMode = !pickMode; if (!pickMode) picked.clear(); rerender(); }
+    else if (k === 'folder') { pickMode = false; limit = PAGE; folder = b.dataset.f; store.set('inboxFolder', folder); query = ''; const q = $('#ibQ'); if (q) q.value = ''; picked.clear(); detail = false; selId = null; threadState.with = null; rerender(); }
     else if (k === 'open') openItem(b.dataset.id);
     else if (k === 'group') { const g = b.dataset.gid; if (openGroups.has(g)) openGroups.delete(g); else openGroups.add(g); rerender(); }
     else if (k === 'star') { const i = byId(b.dataset.id); if (i) act([i.id], i.star ? 'unstar' : 'star', { quiet: true }); }
     else if (k === 'starGroup') { const g = groupById.get(b.dataset.gid); if (g) act(g.members.map((m) => m.id), g.members.every((m) => m.star) ? 'unstar' : 'star', { quiet: true }); }
     else if (k === 'one') { const i = byId(selId); if (i) act([i.id], b.dataset.op); }
-    else if (k === 'bulk') act([...picked], b.dataset.op).then(() => { if (b.dataset.op !== 'star') picked.clear(); rerender(); });
-    else if (k === 'unpick') { picked.clear(); rerender(); }
+    else if (k === 'bulk') act([...picked], b.dataset.op).then(() => { if (b.dataset.op !== 'star') { picked.clear(); pickMode = false; } rerender(); });
+    else if (k === 'unpick') { picked.clear(); pickMode = false; rerender(); }
     else if (k === 'readFolder') act(visible().filter((i) => !i.read).map((i) => i.id), 'read');
     else if (k === 'back') { detail = false; rerender(); }
     else if (k === 'more') { limit += PAGE; rerender(); }
     else if (k === 'alerts') openAlerts({ symbol: b.dataset.sym });
   });
+  // Langer Druck auf eine Meldung (Handy): Auswahl beginnt mit dieser Meldung. Rollen oder Loslassen vorher bricht ab.
+  let press = null, swallow = 0;
+  const pressOff = () => { clearTimeout(press?.t); press = null; };
+  document.addEventListener('pointerdown', (e) => {
+    pressOff();
+    const main = e.pointerType !== 'mouse' && !pickMode ? e.target.closest?.('#v-post .ib-row:not(.ib-conv) .ib-main') : null;
+    if (!main) return;
+    const { id, gid } = main.dataset;
+    press = { x: e.clientX, y: e.clientY, t: setTimeout(() => {
+      press = null; swallow = Date.now(); pickMode = true;
+      for (const x of gid ? groupById.get(gid)?.members.map((m) => m.id) ?? [] : [id]) picked.add(x);
+      navigator.vibrate?.(12);
+      rerender();
+    }, LONG_MS) };
+  });
+  document.addEventListener('pointermove', (e) => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) pressOff(); });
+  for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { pressOff(); if (swallow) swallow = Date.now(); });
+  // der Klick nach dem Loslassen gehört noch zum langen Druck und soll die Meldung nicht öffnen
+  document.addEventListener('click', (e) => { const s = swallow; swallow = 0; if (s && Date.now() - s < 500 && e.target.closest?.('#v-post .ib-row')) { e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('contextmenu', (e) => { if (swallow && e.target.closest?.('#v-post .ib-row')) e.preventDefault(); });
   document.addEventListener('change', (e) => {
     const b = e.target.closest('[data-ib]');
     if (!b || !b.closest('#v-post')) return;

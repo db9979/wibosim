@@ -331,8 +331,8 @@ const THEMA = [
         '{equityT} [Depotwert|Gesamtwert] [und|bei] {retT} [seit Saisonstart|in dieser Saison|auf Saisonsicht]: [so stehst du da|das ist dein Stand|so sieht deine Bilanz aus][, heute {heuteT}|; der heutige Tag: {heuteT}|].',
       ],
       sReal: [
-        '[Realisiert hast du|Fest verbucht sind bei dir|Auf dem Konto gelandet sind|Aus geschlossenen Trades stehen] [in dieser Saison |bisher |seit Saisonstart |]{realT}[, an Gebühren {feesT} bezahlt|; die Gebühren lagen bei {feesT}| – abzüglich {feesT} Gebühren|, bei {feesT} Gebühren]<stand>.',
-        '{realT} [realisiert|fest verbucht|aus geschlossenen Trades] und {feesT} [Gebühren|an Kosten|für Ordergebühren] [– so lautet|: das ist|ergeben] [die bisherige Rechnung|deine Bilanz der abgeschlossenen Geschäfte|der feste Teil deines Ergebnisses].',
+        '[Deine Erträge betragen|An Erträgen verbucht hast du|An Erträgen aus Handel, Dividenden und Zinsen stehen|Deine Erträge summieren sich auf] [in dieser Saison |bisher |seit Saisonstart |]{realT}[, an Gebühren {feesT} bezahlt|; die Gebühren lagen bei {feesT}| – abzüglich {feesT} Gebühren|, bei {feesT} Gebühren]<stand>.',
+        '{realT} [Erträge|verbuchte Erträge|an Erträgen] und {feesT} [Gebühren|an Kosten|für Ordergebühren] [– so lautet|: das ist|ergeben] [die bisherige Rechnung|deine Bilanz aus Handel, Dividenden und Zinsen|der feste Teil deines Ergebnisses].',
       ],
       sBest: ['[Dein bester offener Posten|Am besten läuft|Vorn liegt] {best.name} mit {best.pnlT} ({best.pctT})[ – ein Buchgewinn, solange du hältst|; noch ist das ein Buchgewinn|].'],
       sWorst: ['[Am schwächsten läuft|Das Sorgenkind ist|Hinten liegt] {worst.name} mit {worst.pnlT} ({worst.pctT})[ – der Einstandspreis spielt für die weitere Entwicklung keine Rolle|; entscheidend ist die Lage, nicht der Einstand|].'],

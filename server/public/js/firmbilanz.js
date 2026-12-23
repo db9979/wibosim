@@ -19,8 +19,8 @@ const delta = (now, prev) => (prev == null ? '' : `<small class="muted">${sMio(n
 
 function sideHtml(title, rows, total, prevTotal) {
   return `<table class="firm-t fb-side"><thead><tr><th>${esc(title)}</th><th class="num">heute</th><th class="num">Vorquartal</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${mio(r.now)} ${delta(r.now, r.prev)}</td><td class="num muted">${r.prev == null ? '–' : mio(r.prev)}</td></tr>`).join('')}
-    <tr class="fb-total"><td><b>Summe</b></td><td class="num"><b>${mio(total)}</b></td><td class="num muted">${prevTotal == null ? '–' : mio(prevTotal)}</td></tr>
+    ${rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${mio(r.now)} ${delta(r.now, r.prev)}</td><td class="num muted fb-prev">${r.prev == null ? '–' : mio(r.prev)}</td></tr>`).join('')}
+    <tr class="fb-total"><td><b>Summe</b></td><td class="num"><b>${mio(total)}</b></td><td class="num muted fb-prev">${prevTotal == null ? '–' : mio(prevTotal)}</td></tr>
   </tbody></table>`;
 }
 

@@ -5,10 +5,15 @@
 // Eingebaut in „Handel“ (Umschalter „Liste | Karte“ in der Marktspalte) und als kompakte Karte „Markt heute“ in „Mein Tag“.
 import { S, sub } from '../state.js';
 import { store } from '../util.js';
-import { heatLayout, heatColor, textOn, HEAT, HEAT_MAX, MORE } from './treemap.js';
+import { heatLayout, MORE } from './treemap.js';
+import { heatFill, textColor as textOn } from '../tvcore.js';
+import { heatCb } from '../heatpref.js';
+
+const HEAT_MAX = 3;   // ab ±3 % volle Farbe
 
 const NS = 'http://www.w3.org/2000/svg';
 const theme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+const heatColor = (v, th, cb) => heatFill(v, { theme: th, cb, max: HEAT_MAX });
 const pctTxt = (x) => (Number.isFinite(x) ? `${x > 0.005 ? '+' : x < -0.005 ? '−' : '±'}${Math.abs(x).toFixed(Math.abs(x) >= 10 ? 1 : 2).replace('.', ',')} %` : '–');
 const eurC = (x) => (x >= 1e9 ? `${(x / 1e9).toFixed(1).replace('.', ',')} Mrd. €` : x >= 1e6 ? `${(x / 1e6).toFixed(0)} Mio. €` : `${Math.round(x).toLocaleString('de-DE')} €`);
 const secName = (k) => (k === MORE ? 'Weitere' : S.info?.sectors?.[k]?.name ?? k);
@@ -101,8 +106,10 @@ export function createMarketMap(host, { compact = false, moreAct = { act: 'vzMap
 
   function paintTiles() {
     const th = theme();
-    const force = th !== st.theme;
-    st.theme = th;
+    const cb = heatCb();
+    const look = `${th}|${cb}`;
+    const force = look !== st.theme;
+    st.theme = look;
     const tm = S.tickerMap;
     for (const [sym, x] of st.tiles) {
       const t = tm.get(sym);
@@ -110,7 +117,7 @@ export function createMarketMap(host, { compact = false, moreAct = { act: 'vzMap
       const sig = `${t.change}|${t.last}`;
       if (!force && sig === x.last) continue;
       x.last = sig;
-      const bg = heatColor(t.change, th), fg = textOn(bg);
+      const bg = heatColor(t.change, th, cb), fg = textOn(bg);
       x.rect.setAttribute('fill', bg);
       if (x.t1) x.t1.setAttribute('fill', fg);
       if (x.t2) { x.t2.setAttribute('fill', fg); x.t2.textContent = pctTxt(t.change); }
@@ -122,7 +129,7 @@ export function createMarketMap(host, { compact = false, moreAct = { act: 'vzMap
       const list = g.syms.map((s) => tm.get(s)).filter(Boolean);
       const a = avgChg(list);
       if (g.key === MORE) {
-        const bg = heatColor(a, th), fg = textOn(bg);
+        const bg = heatColor(a, th, cb), fg = textOn(bg);
         g.rect.setAttribute('fill', bg);
         g.t1.setAttribute('fill', fg); g.t2.setAttribute('fill', fg);
         g.t1.textContent = fit(`Weitere ${list.length} · ${pctTxt(a)}`, g.g.w - 10, 7);
@@ -153,23 +160,24 @@ export function createMarketMap(host, { compact = false, moreAct = { act: 'vzMap
     let raf = 0;
     new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); }).observe(host);
   }
-  document.addEventListener('wibo:theme', () => {
+  const recolor = () => {
     const lg = host.parentElement?.querySelector('.vz-legend');
     if (lg) lg.outerHTML = legendHtml({ compact });
     update();
-  });
+  };
+  document.addEventListener('wibo:theme', recolor);
+  document.addEventListener('wibo:heat', recolor);
   sub('market', update);
   return { update, state: st };
 }
 
 /** Farblegende (HTML): Verlauf von −3 % bis +3 % und was die Fläche bedeutet */
 export function legendHtml({ compact = false } = {}) {
-  const th = theme();
-  const stops = [-HEAT_MAX, -HEAT_MAX / 2, -0.5, 0, 0.5, HEAT_MAX / 2, HEAT_MAX].map((v, i, a) => `${heatColor(v, th)} ${((i / (a.length - 1)) * 100).toFixed(0)}%`).join(', ');
+  const th = theme(), cb = heatCb();
+  const stops = [-HEAT_MAX, -HEAT_MAX / 2, -0.5, 0, 0.5, HEAT_MAX / 2, HEAT_MAX].map((v, i, a) => `${heatColor(v, th, cb)} ${((i / (a.length - 1)) * 100).toFixed(0)}%`).join(', ');
   return `<div class="vz-legend${compact ? ' vz-legend-c' : ''}" aria-hidden="true"><span class="vz-lg-s"><span class="vz-lg-bar" style="background:linear-gradient(90deg, ${stops})"></span>
     <span class="vz-lg-t"><span>−${HEAT_MAX} %</span><span>0</span><span>+${HEAT_MAX} %</span></span></span>${compact ? '' : '<small class="muted">Fläche = Börsenwert · Farbe = heute</small>'}</div>`;
 }
-export { HEAT };
 
 // ================================================================ Handel: Umschalter „Liste | Karte“
 let mode = store.get('vzMktMode', 'list') === 'map' ? 'map' : 'list';

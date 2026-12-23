@@ -1,4 +1,5 @@
 // Fortschritt: Aufgaben (täglich/wöchentlich, Neu frei), XP & Stufe, Liga mit Auf-/Abstiegszonen, Ranglisten, Erfolge, Saisonrückblick.
+import { fitTabs, tabsToTop } from './tabscroll.js';   // aktiver Reiter immer sichtbar
 import { firmLeagueHtml, loadFirmLeague, firmLeagueClick } from './firmleague.js';
 import { S, sub, loggedIn } from './state.js';
 import { request } from './net.js';
@@ -132,8 +133,8 @@ function leagueHtml() {
   const n = l.table.length;
   return `<div class="tiers" aria-label="Ligastufen">${l.tiers.map((t, i) => `<span class="tier ${i === l.tierIndex ? 'on' : ''} t${i}">${esc(t)}</span>`).join('<span aria-hidden="true">›</span>')}</div>
     <p>Du spielst in <b>${esc(l.tier)}</b>, Gruppe ${int(l.group)}. ${l.promote || l.relegate ? `Am Saisonende ${[l.promote ? `steigen die besten ${int(l.promote)} auf` : '', l.relegate ? `${l.promote ? '' : 'steigen '}die letzten ${int(l.relegate)} ab` : ''].filter(Boolean).join(', ')}.` : 'Auf- und Abstieg gibt es ab sechs Spielern in der Gruppe.'}</p>
-    <div class="scroll-x"><table class="league"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">Rendite</th><th class="num">${gl('Wertungsrendite', 'Wertung')}</th><th class="num">Trades</th><th class="num">Stufe</th></tr></thead><tbody>
-    ${l.table.map((r) => { const zone = r.pos <= l.promote ? 'promo' : r.pos > n - l.relegate ? 'releg' : ''; return `<tr class="${zone} ${r.me ? 'me' : ''}"><td class="num">${int(r.pos)}${zone === 'promo' ? ' <span class="up" title="Aufstiegszone">▲</span>' : zone === 'releg' ? ' <span class="down" title="Abstiegszone">▼</span>' : ''}</td><td>${player(r.name, { av: 24, badge: avBadge(r) })}${agentBadge(r)}${r.me ? ' <span class="chip">du</span>' : ''}</td><td class="num">${chg(r.returnPct)}</td><td class="num">${Number.isFinite(r.scorePct) ? chg(r.scorePct) : '–'}</td><td class="num">${int(r.trades)}</td><td class="num">${int(r.level)}</td></tr>`; }).join('')}</tbody></table></div>
+    <div class="scroll-x"><table class="league"><thead><tr><th class="num">#</th><th>Spieler</th><th class="num">${gl('Wertungsrendite', 'Wertung')}</th><th class="num">Rendite</th><th class="num">Trades</th><th class="num">Stufe</th></tr></thead><tbody>
+    ${l.table.map((r) => { const zone = r.pos <= l.promote ? 'promo' : r.pos > n - l.relegate ? 'releg' : ''; return `<tr class="${zone} ${r.me ? 'me' : ''}"><td class="num">${int(r.pos)}${zone === 'promo' ? ' <span class="up" title="Aufstiegszone">▲</span>' : zone === 'releg' ? ' <span class="down" title="Abstiegszone">▼</span>' : ''}</td><td>${player(r.name, { av: 24, badge: avBadge(r) })}${agentBadge(r)}${r.me ? ' <span class="chip">du</span>' : ''}</td><td class="num">${Number.isFinite(r.scorePct) ? chg(r.scorePct) : '–'}</td><td class="num">${chg(r.returnPct)}</td><td class="num">${int(r.trades)}</td><td class="num">${int(r.level)}</td></tr>`; }).join('')}</tbody></table></div>
     <p class="muted small"><span class="up">▲</span> Aufstiegszone · <span class="down">▼</span> Abstiegszone (ab 6 Spielern in der Gruppe) · Sortiert nach ${l.risk === false ? 'Rendite (die Wertungsrendite zählt ab der nächsten Saison)' : 'Wertungsrendite: Rendite minus Schwankungsabzug'}</p>`;
 }
 
@@ -252,16 +253,17 @@ function render() {
   const tabs = { quests: 'Aufgaben', league: 'Liga', leaderboard: 'Ranglisten', firmen: 'Unternehmer', career: 'Karriere', achievements: 'Erfolge', unlocks: 'Stufen' };
   const body = tab === 'quests' ? questsHtml() : tab === 'league' ? leagueHtml() : tab === 'leaderboard' ? lbHtml() : tab === 'firmen' ? firmLeagueHtml() : tab === 'career' ? careerTabHtml() : tab === 'unlocks' ? unlocksHtml() : achHtml();
   const root = $('#v-fortschritt');
-  const html = `<div class="page pg">${headHtml()}<div class="card"><h2 class="sr">${esc(tabs[tab] ?? 'Fortschritt')}</h2>
+  const html = `<div class="page pg pg-on-${tab}">${headHtml()}<div class="card"><h2 class="sr">${esc(tabs[tab] ?? 'Fortschritt')}</h2>
     <div class="tabs"><div class="ui-tabgroup" role="tablist" aria-label="Fortschritt">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="progTab" data-tab="${k}" data-k="pt-${k}" aria-selected="${k === tab}">${esc(v)}</button>`).join('')}</div>
       ${loggedIn() ? `<button type="button" class="btn ghost small push" data-act="recap">${icon('season', { size: 16 })} Saisonrückblick</button>` : ''}</div>
     <div class="body" role="tabpanel">${body}</div></div></div>`;
   // Bilder aus art.js bekommen bei jedem Aufruf neue ids – ohne echte Änderung nicht neu zeichnen,
   // sonst starten Ring-, Podest- und Abhak-Animationen bei jeder Aktualisierung von vorn.
   const key = html.replace(/\bar[0-9a-z]+/g, '');
-  if (root && root._artKey === key) return;
+  if (root && root._artKey === key) { fitTabs(root.querySelector('.pg > .card > .tabs')); return; }
   if (root) root._artKey = key;
   patch(root, html);
+  fitTabs(root.querySelector('.pg > .card > .tabs'));
   if (tab === 'quests') afterQuests();
 }
 
@@ -285,7 +287,7 @@ export function initProgress() {
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]');
     if (!a) return;
-    if (a.dataset.act === 'progTab') { tab = a.dataset.tab; ringShown = null; render(); load(); }
+    if (a.dataset.act === 'progTab') { tab = a.dataset.tab; ringShown = null; render(); tabsToTop($('#v-fortschritt .pg > .card > .tabs')); load(); }
     else if (a.dataset.act === 'lbTab') { lbTab = a.dataset.tab; render(); if (lbTab === 'career' || lbTab === 'year') loadCareerBoard(); }
     else if (a.dataset.act === 'recap') showRecap(S.profile?.recap);
     else if (a.dataset.act === 'certOpen') openCert(a.dataset.id);

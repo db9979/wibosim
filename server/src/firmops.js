@@ -15,7 +15,7 @@ import * as D from './firmdepth.js';
 import { baseMargin } from './margins.js';
 import * as SC from './firmsc.js';   // Lieferkette Stufe 0: Nachfolger, Preisklasse
 import * as SR from './scrules.js';
-import { clamp, cleanText, fmt, r2, uid } from './util.js';
+import { clamp, cleanText, fmt, r2, uid, plural } from './util.js';
 import * as I from './firminfo.js';   // Gewinnbrücke: Ursache je Buchung (track)
 import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Buchung der Steuerung als Kosten bzw. Ertrag (nicht als Ausschüttung)
 import * as A from './firmai.js';     // KI-Texte: Krisenlage, Antworten am Investorentag
@@ -424,7 +424,7 @@ function midReports(F, pf) {
     diagFirm(F, pf, 'zwischenbericht');
     const st = R.STAGES[x.kind][x.stage];
     const p = stagePOf(pf, x);
-    F.tell(pf, `Projekt ${x.name}: Zwischenbericht`, `${st.label}: Halbzeit. Die Entscheidung fällt an Handelstag ${x.stageEnd} (noch ${left} Handelstage), Erfolgschance derzeit ${pctS(p)}${x.accel ? ' – beschleunigt, die nächste Stufe wird gleich mit entschieden' : ''}. Mehr Budget (Meine Firma → Geschäft) verkürzt die Reststufe.`);
+    F.tell(pf, `Projekt ${x.name}: Zwischenbericht`, `${st.label}: Halbzeit. Die Entscheidung fällt an Handelstag ${x.stageEnd} (noch ${left} ${plural(left, 'Handelstag', 'Handelstage')}), Erfolgschance derzeit ${pctS(p)}${x.accel ? ' – beschleunigt, die nächste Stufe wird gleich mit entschieden' : ''}. Mehr Budget (Meine Firma → Geschäft) verkürzt die Reststufe.`);
   }
 }
 function partnerSync(F, x, fn) {

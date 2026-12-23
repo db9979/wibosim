@@ -19,7 +19,7 @@ import { showPaper } from './info.js';
 import { openCoachChat } from './coach.js';
 import { illHtml, newsPlans } from './art/ill.js';   // Vorschaubilder der Schlagzeilen
 import { mountTodayMap } from './viz/marketmap.js';   // Karte „Markt heute“
-import { mountWhyCard } from './mktwhy.js';   // Karte „Warum bewegt sich der Markt heute?“ (Platz vor der Marktkarte)
+import { mountWhyCard } from './mktwhy.js';   // Karte „Warum bewegt sich der Markt heute?“
 import { planScene, MOTIFS } from './art/index.js';   // Kopfbild: Szene von Wiborg (öffentliche Schnittstelle der Illustrationen)
 import { loadGeo, geoCached } from './karte.js';   // Wetter in Wiborg (Kartendaten)
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
@@ -41,6 +41,8 @@ const BTN = {
 };
 // Wie viele Einträge je Bereich sofort sichtbar sind; der Rest hinter „Alle N anzeigen“ (Dringendes immer ganz)
 const LIMIT = { urgent: Infinity, today: 5, claim: 3, watch: 4, start: 3 };
+const LIMIT_PHONE = { ...LIMIT, today: 4, claim: 1, watch: 2, start: 2 };   // Handy: kürzere Seite, der Rest ist einen Tipp entfernt
+const limits = () => (matchMedia('(max-width: 760px)').matches ? LIMIT_PHONE : LIMIT);
 /** Bereiche, die der Spieler aufgeklappt hat (bis zum Neuladen) */
 const expanded = new Set();
 /** Ab dieser Länge wird ein Detailtext auf zwei Zeilen gekürzt und lässt sich per Klick ganz zeigen */
@@ -308,9 +310,10 @@ function suggestion() {
   return ['battles', 'Zu den Battles', 'Zeit für ein Duell? Ein Schnell-Battle gegen den Index-Bot dauert nur ein paar Minuten.'];
 }
 
+/** Zwei Blöcke, dazwischen steht die Karte „Markt heute“: [Dringendes und heute Fälliges, alles Übrige] */
 function listHtml() {
-  if (!loggedIn()) return '<div class="card"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button> – dann siehst du hier alles, was heute für dich ansteht: Abstimmungen, Hauptversammlungen, Tipps, Einladungen und Belohnungen.</p></div></div>';
-  if (!S.todo) return skelHtml('cards', { n: 2, label: 'Deine Aufgaben werden geladen …' });
+  if (!loggedIn()) return ['<div class="card"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button> – dann siehst du hier alles, was heute für dich ansteht: Abstimmungen, Hauptversammlungen, Tipps, Einladungen und Belohnungen.</p></div></div>', ''];
+  if (!S.todo) return [skelHtml('cards', { n: 2, label: 'Deine Aufgaben werden geladen …' }), ''];
   const onb = onbOn();
   const rest = items().filter((i) => i.area !== 'onboarding');   // geführter Einstieg: eigene Karte (onboarding.js)
   // Während des Einstiegs nur ein Fortschrittssystem: Aufgaben, Erfolge, Stufen, Saisonziele und Rang eingeklappt
@@ -325,10 +328,12 @@ function listHtml() {
     html += `<div class="card td-empty"><div class="body"><p class="td-done">${art('coffee', { cls: 'td-art' })}</p><h3>Alles erledigt</h3><p class="muted">${esc(text)}</p>
       <button type="button" class="btn" data-act="view" data-view="${view}" data-nofeedback>${esc(btn)}</button></div></div>`;
   }
+  let first = '';
   for (const [k, label, ic] of GROUPS) {
+    if (k === 'claim') { first = html; html = ''; }   // ab hier unter der Marktkarte
     const list = by[k];
     if (!list.length) continue;
-    const cap = LIMIT[k] ?? Infinity;
+    const cap = limits()[k] ?? Infinity;
     const open = expanded.has(k);
     const shown = open || list.length <= cap + 1 ? list : list.slice(0, cap);   // nie nur einen einzelnen Eintrag verstecken
     const more = list.length > shown.length || open && list.length > cap + 1
@@ -343,7 +348,7 @@ function listHtml() {
   }
   const hid = S.todo.hidden ?? 0;
   if (hid) html += `<p class="muted small td-hidden">${int(hid)} ${hid === 1 ? 'Eintrag' : 'Einträge'} für heute ausgeblendet · <button type="button" class="linkish" data-act="todoUnhide">wieder einblenden</button></p>`;
-  return html;
+  return [first, html];
 }
 
 /** Schlagzeilen mit kleinen Vorschaubildern (antippen öffnet den Lesemodus, newsread.js) */
@@ -362,16 +367,18 @@ function render() {
   if (!el) return;
   if (!el.querySelector('#tdHead')) {
     el.innerHTML = `<div class="page today"><div class="card today-card"><h2 class="card-h"><span class="ch-t">Mein Tag</span><button type="button" class="btn ghost small map-open" data-act="wiboMapOpen" aria-label="Karte von Wiborien öffnen">Karte</button></h2>
-      <div id="tdScene" class="td-scene"><div id="tdScenePic"></div><div id="tdSceneT" class="td-scene-t"></div></div><div class="body"><div class="td-head" id="tdHead"></div><div id="tdNext"></div></div></div><div id="tdList" class="td-groups"></div><div id="tdNews"></div><div id="tdMkt"></div></div>`;
+      <div id="tdScene" class="td-scene"><div id="tdScenePic"></div><div id="tdSceneT" class="td-scene-t"></div></div><div class="body"><div class="td-head" id="tdHead"></div><div id="tdNext"></div></div></div><div id="tdList" class="td-groups"></div><div id="tdMkt"></div><div id="tdList2" class="td-groups"></div><div id="tdNews"></div><div id="tdWhy"></div></div>`;
   }
   paintScene();
   patch($('#tdNews'), newsSnipHtml());
   mountTodayMap($('#tdMkt'));
-  mountWhyCard($('#tdMkt'));
+  mountWhyCard($('#tdWhy'));
   patch($('#tdHead'), loggedIn() ? headHtml() : '<p class="muted">Dein Überblick über alles, was heute ansteht.</p>');
   patch($('#tdNext'), nextHtml());
   if (document.activeElement?.closest?.('.td-plan')) return;   // Plan wird gerade ausgefüllt: Eingaben nicht überschreiben
-  patch($('#tdList'), listHtml());
+  const [first, rest] = listHtml();
+  patch($('#tdList'), first);
+  patch($('#tdList2'), rest);
 }
 
 // ================================================================ Sprung an die richtige Stelle
@@ -443,7 +450,7 @@ export function initToday(nav) {
       const k = a.dataset.k;
       if (expanded.has(k)) expanded.delete(k); else expanded.add(k);
       render();
-      if (!expanded.has(k)) $(`#tdList .td-${CSS.escape(k)}`)?.scrollIntoView({ block: 'nearest' });
+      if (!expanded.has(k)) $(`#v-heute .td-${CSS.escape(k)}`)?.scrollIntoView({ block: 'nearest' });
       return;
     }
     if (a.dataset.act === 'todoText') { toggleText(a); return; }

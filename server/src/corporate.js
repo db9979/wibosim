@@ -12,7 +12,7 @@ import { SECTORS } from './world.js';
 import { addPolicyEffect } from './fundamentals.js';
 import { startInstitutional } from './bots.js';
 import { applyFill } from './accounts.js';
-import { rnd, clamp, fmt, uid, r2 } from './util.js';
+import { rnd, clamp, fmt, uid, r2, plural } from './util.js';
 import { pctTxt, drawAccept } from './delist.js';
 import { acquirerScore, targetScore, targetSize, bidderWhy, targetWhy, hostileChance, stratOf } from './npchooks.js';
 import { hrand } from './npcproducts.js';
@@ -371,13 +371,13 @@ export class Corporate {
     g.econ.bumpVol(t, 2.5); g.econ.bumpVol(b, 1.6);
     this.war.gegenangebote++;
     const days = o.endDay - g.day;
-    const title = `Gegenangebot: ${b.name} bietet ${fmt(price)} € je Aktie für ${t.name} – ${Math.round(step * 100)} % mehr als ${a.name} (${fmt(o.price)} €). ${knight ? `Der Vorstand begrüßt ${b.name} als weißen Ritter.` : 'Es beginnt ein Bieterkampf um die Kontrolle.'} Annahmefrist verlängert: noch ${days} Handelstage.`;
+    const title = `Gegenangebot: ${b.name} bietet ${fmt(price)} € je Aktie für ${t.name} – ${Math.round(step * 100)} % mehr als ${a.name} (${fmt(o.price)} €). ${knight ? `Der Vorstand begrüßt ${b.name} als weißen Ritter.` : 'Es beginnt ein Bieterkampf um die Kontrolle.'} Annahmefrist verlängert: noch ${days} ${plural(days, 'Handelstag', 'Handelstage')}.`;
     const n = this.#news(t, title, 0.5, { affected: [a.symbol, b.symbol], kind: 'takeover', short: `Gegenangebot von ${b.name}: ${fmt(price)} € je Aktie`, data: { bidder: b.symbol, price, rival: true } });
     g.chronicle?.add?.(b.symbol, { kind: 'takeover', title: `Gegenangebot für ${t.name}: ${fmt(price)} € je Aktie`, data: { target: t.symbol, price } });
     const tf = { price, premiumPct: Math.round(premium * 100), days, mode: knight ? 'Barangebot als weißer Ritter' : 'konkurrierendes Barangebot' };
     g.firmPress?.release(b, { kind: 'takeover_offer', level: 'pm', newsId: n.id, facts: { role: 'bidder', partner: t.name, ...tf } });
     g.firmPress?.release(t, { kind: 'bid_war', level: 'adhoc', newsId: n.id, facts: { headline: knight ? `Vorstand begrüßt das Angebot von ${b.name}` : `Konkurrierendes Angebot von ${b.name}`, summary: `${b.name} bietet ${fmt(price)} € je Aktie und damit mehr als ${a.name} mit ${fmt(o.price)} €. ${knight ? `Der Vorstand empfiehlt, das Angebot von ${a.name} nicht anzunehmen.` : 'Der Vorstand prüft beide Angebote.'}`, partner: b.name, price } });
-    this.#tellHolders(o, `Bieterkampf um ${t.symbol}`, `${b.name} bietet ${fmt(price)} € je Aktie (${a.name}: ${fmt(o.price)} €). Du kannst bei einem der beiden Bieter andienen oder halten – Frist noch ${days} Handelstage.`);
+    this.#tellHolders(o, `Bieterkampf um ${t.symbol}`, `${b.name} bietet ${fmt(price)} € je Aktie (${a.name}: ${fmt(o.price)} €). Du kannst bei einem der beiden Bieter andienen oder halten – Frist noch ${days} ${plural(days, 'Handelstag', 'Handelstage')}.`);
     return o.rival;
   }
 

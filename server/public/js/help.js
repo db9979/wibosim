@@ -85,7 +85,7 @@ function decorate() {
     b.setAttribute('aria-label', `Hilfe: ${CARD_HELP[key].title}`);
     b.title = `Hilfe: ${CARD_HELP[key].title}`;
     b.textContent = '?';
-    const first = h2.firstChild;
+    const first = h2.querySelector(':scope > .ch-t') ?? h2.firstChild;   // Titel mit Symbol steht in .ch-t: „?“ dahinter, nicht zwischen Symbol und Text
     h2.insertBefore(b, first ? first.nextSibling : null);
   }
 }

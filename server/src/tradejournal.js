@@ -76,7 +76,7 @@ export function analyzeTrades(fills, ctx) {
   const pos = new Map();          // symbol → {qty, ts} (mengengewichteter Einstiegszeitpunkt)
   const decisions = [];
   let group = null;
-  let tradeFees = 0, otherFees = 0, turnover = 0, fills_ = 0, gross = 0, dividends = 0;
+  let tradeFees = 0, otherFees = 0, turnover = 0, fills_ = 0, gross = 0, dividends = 0, interest = 0;
   const days = new Set();
 
   const flush = () => { if (group) decisions.push(group); group = null; };
@@ -84,6 +84,7 @@ export function analyzeTrades(fills, ctx) {
     if (f.account !== ctx.account) continue;
     const kind = f.kind ?? 'trade';
     if (kind === 'dividend' || kind === 'coupon') { dividends += Number(f.realized) || 0; continue; }
+    if (kind === 'interest' || kind === 'debitInterest') { interest += Number(f.realized) || 0; continue; }
     if (f.side === 'fee') { otherFees += Number(f.fee) || 0; continue; }
     if (SKIP_KINDS.has(kind) || (f.side !== 'buy' && f.side !== 'sell')) continue;
     const qty = Math.abs(Number(f.qty) || 0);
@@ -170,7 +171,7 @@ export function analyzeTrades(fills, ctx) {
     avgWinPct: pctOf(wins), avgLossPct: pctOf(losses),
     profitFactor: losses.length ? (sumW > 0 ? r2(sumW / Math.abs(sumL)) : 0) : null,
     holdMs: holdOf(list), holdWinMs: holdOf(wins), holdLossMs: holdOf(losses),
-    realized: r2(list.reduce((a, x) => a + x.pnl, 0)), gross: r2(gross), net: r2(net), dividends: r2(dividends),
+    realized: r2(list.reduce((a, x) => a + x.pnl, 0)), gross: r2(gross), net: r2(net), dividends: r2(dividends), interest: r2(interest),
     fees: r2(tradeFees), otherFees: r2(otherFees), turnover: r2(turnover), fills: fills_, activeDays: days.size,
     fillsPerDay: days.size ? fills_ / days.size : 0,
     feePctTurnover: turnover > 0 ? (tradeFees / turnover) * 100 : 0,
@@ -352,6 +353,7 @@ export class TradeJournal {
       deriv: (id) => { const x = g.derivs?.products?.get(id); return x ? { name: g.derivs.name(x), u: x.u } : null; },
       positions: p.positions, priceOf: (s) => (g.stocks.has(s) ? g.priceOf(s) : undefined),   // Bewertungskurs wie im Depot (offex.js markPrice)
     });
+    v.total = r2(p.realized ?? 0);   // „Erträge gesamt“ im Depot zum selben Zeitpunkt (Aufschlüsselung)
     this.cache.set(p.id, { at: Date.now(), key, v });
     if (this.cache.size > 500) this.cache.delete(this.cache.keys().next().value);
     return v;

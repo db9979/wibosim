@@ -1,6 +1,7 @@
 // Presse: Meldungstexte zu Firmenmeldungen (nachgereicht) und die Börsenzeitung „Die Schlussglocke“ mit Archiv –
 // Abendausgabe nach Handelsschluss sowie Wochenend-, Sonntags-, Feiertags- und Morgenausgabe mit eigenen Rubriken.
 // Texte vom Sprachmodell tragen ein kleines „KI“-Kürzel; ohne Modell erscheinen die aus Spieldaten gesetzten Vorlagen.
+import { speechBreaks } from './uicore.js';
 import { emptyArt } from './art.js';
 import { S, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
@@ -26,11 +27,24 @@ const txt = (s) => esc(s).replace(/WIBO-(\d+)/g, 'WIBO\u2011$1');
 export const kiTag = (by) => (by === 'ki' ? `<abbr class="pr-ki" title="${KI_TITLE}">KI</abbr>` : '');
 
 /** Meldungstext unter einer Nachricht (nur wenn vorhanden) */
+/** Längere Meldungstexte (z. B. Parlamentsdebatten) zeigen drei Zeilen und „mehr“; jeder Redner beginnt einen Absatz */
+const LONG_TEXT = 280;
+const openText = new Set();
+const bodyId = (n) => String(n?.id ?? n?.title ?? '');
+if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-act="newsMoreText"]');
+  if (!b) return;
+  const on = !openText.has(b.dataset.id), p = b.previousElementSibling;
+  if (on) openText.add(b.dataset.id); else openText.delete(b.dataset.id);
+  p?.classList.toggle('n-cut', !on);
+  b.setAttribute('aria-expanded', String(on)); b.textContent = on ? 'weniger' : 'mehr';
+});
 export function newsTextHtml(n) {
   const p = n?.press;
   const fp = `${n?.fp ? `<div class="n-body fp-nb">${npcPressNewsHtml(n)}</div>` : ''}${n?.call ? `<div class="n-body nc-nb">${callNewsBtn(n)}</div>` : ''}`;
   if (!p?.text) return `${n?.mkt ? `<p class="n-body">${mktNewsBtn(n)}</p>` : ''}${fp}`;
-  return `<p class="n-body">${esc(p.text)} ${kiTag(p.by)}${rateHtml(p)}${n.mkt ? ` ${mktNewsBtn(n)}` : ''}</p>${fp}`;
+  const long = p.text.length > LONG_TEXT, id = bodyId(n), open = openText.has(id);
+  return `<p class="n-body${long ? ` n-long${open ? '' : ' n-cut'}` : ''}">${esc(speechBreaks(p.text))} ${kiTag(p.by)}${rateHtml(p)}${n.mkt ? ` ${mktNewsBtn(n)}` : ''}</p>${long ? `<button type="button" class="linkish n-more" data-act="newsMoreText" data-id="${esc(id)}" aria-expanded="${open}">${open ? 'weniger' : 'mehr'}</button>` : ''}${fp}`;
 }
 
 // ================================================================ Börsenzeitung

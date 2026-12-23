@@ -1,7 +1,7 @@
 // Aktionärskampagnen der Spieler (Server: src/playeractivist.js) und Bieterkampf bei Übernahmen (src/corporate.js) –
 // Kästen auf der Aktienseite und Aktionen (starten, anschließen, dagegenstellen). Darstellung und Formular.
 import { gl } from './ui.js';
-import { esc, int, eur, frac, num } from './util.js';
+import { esc, int, eur, frac, num, plural } from './util.js';
 import { dayLbl } from './days.js';
 
 const pc2 = (x, d = 2) => (Number.isFinite(x) ? `${num(x, d)} %` : '–');
@@ -29,7 +29,7 @@ export function bidWarHtml(c, o, { own = 0, logged = false } = {}) {
     <div class="kpis">
       <div><small>Erwarteter Wert</small><b>${eur(w.expected)}</b><small>nach Chancen gewichtet</small></div>
       <div><small>Keiner gewinnt</small><b>${frac(w.oddsNone, 0)}</b></div>
-      <div><small>Annahmefrist</small><b>${o.daysLeft <= 0 ? 'endet heute' : `${int(o.daysLeft)} Handelstage`}</b></div>
+      <div><small>Annahmefrist</small><b>${o.daysLeft <= 0 ? 'endet heute' : `${int(o.daysLeft)} ${plural(o.daysLeft, 'Handelstag', 'Handelstage')}`}</b></div>
       ${target ? `<div><small>Kurs → erwarteter Wert</small><b>${pc2((w.expected / c.last - 1) * 100, 1)}</b></div>` : ''}
     </div>
     <ul class="small plain">${(w.hints ?? []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>

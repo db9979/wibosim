@@ -27,7 +27,7 @@
 // Hauptversammlung, firmactivist.js), keine Kampagne mit Leerverkauf in der Aktie, keine Kursreaktion beim Start.
 // Zufall nur aus Hashes – die Folge von Math.random bleibt unverändert.
 import { hashUnit } from './margins.js';
-import { clamp, cleanText, fmt, r2 } from './util.js';
+import { clamp, cleanText, fmt, r2, plural } from './util.js';
 import { KINDS, fitOf, isTarget, pressCeo } from './npcstrat.js';
 import { fileCampaignCounter, dropCampaignCounter } from './agmsocial.js';
 import { LINK_RE } from './messages.js';
@@ -143,7 +143,7 @@ export class PlayerActivism {
     if (g.npcAct?.active?.(s.symbol)?.status === 'aktiv') return 'Ein Aktivistenfonds führt dort bereits eine Kampagne – stimme auf der Hauptversammlung mit';
     const cd = Math.round(this.#num('pActCooldownDays', 63, 0, 1000));
     const lastP = this.last[p.id], lastC = club ? this.last[`clan:${club.id}`] : undefined;
-    for (const l of [lastP, lastC]) if (Number.isFinite(l) && g.day - l < cd) return `Wartezeit nach der letzten Kampagne: noch ${cd - (g.day - l)} Handelstage`;
+    for (const l of [lastP, lastC]) if (Number.isFinite(l) && g.day - l < cd) return `Wartezeit nach der letzten Kampagne: noch ${cd - (g.day - l)} ${plural(cd - (g.day - l), 'Handelstag', 'Handelstage')}`;
     if (this.done.some((c) => c.sym === s.symbol && g.day - (c.endDay ?? c.day) < this.qDays())) return 'Zu dieser Firma gab es gerade erst eine Kampagne – frühestens ein Quartal danach wieder';
     const have = clan ? club.members.reduce((a, m) => a + this.#stake(m.id, s.symbol), 0) : this.#stake(p.id, s.symbol);
     const need = this.lockQty(s);

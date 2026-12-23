@@ -5,7 +5,7 @@
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, ask, closeAllModals } from './ui.js';
-import { esc, $, int, dateY } from './util.js';
+import { esc, $, int, dateY, plural } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
 import { burstFrom } from './celebrate.js';
@@ -126,7 +126,7 @@ export function unlocksHtml() {
   const lvl = st.level ?? 1;
   const stagesTop = Math.min(lvl, UNL_MAX_LEVEL);
   // eine Zeile Stand: Stufe und XP stehen im Kopf über den Reitern, hier nur das, was dort fehlt
-  const line = st.on ? `<b>${int(nOpen)} von ${int(feats.length)}</b> Funktionen frei · ${int(st.trades)} Trades · ${int(st.days)} Handelstage dabei`
+  const line = st.on ? `<b>${int(nOpen)} von ${int(feats.length)}</b> Funktionen frei · ${int(st.trades)} Trades · ${int(st.days)} ${plural(st.days, 'Handelstag', 'Handelstage')} dabei`
     : esc(st.allOpen ? 'Auf diesem Server ist alles sofort freigeschaltet.' : st.legacy ? 'Du bist schon länger dabei – bei dir ist alles freigeschaltet.' : st.optOut ? 'Du hast alle Funktionen sofort freigeschaltet.' : 'Alles freigeschaltet.');
   const head = `<div class="unl-head unl-h2"><h3 class="h4">Stufen und Freischaltungen <button type="button" class="help-q" data-help="freischaltungen" aria-label="Hilfe: Stufen und Freischaltungen" title="Hilfe: Stufen und Freischaltungen">?</button></h3>
     <p class="small unl-line">${line}</p></div>`;
@@ -255,6 +255,12 @@ export function unlTabLockHtml(id) {
   if (!lk) return '';
   const { tip, html } = navLockHtml({ id, text: `ab Stufe ${lk.req.level}` });
   return `<span class="nav-lock" title="${esc(tip)}">${html}</span>`;
+}
+/** Gesperrter Knopf: Schloss und „ab Stufe X“ statt einer Absage nach dem Ausfüllen; leer, wenn die Funktion frei ist */
+export function unlBtnHtml(id, label, cls = 'btn') {
+  const lk = unlLock(id);
+  if (!lk) return '';
+  return `<button type="button" class="${cls} unl-btn" data-act="unlShow" title="${esc(`Noch gesperrt – ${unlReqText(lk.req)}. Zeigt alle Stufen.`)}">${icon('lock', { size: 14 })} ${esc(label)} <small>${esc(`ab Stufe ${lk.req.level}`)}</small></button>`;
 }
 const NAV_SEL = '#mainnav > button[data-view], #v-mehr .more-item[data-view]';
 function paintNavLocks() {

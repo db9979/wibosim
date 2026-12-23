@@ -325,7 +325,7 @@ export class FirmLeague {
       cl.untilDay = g.day + c.days;
       cl.prem = c.prem;
       this.#notify(cl.holder, `Vorkaufsvorsprung auf ${cl.name} aktiv`, `Bis Handelstag ${cl.untilDay} kann deine notierte Firma ein Teilangebot an den Streubesitz von ${cl.name} abgeben (bis knapp unter 30 % des Grundkapitals, Mindestaufschlag ${pctTxt(cl.prem, 0)}) – frühestens ab Handelstag ${cl.bidFrom} (Bedenkzeit des Gründers). Mit dem Paket bekommt dein Vorstand einen Sitz im Aufsichtsrat und eine Stimme auf der Hauptversammlung. Dazu hast du bis zum Saisonende ein Vorkaufsrecht, falls der Gründer die Firma über die Nachfolge abgibt.`);
-      this.#notify(cl.owner, `Warnung: Vorkaufsvorsprung auf deine Firma ${cl.name}`, `${cl.holderName} war zum Saisonende euer größter Aktionär außerhalb der Gründergruppe (${eur(cl.val ?? 0)}). Bis Handelstag ${cl.untilDay} darf seine Firma ein Teilangebot an euren Streubesitz abgeben (bis knapp unter 30 %, Mindestaufschlag ${pctTxt(cl.prem, 0)}), frühestens ab Handelstag ${cl.bidFrom}; bis zum Saisonende hat er ein Vorkaufsrecht bei einer Nachfolge. Eure Mehrheit bleibt. Abwehr unter „Aufgaben, Ligen & Ranglisten“ → „Unternehmer“: Kapitalerhöhung mit Bezugsrecht (die neuen Aktien gehen an dich, die Quote des Herausforderers wird verwässert) oder weißer Ritter (kostet ${pctTxt(c.knight)} des Firmenwerts).`);
+      this.#notify(cl.owner, `Warnung: Vorkaufsvorsprung auf deine Firma ${cl.name}`, `${cl.holderName} war zum Saisonende euer größter Aktionär außerhalb der Gründergruppe (${eur(cl.val ?? 0)}). Bis Handelstag ${cl.untilDay} darf seine Firma ein Teilangebot an euren Streubesitz abgeben (bis knapp unter 30 %, Mindestaufschlag ${pctTxt(cl.prem, 0)}), frühestens ab Handelstag ${cl.bidFrom}; bis zum Saisonende hat er ein Vorkaufsrecht bei einer Nachfolge. Eure Mehrheit bleibt. Abwehr unter „Aufgaben & Ligen“ → „Unternehmer“: Kapitalerhöhung mit Bezugsrecht (die neuen Aktien gehen an dich, die Quote des Herausforderers wird verwässert) oder weißer Ritter (kostet ${pctTxt(c.knight)} des Firmenwerts).`);
       this.F.adminNote(`Vorkaufsvorsprung: ${cl.holderName} auf ${cl.name} (${eur(cl.val ?? 0)}) bis Handelstag ${cl.untilDay}`, cl.firm);
     }
     this.#dirty();
@@ -631,7 +631,7 @@ export class FirmLeague {
     const cl = this.preAgainst(pf.id);
     const x = pf?.legacy?.sale;
     if (!cl || !x || x.status !== 'vereinbart' || x.buyer === cl.holder) return null;
-    this.#notify(cl.holder, `Vorkaufsrecht: ${pf.name} wird übergeben`, `${pf.ownerName} hat die Übergabe der ${pf.name} an ${x.buyerName} zum Saisonende vereinbart. Mit deinem Vorkaufsrecht kannst du bis zum Saisonende zu denselben Bedingungen an seine Stelle treten (unter „Aufgaben, Ligen & Ranglisten“ → „Unternehmer“).`);
+    this.#notify(cl.holder, `Vorkaufsrecht: ${pf.name} wird übergeben`, `${pf.ownerName} hat die Übergabe der ${pf.name} an ${x.buyerName} zum Saisonende vereinbart. Mit deinem Vorkaufsrecht kannst du bis zum Saisonende zu denselben Bedingungen an seine Stelle treten (unter „Aufgaben & Ligen“ → „Unternehmer“).`);
     return cl;
   }
   /** Gründe gegen das Eintreten jetzt (leere Liste = möglich) */

@@ -2,7 +2,7 @@
 // Wird in der Karte „Hauptversammlungen“ unter „Termine“ je Versammlung eingeblendet (info.js agmHtml).
 import { request } from './net.js';
 import { toast, ask } from './ui.js';
-import { esc, int, num, eur, when } from './util.js';
+import { esc, int, num, eur, when, plural } from './util.js';
 
 const CH = { yes: 'Ja', no: 'Nein', abstain: 'Enthaltung' };
 const INSTR = { free: 'nach Ermessen', yes: 'zustimmen', no: 'ablehnen', abstain: 'enthalten' };
@@ -77,7 +77,7 @@ export function agmMineHtml(v) {
   const me = v?.me;
   if (!me || (!me.given.length && !me.got.length && !me.pacts.length)) return '';
   const given = me.given.map((x) => `<li><b>${esc(x.to)}</b> (${esc(scopeTxt(x))}) – ${esc(x.status)}${x.status === 'aktiv' ? ` <button type="button" class="btn ghost small" data-act="agmRevoke" data-pid="${esc(x.id)}">Widerrufen</button>` : ''}
-    ${x.uses.length ? `<ul class="plain muted">${x.uses.map((u) => `<li>${esc(u.name)}: ${u.w ? `${int(u.w)} Stimmen durch ${esc(u.by)} – ${u.items.map((i) => `${esc(i.title)} ${CH[i.c]}${i.instr ? ' (Weisung)' : ''}${i.ok === null ? '' : i.ok ? ' (angenommen)' : ' (abgelehnt)'}`).join(' · ')}` : `nicht genutzt (${esc(u.by)} hat nicht abgestimmt)`}</li>`).join('')}</ul>` : ''}</li>`).join('');
+    ${x.uses.length ? `<ul class="plain muted">${x.uses.map((u) => `<li>${esc(u.name)}: ${u.w ? `${int(u.w)} ${plural(u.w, 'Stimme', 'Stimmen')} durch ${esc(u.by)} – ${u.items.map((i) => `${esc(i.title)} ${CH[i.c]}${i.instr ? ' (Weisung)' : ''}${i.ok === null ? '' : i.ok ? ' (angenommen)' : ' (abgelehnt)'}`).join(' · ')}` : `nicht genutzt (${esc(u.by)} hat nicht abgestimmt)`}</li>`).join('')}</ul>` : ''}</li>`).join('');
   const got = me.got.map((x) => `<li>von <b>${esc(x.from)}</b>${x.clan ? ' an euren Clan' : ''} (${esc(scopeTxt(x))})${x.instr ? `, ${int(x.instr)} Weisung${x.instr === 1 ? '' : 'en'}` : ''} <button type="button" class="btn ghost small" data-act="agmDecline" data-pid="${esc(x.id)}">ablehnen</button></li>`).join('');
   const pacts = me.pacts.map((x) => {
     const y = x.members.find((z) => z.me);

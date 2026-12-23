@@ -308,7 +308,7 @@ registerTodo('start', (g, p) => {
   const stopQuest = (p.quests?.daily ?? []).find((e) => e.id === 'd_stop');
   if (!onb && positions.some((x) => x.qty > 0) && !cond && !stopQuest?.done) {
     out.push({ id: 'stop', group: 'start', icon: 'shield-check', title: 'Position absichern',
-      detail: `Lege einen Stop-Loss an (Handeln → Ordertyp Stop-Loss)${stopQuest ? ' – das ist heute auch eine Tagesaufgabe' : ''}.`, target: { view: 'depot' }, btn: 'Zum Depot' });
+      detail: `Lege einen Stop-Loss an (Handel → Ordertyp Stop-Loss)${stopQuest ? ' – das ist heute auch eine Tagesaufgabe' : ''}.`, target: { view: 'depot' }, btn: 'Zum Depot' });
   }
   if (trades > 0 && trades < min) {
     out.push({ id: 'rank', group: 'start', icon: 'flag', title: `Noch ${min - trades} Trade${min - trades === 1 ? '' : 's'} bis zur Rangliste`,

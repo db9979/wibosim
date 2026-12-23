@@ -5,10 +5,10 @@
 // Einbindung: today.js ruft mountWhyCard(el) neben der Marktkarte auf; im Handel füllt initMarketWhy() die Leiste #mwStrip.
 import { S, sub } from './state.js';
 import { request } from './net.js';
-import { esc, $ } from './util.js';
+import { esc, $, morph } from './util.js';
 import { openModal } from './ui.js';
 import { selectSymbol } from './trade.js';
-import { headHtml, driversHtml, contribHtml, whoHtml, timelineHtml, markerDetail, pctS, stockWhyHtml, helpQ, nbsp } from './mktwhyviz.js';
+import { headHtml, driversHtml, contribHtml, whoHtml, timelineHtml, markerDetail, pctS, stockWhyHtml, stockRowHtml, helpQ, nbsp } from './mktwhyviz.js';
 
 let data = null, at = 0, busy = null, sel = -1;
 const MAX_AGE = 30_000;
@@ -39,13 +39,17 @@ function stocksHtml(a, n = 4) {
   return `<ul class="mw-stocks">${ss.map((s) => `<li>${stockWhyHtml(s)}</li>`).join('')}</ul>`;
 }
 
-/** Werte im eigenen Depot: „Was heißt das für mich?“ */
+/** Werte im eigenen Depot: je Wert eine Zeile, die größte Bewegung zuoberst und aufgeklappt („Was heißt das für mich?“) */
 function mineHtml(a) {
-  const ms = a.mine ?? [];
+  const ms = [...(a.mine ?? [])].sort((x, y) => Math.abs(y.change ?? 0) - Math.abs(x.change ?? 0));
   if (!ms.length) return '';
-  return `<details class="mw-fold mw-mine" data-k="mine" open><summary>Deine Werte heute <small class="muted">${ms.length === 1 ? 'eine Aktie' : `${ms.length} Aktien`} im Depot</small></summary><ul class="mw-stocks">${ms.map((s) => `<li>${stockWhyHtml(s)}</li>`).join('')}</ul></details>`;
+  return `<details class="mw-fold mw-mine" data-k="mine" open><summary>Deine Werte heute <small class="muted">${ms.length === 1 ? 'eine Aktie' : `${ms.length} Aktien`} im Depot</small></summary><ul class="mw-stocks mw-ones">${ms.map((s, i) => `<li>${stockRowHtml(s, { open: i === 0 })}</li>`).join('')}</ul></details>`;
 }
 
+const phone = () => matchMedia('(max-width: 760px)').matches;
+const contribPart = (a, n) => `${contribHtml(a, { n })}
+        <p class="small muted">Gewicht im Index mal Veränderung. Antippen öffnet die Kursursachen.</p>`;
+const readHtml = '<p class="small muted">In Prozentpunkten (Pp.) der Indexbewegung. Kursiv: Teile ohne neue Meldung – „der ganze Markt bewegt sich mit“ heißt, fast alle Aktien laufen gemeinsam; „alle Firmen einer Branche“, eine Branche bewegt sich geschlossen; der Rest ist Kaufen und Verkaufen ohne neue Nachricht.</p>';
 /** Vollständige Karte (Mein Tag, Fenster aus dem Handel) */
 export function whyCardHtml(a, { compact = false } = {}) {
   const head = `<h3 class="td-gh mw-h">Warum bewegt sich der Markt heute? ${help('Aktienindex', 'Leitindex')}</h3>`;
@@ -57,9 +61,8 @@ export function whyCardHtml(a, { compact = false } = {}) {
     ${textHtml(a)}
     <div class="mw-cols">
       <div><h4 class="mw-sh">Was bewegt den ${esc(a.index.name)}? ${helpQ('Handel ohne Nachricht')}</h4>${driversHtml(a, { plain: true })}
-        <p class="small muted">In Prozentpunkten (Pp.) der Indexbewegung. Kursiv: Teile ohne neue Meldung – „der ganze Markt bewegt sich mit“ heißt, fast alle Aktien laufen gemeinsam; „alle Firmen einer Branche“, eine Branche bewegt sich geschlossen; der Rest ist Kaufen und Verkaufen ohne neue Nachricht.</p></div>
-      <div><h4 class="mw-sh">Stärkste Beiträge</h4>${contribHtml(a, { n: compact ? 4 : 6 })}
-        <p class="small muted">Gewicht im Index mal Veränderung. Antippen öffnet die Kursursachen.</p></div>
+        ${compact ? `<details class="mw-read" data-k="lesen"><summary class="small muted">In Prozentpunkten – so liest du die Zeilen</summary>${readHtml}</details>` : readHtml}</div>
+      ${compact ? `<details class="mw-fold mw-contrib" data-k="contrib"${phone() ? '' : ' open'}><summary>Stärkste Beiträge</summary>${contribPart(a, 4)}</details>` : `<div><h4 class="mw-sh">Stärkste Beiträge</h4>${contribPart(a, 6)}</div>`}
     </div>
     <details class="mw-fold" data-k="tl" ${compact ? '' : 'open'}><summary>Zeitleiste des Tages – Meldung antippen zeigt, wie sie wirkt</summary><div class="mw-tlw" data-mw-tl>${timelineHtml(tl, { sel })}</div><div class="mw-mkd-slot" data-mw-mkd>${sel >= 0 ? markerDetail(a, sel) : ''}</div></details>
     ${mineHtml(a)}
@@ -89,16 +92,27 @@ let opened = null;   // aufgeklappte Abschnitte der Karte auf „Mein Tag“ (bl
 const keyOf = (d, k) => d.dataset.k ?? `#${k}`;
 const openMap = (el) => new Map([...el.querySelectorAll('details')].map((d, k) => [keyOf(d, k), d.open]));
 function swap(el, html) {
-  const open = el.querySelector('details') ? openMap(el) : opened;
+  if (el._mwHtml === html) return;   // nichts geändert: DOM in Ruhe lassen
+  const first = !el._mwHtml;
+  el._mwHtml = html;
+  if (!first && el.querySelector('details')) {
+    // Nur Geändertes nachziehen. Wechselt die Reihenfolge der Depotwerte, gehört ein Abschnitt danach zu einem anderen Wert:
+    // aufgeklappt bleibt, was der Schlüssel (data-k) sagt; neue Schlüssel nehmen die Vorgabe
+    const open = openMap(el);
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    const want = [...t.content.querySelectorAll('details')].map((d, k) => open.get(keyOf(d, k)) ?? d.open);
+    morph(el, t.content);
+    el.querySelectorAll('details').forEach((d, k) => { if (d.open !== want[k]) d.open = want[k]; });
+    return;
+  }
   el.innerHTML = html;
-  if (open?.size) el.querySelectorAll('details').forEach((d, k) => { const v = open.get(keyOf(d, k)); if (v !== undefined) d.open = v; });
+  if (opened?.size) el.querySelectorAll('details').forEach((d, k) => { const v = opened.get(keyOf(d, k)); if (v !== undefined) d.open = v; });
 }
 
-/** Mein Tag: Platz vor der Marktkarte anlegen (today.js baut den Bereich bei jedem render() neu) */
-export function mountWhyCard(mapEl) {
-  if (!mapEl?.parentNode) return;
-  let el = document.getElementById('tdWhy');
-  if (!el) { el = document.createElement('div'); el.id = 'tdWhy'; mapEl.parentNode.insertBefore(el, mapEl); }
+/** Mein Tag: Platz anlegen (Ende der Seite); neu gezeichnet wird nur, wenn sich die Analyse geändert hat */
+export function mountWhyCard(el) {
+  if (!el) return;
   swap(el, whyCardHtml(data, { compact: true }));
   loadWhy().then((a) => { const x = document.getElementById('tdWhy'); if (x && a) swap(x, whyCardHtml(a, { compact: true })); });
 }

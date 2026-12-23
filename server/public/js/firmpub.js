@@ -131,7 +131,7 @@ export function firmPubHtml(f, sym) {
   if (!f) return '';
   const listed = f.status === 'listed';
   const ended = f.ended ? `<p class="note small">Die Firma ist beendet.</p>` : '';
-  const note = !listed && f.status !== 'closed' ? `<p class="fpb-note" role="note">${icon('info', { size: 16 })} <span><b>Noch nicht börsennotiert.</b> ${f.status === 'ipo' && f.head?.ipo ? `Die Zeichnung läuft: Preisspanne ${num(f.head.ipo.lo)}–${num(f.head.ipo.hi)} € (unter „Termine → Börsengänge“).` : 'Die Aktie lässt sich noch nicht handeln; Startups veröffentlichen nur Umsatz, Eigenkapital und Bonität.'}</span></p>` : '';
+  const note = !listed && f.status !== 'closed' ? `<p class="fpb-note" role="note">${icon('info', { size: 16 })} <span><b>Noch nicht börsennotiert.</b> ${f.status === 'ipo' && f.head?.ipo ? `Die Zeichnung läuft: Preisspanne ${num(f.head.ipo.lo)}–${num(f.head.ipo.hi)} € (unter „Termine → Börsengänge“).` : 'Die Aktie lässt sich noch nicht handeln; nicht notierte Firmen veröffentlichen nur Umsatz, Eigenkapital und Bonität.'}</span></p>` : '';
   return `<article class="fpb${listed ? ' listed' : ' startup'}" id="fpb-${esc(sym)}" aria-label="${esc(`Spielerfirma ${f.name}`)}">
     ${headHtml(f, sym)}${ended}${note}
     ${f.status !== 'closed' ? hqFigHtml({ sym, name: f.name, sector: f.head?.sector, hq: f.head?.hq, mark: f.head?.mark ?? null, tier: f.growth?.tier ?? 0, status: f.status, employees: f.head?.employees ?? 0, w10: !!f.growth?.w10, player: true, sites: f.ctl?.sites ?? [], build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long ?? []).some((x) => x.status === 'laeuft'), cls: 'hq-pub' }) : ''}

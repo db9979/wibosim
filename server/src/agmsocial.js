@@ -26,7 +26,7 @@
 //    Sonst wird die Kaution nach der Versammlung freigegeben. Pakte sehen nur Mitglieder; öffentlich nur „Stimmpakt mit
 //    X % der Stimmen“ ab agmPactDisclosePct %.
 import { LINK_RE } from './messages.js';
-import { clamp, cleanText, fmt, r2, uid } from './util.js';
+import { clamp, cleanText, fmt, r2, uid, plural } from './util.js';
 import { KINDS as STRAT_KINDS } from './npcstrat.js';
 
 export const AVW = 'Aktionärsvereinigung Wiborien';
@@ -542,7 +542,7 @@ export function pactOp(A, p, o = {}) {
     for (const n of (Array.isArray(o.invite) ? o.invite : String(o.invite ?? '').split(/[,;]/)).map((y) => String(y).trim()).filter(Boolean).slice(0, MAX_INVITES)) {
       try { invite(A, x, p, n); } catch { /* Name unbekannt: übergehen */ }
     }
-    g.notify(p.id, { kind: 'agm', title: `Stimmpakt gegründet: ${m.name}`, text: `${it.title}: ${CHOICE[choice]} mit ${x.members[0].qty} Stimmen, Kaution ${fmt(k)} € (Kaufkraft reserviert bis nach der Versammlung).`, action: { view: 'termine' } });
+    g.notify(p.id, { kind: 'agm', title: `Stimmpakt gegründet: ${m.name}`, text: `${it.title}: ${CHOICE[choice]} mit ${x.members[0].qty} ${plural(x.members[0].qty, 'Stimme', 'Stimmen')}, Kaution ${fmt(k)} € (Kaufkraft reserviert bis nach der Versammlung).`, action: { view: 'termine' } });
   } else {
     const x = st.pacts.find((y) => y.id === String(o.pact ?? ''));
     if (!x || !live(A, x)) throw new Error('Unbekannter oder beendeter Stimmpakt');

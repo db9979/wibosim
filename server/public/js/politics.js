@@ -1,6 +1,7 @@
 // Politik in Wiborien: Gesetzgebung (Verfahren mit Lesung, Ausschuss, Abstimmung, Länderkammer, Gericht),
 // Spielervorlagen mit Mitzeichnern, Parteien & Wahl (Sitze, Koalition, Umfragen, Stimmzettel, Parteigründung,
 // Ämter, Misstrauensvotum) sowie Haushalt & Lobbyregister.
+import { fitTabs, tabsToTop } from './tabscroll.js';   // aktiver Reiter immer sichtbar
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, gl, ask } from './ui.js';
@@ -8,7 +9,7 @@ import { renderComments } from './social.js';
 import { paint, lineChart } from './charts.js';
 import { seatsHtml, voteHemiHtml } from './viz/parliament.js';   // Halbrund (SVG): Sitze und laufende Abstimmung
 import { nightHtml, armNight, initElection } from './viz/election.js';   // Wahlabend: Hochrechnung, Gewinne/Verluste, Koalitionsrechner
-import { esc, $, int, num, eur, pct, frac, arrow, countdown, now, when, patch, player, meter, store } from './util.js';
+import { esc, $, int, num, eur, pct, frac, arrow, countdown, now, when, patch, player, meter, store, plural } from './util.js';
 import { icon } from './icons.js';
 import { dayLbl, dayAxis, dayHover, dayTs } from './days.js';
 import { partyLogo } from './art/partylogo.js';   // Parteilogos (eigene Bildmarken)
@@ -162,7 +163,7 @@ function skeleton() {
         <div class="grid2">${card(gl('Lobbyregister'), 'plLobby', 'flush')}${card('Spenden', 'plDonate')}</div>
         ${card(gl('Länderkammer'), 'plChamber')}`,
   }[tab];
-  el.innerHTML = `<div class="page pl">
+  el.innerHTML = `<div class="page pl pl-on-${tab}">
     <div class="pl-head" id="plHead" aria-label="Politik auf einen Blick"></div>
     <div class="tabs pol-tabs" role="tablist" aria-label="Politik">${Object.entries(TABS).map(([k, v]) => `<button type="button" role="tab" data-act="polSub" data-tab="${k}" aria-selected="${k === tab}">${esc(v)}${k === 'vorlagen' ? unlTabLockHtml('politics') : ''}</button>`).join('')}</div>
     <div class="pol-body" role="tabpanel" aria-label="${esc(TABS[tab])}">${body}</div></div>`;
@@ -172,6 +173,7 @@ function render() {
   if (S.view !== 'parlament') return;
   skeleton();
   renderHead();
+  fitTabs($('#v-parlament .pol-tabs'));
   if (tab === 'gesetz') renderGesetz();
   else if (tab === 'volk') renderVolk();
   else if (tab === 'vorlagen') renderVorlagen();
@@ -307,7 +309,7 @@ function voteHtml(pa) {
         ${pa.secret ? '<p class="small"><b>Zwischenstand verborgen</b> – verdeckte Schlussphase.</p>'
           : `<div class="votebar" role="img" aria-label="${int(pa.yes)} Ja, ${int(pa.no)} Nein"><div style="width:${total ? (pa.yes / total) * 100 : 50}%"></div></div>
              <p class="small"><span class="up">▲ Ja ${int(pa.yes)}</span> · <span class="down">▼ Nein ${int(pa.no)}</span></p>`}
-        <span class="muted small">${int(pa.voters)} Stimmen · Gewicht ${frac(pa.weight, 0)} <span title="Das Gewicht wächst stetig mit der Zahl der Stimmen (höchstens 40 %); der Markt bewertet den Zwischenstand gebündelt, höchstens alle 15 Handelsminuten neu.">(stetig)</span></span>
+        <span class="muted small">${int(pa.voters)} ${plural(pa.voters, 'Stimme', 'Stimmen')} · Gewicht ${frac(pa.weight, 0)} <span title="Das Gewicht wächst stetig mit der Zahl der Stimmen (höchstens 40 %); der Markt bewertet den Zwischenstand gebündelt, höchstens alle 15 Handelsminuten neu.">(stetig)</span></span>
       </div>
     </div>
     ${voteHemiHtml(pa, S.government)}
@@ -516,7 +518,7 @@ function noConfHtml(gv) {
   const nc = gv.noConfidence;
   if (!nc) return '';
   return `<div class="card nc-card"><h2 class="card-h"><span>${gl('Misstrauensvotum')} läuft</span> <span class="cd" data-until="${nc.endsAt}">${countdown(nc.endsAt - now())}</span></h2><div class="body">
-    <p><b>${esc((nc.alt ?? []).join('/'))}</b> wollen die Regierung ablösen. ${int(nc.voters)} Spielerstimmen bisher.</p>
+    <p><b>${esc((nc.alt ?? []).join('/'))}</b> wollen die Regierung ablösen. ${int(nc.voters)} ${plural(nc.voters, 'Spielerstimme', 'Spielerstimmen')} bisher.</p>
     ${noConfSpeechesHtml(nc)}
     ${loggedIn() ? `<div class="vote-btns" role="group" aria-label="Misstrauensvotum">
       <button type="button" class="btn buy" data-act="ncVote" data-yes="1" aria-pressed="${nc.myVote === true}">${nc.myVote === true ? '✓ ' : ''}Ja – neue Regierung</button>
@@ -701,7 +703,8 @@ async function onClick(e) {
     setPolTab(a.dataset.tab); render();
     const to = a.dataset.anchor && document.getElementById(a.dataset.anchor);
     if (to) (to.closest('.card') ?? to).scrollIntoView({ block: 'start', behavior: 'smooth' });
-    else if (!a.classList.contains('pl-k')) $('#v-parlament .pol-tabs [aria-selected="true"]')?.focus();
+    else if (!a.classList.contains('pl-k')) $('#v-parlament .pol-tabs [aria-selected="true"]')?.focus({ preventScroll: true });
+    if (!to) tabsToTop($('#v-parlament .pol-tabs'));
     refresh(); return;
   }
   if (k === 'plMore') { const key = a.dataset.k; if (moreOpen.has(key)) moreOpen.delete(key); else moreOpen.add(key); render(); return; }

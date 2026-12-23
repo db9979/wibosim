@@ -8,10 +8,11 @@
 // Technik: Neuzeichnen per Abgleich (patch … {morph}) mit festen Karten-ids – keine Sprünge, keine verlorenen Eingaben.
 // Laden: schlanke Ansicht ({lite, rev}: unverändert → nur {same}), Kataloge einmal je Sitzung (firmCatalog), Anstoß per
 // Server-Nachricht „firmRev“ bzw. neuer Firmenmeldung im Posteingang; nur eine Anfrage gleichzeitig.
+import { fitTabs } from './tabscroll.js';   // aktiver Reiter immer sichtbar
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, ask } from './ui.js';
-import { esc, $, int, num, patch, player, store, date } from './util.js';
+import { esc, $, int, num, patch, player, store, date, plural } from './util.js';
 import { logo, markSvg, noteMark } from './logos.js';
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
@@ -157,7 +158,7 @@ function previewFound() {
   if (lev && $('#ffPrice')) lev.innerHTML = leverPreview({ price: $('#ffPrice').value, invest: $('#ffInvest').value, focus: $('#ffFocus').value, debt: $('#ffDebt').value }, v.catalog);
   box.innerHTML = `<div class="firm-prev-card">${markTile('NEU', name, { mark, sector: sec?.id }, 48)}<div><b>${esc(`${name} ${legal}`)}</b><small class="muted">${esc(sec?.name ?? '')} · Sitz ${esc($('#ffHq')?.value ?? '')}${$('#ffRegion') ? ` · Hauptstandort ${esc($('#ffRegion').selectedOptions[0]?.textContent ?? '')}` : ''}</small><small>${esc($('#ffDesc')?.value.trim() ?? '')}</small></div></div>`;
 }
-/** Teaser für Spieler ohne Firma: Spielerfirmen und Rangliste stehen unter „Aufgaben, Ligen & Ranglisten“ */
+/** Teaser für Spieler ohne Firma: Spielerfirmen und Rangliste stehen unter „Aufgaben & Ligen“ */
 function teaserHtml(v) {
   const L = v.firms ?? [];
   return `<section class="card firm-teaser" id="firmTeaser"><div class="body"><div class="firm-teaser-row">${L.slice(0, 5).map((x) => `<button type="button" class="firm-teaser-b" data-act="firmPub" data-sym="${esc(x.symbol)}" aria-label="${esc(`${x.name}: öffentliche Ansicht`)}" title="${esc(x.name)}">${markTile(x.symbol, x.name, { mark: x.mark, sector: x.sector }, 28)}</button>`).join('')}</div>
@@ -213,13 +214,20 @@ function kpisHtml(f) {
         <div class="fm-next-t"><small>Jetzt entscheiden</small><b>Gerade wartet keine Entscheidung auf dich.</b><span>Nächste Quartalszahlen ${f.nextReportIn != null ? inDays(f.nextReportIn) : 'nach dem Quartal'}.</span></div></div>`;
   return `<section class="fm-head" id="firmKpis" aria-label="Firma auf einen Blick">${next}
     <div class="fm-kpis">
-      ${kpi('Dein Beteiligungswert', nb(dep(f.mine?.value)), nb(`${myPct(f) != null && f.scale ? `Anteil ${pct1(myPct(f))} = ${mio((f.mine?.value ?? 0) * f.scale)} im Firmenmaßstab ≙ ${dep(f.mine?.value)} · ` : ''}Einlage ${dep(f.mine?.paid)}${f.mine?.divs ? ` · Dividenden erhalten ${dep(f.mine.divs)}` : ''}`) + (f.mine?.soft ? `<em class="fm-soft" id="firmSoftKpi">${esc(softNote(f.mine.soft, { short: true }))}</em>` : ''))}
+      ${kpi('Dein Beteiligungswert', nb(dep(f.mine?.value)), nb([myPct(f) != null ? `Anteil ${pct1(myPct(f))}` : '', `Einlage ${dep(f.mine?.paid)}`].filter(Boolean).join(' · ')))}
       ${listed ? kpi('Kurs', `${num(li.last)} €`, `Ausgabe ${num(li.ipoPrice)} € · Börsenwert ${mio(li.mcap)}`) : kpi('Buchwert je Aktie', `${num(f.valuation?.bps)} €`, `innerer Wert ${num(f.valuation?.fv)} €${f.mine?.soft ? ` · Anteilswert ${num(f.mine.soft.ps)} €` : ''}`)}
       ${kpi(`${LBL.rep}${a ? ` ${a.label}` : ''}`, a ? mio(a.profit) : '–', a ? [b ? trend(a.profit, b.profit) : '', `bereinigt ${mio(a.op)}`].filter(Boolean).join(' · ') : 'nach Steuern, mit Sondereffekten')}
       ${kpi(LBL.rev, a?.revenue != null ? `${num(a.revenue, 1)} Mio. €` : '–', rev)}
       ${kpi('Kasse', mio(f.balance?.cash), [cash?.since != null ? trend(cash.now, cash.since) : '', liqLine(f)].filter(Boolean).join(' · '))}
       ${kpi('Bonität', esc(f.rating ?? '–'), `${esc(f.outlook ?? '')}${f.employees != null ? `${f.outlook ? ' · ' : ''}${int(f.employees)} Mitarbeitende` : ''}`)}
-    </div></section>`;
+    </div>${stakeLine(f)}</section>`;
+}
+/** Zeile unter den Kennzahlen: Anteil im Firmenmaßstab, Dividenden und eine noch verteilte Wertminderung (die Karte bleibt so hoch wie ihre Nachbarn) */
+function stakeLine(f) {
+  const nb = (t) => t.replace(/Depot-€/g, 'Depot\u2011€');
+  const x = [myPct(f) != null && f.scale ? `Beteiligungswert im Firmenmaßstab ${mio((f.mine?.value ?? 0) * f.scale)}` : '', f.mine?.divs ? `Dividenden erhalten ${dep(f.mine.divs)}` : ''].filter(Boolean).join(' · ');
+  const soft = f.mine?.soft ? `<span class="fm-soft" id="firmSoftKpi">${esc(softNote(f.mine.soft, { short: true }))}</span>` : '';
+  return x || soft ? `<p class="fm-line muted small">${[nb(x), soft].filter(Boolean).join('. ')}</p>` : '';
 }
 /** Liquidität in einem Halbsatz (Kennzahl „Kasse“ im Cockpit): Stufe 5 mit Reserve, sonst Nettokasse bzw. Nettoschulden */
 const LIQ_KPI = { ok: ['gesichert', 'up'], knapp: ['knapp', 'down'], luecke: ['Kreditlinie überzogen', 'down'] };
@@ -585,7 +593,7 @@ function marketGlanceHtml(f) {
   const k = (label, val, small) => `<div><small>${esc(label)}</small><b>${val}</b><small>${small}</small></div>`;
   return card('firmMarketGlance', 'Kapitalmarkt auf einen Blick', `<div class="kpis firm-kpis">
     ${k('Handelsfenster', w.open ? '<span class="up">offen</span>' : 'geschlossen', w.open ? `noch ${int(Math.max(0, (w.max ?? 0) - (w.used ?? 0)))} Stück` : esc(w.why ?? 'öffnet nach den nächsten Zahlen'))}
-    ${k('Haltefrist', lock ? `bis ${esc(dayLbl(li.lockUntil, { year: false }))}` : 'abgelaufen', lock ? `noch ${int(li.lockUntil - day)} Handelstage` : 'Eigengeschäfte im Fenster möglich')}
+    ${k('Haltefrist', lock ? `bis ${esc(dayLbl(li.lockUntil, { year: false }))}` : 'abgelaufen', lock ? `noch ${int(li.lockUntil - day)} ${plural(li.lockUntil - day, 'Handelstag', 'Handelstage')}` : 'Eigengeschäfte im Fenster möglich')}
     ${k('Ad-hoc-Kontingent', `${int(g.adhocLeft ?? 0)} frei`, 'Meldungen in diesem Quartal')}
     ${k('Hauptversammlung', g.agmOpen ? '<span class="up">läuft</span>' : agm ? esc(dayLbl(agm.day, { year: false })) : g.agmHeld ? 'getagt' : 'noch offen', agm ? inDays(agm.in) : g.agmHeld ? 'in dieser Saison' : 'Termin setzt die Börse')}
     ${k('Analysten', top ? esc(top) : '–', cov.length ? `${int(cov.length)} ${cov.length === 1 ? 'Haus' : 'Häuser'} · Kursziel Ø ${num(cov.reduce((a, x) => a + x.target, 0) / cov.length)} €` : 'nach den nächsten Zahlen')}
@@ -690,6 +698,7 @@ function render(force = false) {
   const keep = new Map();
   for (const id of el._dirty ?? []) { const i = el.querySelector(`#${CSS.escape(id)}`); if (i) keep.set(id, i.value); }
   patch(el, html, { morph: true });
+  fitTabs(...el.querySelectorAll('.firm-tabs, .firm-subtabs'));
   if (f) depthAfter(f);
   for (const [id, val] of keep) { const i = el.querySelector(`#${CSS.escape(id)}`); if (i && id !== 'ffSector' && !i.disabled && i.value !== val) i.value = val; }
   draftRestore(el);

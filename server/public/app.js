@@ -37,6 +37,7 @@ import { initCoach } from './js/coach.js';
 import { initTextRate } from './js/textrate.js';
 import { initInvite, inviteLanding } from './js/invite.js';
 import { icon, NAV_ICONS } from './js/icons.js';
+import { avatar } from './js/avatar.js';
 import { setLogoSource } from './js/logos.js';
 import { initDerivs } from './js/derivs.js';
 import { initTicker } from './js/newsticker.js';
@@ -130,14 +131,14 @@ function go(view, opt = {}) {
 const VHEAD = {
   depot: ['briefcase', 'Depot', 'Positionen, Orders, Steuern und Erträge auf einen Blick'],
   termine: ['calendar', 'Termine & Briefing', 'Was heute und am nächsten Handelstag wichtig wird'],
-  parlament: ['parliament', 'Politik & Parlament', 'Gesetze bewegen Kurse – stimme mit ab und bring Vorlagen ein'],
-  battles: ['swords', 'Battles & Turniere', 'Miss dich im direkten Duell mit anderen Spielern'],
+  parlament: ['parliament', 'Politik', 'Gesetze bewegen Kurse – stimme mit ab und bring Vorlagen ein'],
+  battles: ['swords', 'Battles', 'Duelle und Turniere: Miss dich direkt mit anderen Spielern'],
   clans: ['clan', 'Clans & Fonds', 'Gemeinsam anlegen: Clan gründen, Fonds verwalten'],
   gruender: ['rocket', 'Meine Firma', 'Eigene Firma gründen, führen und an die Börse bringen'],
-  fortschritt: ['trophy', 'Aufgaben, Ligen & Ranglisten', 'Sammle Erfahrung, steig in der Liga auf, hol dir Erfolge'],
-  community: ['users', 'Freunde & Community', 'Folge Spielern, lade Freunde ein, schreib dich mit ihnen'],
-  news: ['news', 'Nachrichten & Konjunktur', 'Meldungen, Ereignisse und die Wirtschaftslage in Wiborien'],
-  hilfe: ['book', 'Handbuch & Begriffe', 'Alles rund ums Spiel verständlich erklärt'],
+  fortschritt: ['trophy', 'Aufgaben & Ligen', 'Sammle Erfahrung, steig in der Liga auf, hol dir Erfolge'],
+  community: ['users', 'Community', 'Folge Spielern, lade Freunde ein, schreib dich mit ihnen'],
+  news: ['news', 'Nachrichten', 'Meldungen, Ereignisse und die Wirtschaftslage in Wiborien'],
+  hilfe: ['book', 'Hilfe', 'Handbuch und Begriffe: alles rund ums Spiel verständlich erklärt'],
 };
 let vheadView = '';
 function renderVhead(view) {
@@ -154,11 +155,11 @@ function renderVhead(view) {
 function renderMore() {
   // Symbole aus dem eigenen Satz (js/icons.js, NAV_ICONS) – dieselben wie in der Leiste am Rechner
   const items = [
-    ['termine', 'Termine & Morgenbriefing', 'Kalender, Briefing, Tippspiel'], ['parlament', 'Politik & Parlament', 'Gesetze, Wahlen, Stimmung'],
-    ['battles', 'Battles & Turniere', 'Duelle gegen Mitspieler'], ['clans', 'Clans & Fonds', 'Gemeinsam anlegen'],
+    ['termine', 'Termine & Briefing', 'Kalender, Briefing, Tippspiel'], ['parlament', 'Politik', 'Gesetze, Wahlen, Stimmung'],
+    ['battles', 'Battles', 'Duelle und Turniere'], ['clans', 'Clans & Fonds', 'Gemeinsam anlegen'],
     ['gruender', 'Meine Firma', 'Gründen, führen, Börsengang'],
-    ['fortschritt', 'Aufgaben, Ligen & Ranglisten', 'XP, Ligen, Bestenlisten'], ['community', 'Freunde & Community', 'Folgen, Profile, Aktivität'],
-    ['news', 'Nachrichten & Konjunktur', 'Meldungen und Wirtschaftslage'], ['hilfe', 'Handbuch & Begriffe', 'Alles verständlich erklärt'],
+    ['fortschritt', 'Aufgaben & Ligen', 'XP, Ligen, Bestenlisten'], ['community', 'Community', 'Freunde, Profile, Aktivität'],
+    ['news', 'Nachrichten', 'Meldungen und Wirtschaftslage'], ['hilfe', 'Hilfe', 'Handbuch und Begriffe'],
   ].map(([v, t, sub]) => [v, NAV_ICONS[v], t, sub]);
   const n = (S.inbox.unread ?? 0) + (S.dms?.unread ?? 0);
   const tile = (attrs, a, t, sub, cls = '') => `<button type="button" class="more-item${cls}" ${attrs}><span class="more-icw">${icon(a, { cls: 'more-ic' })}</span><span class="more-t">${t}</span>${sub ? `<small class="more-sub">${sub}</small>` : ''}</button>`;
@@ -189,7 +190,7 @@ function renderHeader() {
   const idx = m.index;
   $('#hIndex').innerHTML = `${num(idx.value, 0)} ${chg(idx.change)}`;
   const th = m.season?.theme;   // Saisonthema (firmgrowth.js)
-  setText($('#seasonLbl'), `Saison ${m.season?.n ?? ''}${th?.now ? ` · ${th.now.title}` : ''}`);
+  patch($('#seasonLbl'), `Saison ${esc(m.season?.n ?? '')}${th?.now ? `<span class="sl-t"> · ${esc(th.now.title)}</span>` : ''}`);
   const stip = th?.now ? `Saisonthema ${th.now.title}: Rückenwind für ${th.now.sectors.join(' und ')}${th.next ? ` · nächste Saison: ${th.next.title}` : ''}` : '';
   if ($('#seasonStat') && $('#seasonStat').title !== stip) $('#seasonStat').title = stip;
   $('#repSeason').hidden = !m.reportingSeason;
@@ -299,7 +300,9 @@ function tickClock() {
 
 function renderUser() {
   const p = S.profile;
-  setText($('#userBtn'), p ? p.name : 'Anmelden');
+  // Am Handy zeigt der Knopf nur das Bild (Stylesheet), damit ein langer Name den Kopf nicht umbricht
+  patch($('#userBtn'), p ? `<span class="ub-n">${esc(p.name)}</span><span class="ub-a">${avatar(p.name, { size: 32 })}</span>` : 'Anmelden');
+  $('#userBtn').classList.toggle('has-av', !!p);
   $('#userBtn').setAttribute('aria-label', p ? `Profil und Einstellungen von ${p.name}` : 'Anmelden oder registrieren');
   $('#bellBtn').hidden = !p;
   $('#eqBtn').hidden = !p || !S.portfolio;
@@ -477,6 +480,8 @@ async function main() {
   // Kopfhöhe als CSS-Variable: Sprungziele (Reiter, Termine) landen nicht unter dem klebenden Kopf
   const hdr = $('header.top');
   const nav = $('#mainnav');
+  // Beim Laden hält style.css (html:not(.is-loaded)) den Platz für Kopf, Laufband und Aktienkopf frei, damit die Seite nicht springt
+  setTimeout(() => document.documentElement.classList.add('is-loaded'), getToken() ? 6000 : 0);
   const measureTop = () => {
     const h = hdr?.offsetHeight ?? 56;
     const ns = nav ? getComputedStyle(nav) : null;

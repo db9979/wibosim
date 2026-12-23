@@ -241,7 +241,7 @@ function agentKeysHtml() {
     <td data-l="Umfang"><span class="badge-s ${x.scope === 'trade' ? 'halt' : ''}">${esc(x.scopeLabel)}</span></td>
     <td class="small" data-l="Zuletzt benutzt">${x.lastUsed ? ago(x.lastUsed) : 'nie'}</td><td class="num" data-l="Aufrufe">${int(x.calls)}</td><td class="num" data-l="Orders">${int(x.orders)}</td><td class="num" data-l="Sitzungen">${int(x.sessions)}</td>
     <td class="ad-wide"><button type="button" class="btn sell small" data-a="keyRevoke" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-player="${esc(x.player)}">Widerrufen</button></td></tr>`).join('');
-  return `<div class="card" id="agentKeysAdmin"><h2 class="card-h">${icon('chip')} KI-Agenten (MCP) ${state}</h2><div class="body">
+  return `<div class="card" id="agentKeysAdmin"><h2 class="card-h"><span class="ch-t">${icon('chip')} KI-Agenten (MCP)</span> ${state}</h2><div class="body">
     ${fold('keysHelp', 'Wie Agenten-Schlüssel funktionieren', `<p class="small">Spieler können im Profil Zugangsschlüssel für KI-Agenten erzeugen (Endpunkt <code>/mcp</code>). Je Schlüssel höchstens <b>${int(k.rateLimit)}</b> Aufrufe und <b>${int(k.orderLimit)}</b> Orders pro Minute;
       erlaubte Browser-Origins: ${k.origins.length ? k.origins.map((o) => `<code>${esc(o)}</code>`).join(', ') : 'keine (nur Programme und Kommandozeile)'} (${goSet('safety', 'Einstellungen → KI-Agenten')}).
       MCP-Aufrufe bekommen keine Bot-Punkte und keine Menschen-Bestätigung – sie sind erklärte Automatisierung und in der Rangliste als „Agent“ gekennzeichnet. Jede Order über MCP steht im Protokoll.</p>`)}

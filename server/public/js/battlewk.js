@@ -60,7 +60,7 @@ export function wkFormHtml(bt) {
       return `<tr><td>${tag(x.symbol)}<small class="block muted">${esc(x.name)}</small></td><td class="num">${num(x.ref)}</td><td class="num">${input}</td>${opp ? `<td class="num">${oppTip}</td>` : ''}${x.open ? `<td class="num"><b>${num(x.open)}</b></td>` : ''}</tr>`;
     }).join('');
     const hasOpen = w.tip.some((x) => x.open);
-    return `<div class="card"><h2 class="card-h">${icon('calendar')} Montags-Tipp: Eröffnungskurse</h2><div class="body">${head}
+    return `<div class="card"><h2 class="card-h"><span class="ch-t">${icon('calendar')} Montags-Tipp: Eröffnungskurse</span></h2><div class="body">${head}
       <form id="wkForm" data-kind="tip"><div class="scroll-x"><table><thead><tr><th>Aktie</th><th class="num">Letzter Schluss</th><th class="num">Dein Tipp (€)</th>${opp ? `<th class="num">${esc(oppName)}</th>` : ''}${hasOpen ? '<th class="num">Eröffnung</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>
       ${w.locked ? '' : '<div class="row-actions"><button type="submit" class="btn">Tipps speichern</button></div>'}</form>
       <p class="muted small">Gewertet wird die mittlere Abweichung deiner Tipps vom Eröffnungskurs nach der Eröffnungsauktion – weniger ist besser. Ein fehlender Tipp zählt mit ${int(w.miss)} % Abweichung.${bt.bot ? ' Der Index-Bot tippt „unverändert“ (letzter Schluss).' : ''}</p></div></div>`;
@@ -84,7 +84,7 @@ export function wkFormHtml(bt) {
       <div class="scroll-x"><table class="wk-pf"><thead><tr><th>Aktie</th><th class="num">Gewicht (%)</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
       <p class="small" id="wkSum" aria-live="polite"></p>
       <div class="row-actions"><button type="submit" class="btn">Portfolio speichern</button></div></form>`;
-  return `<div class="card"><h2 class="card-h">${icon('briefcase')} Wochenend-Portfolio</h2><div class="body">${head}${body}
+  return `<div class="card"><h2 class="card-h"><span class="ch-t">${icon('briefcase')} Wochenend-Portfolio</span></h2><div class="body">${head}${body}
     <p class="muted small">Bis zu ${int(w.pfMax)} Aktien, ganze Prozent, zusammen höchstens 100 % – der Rest bleibt Bargeld (0 %). Gewertet wird die Entwicklung vom Abgabeschluss bis ${when(w.evalAt)}: Nachrichten vom Wochenende wirken erst am Handelstag auf die Kurse.${bt.bot ? ' Der Index-Bot hält den WIBO-10.' : ''}</p></div></div>`;
 }
 

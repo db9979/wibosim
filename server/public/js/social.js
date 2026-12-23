@@ -191,7 +191,7 @@ function communityHeadHtml(fr) {
   const iv = S.interviews ?? [];
   const k = [
     cmKpi('Freunde', int(fr.length), fr.length ? `${int(online.length)} online${fr.some((f) => f.inBattle) ? ` · ${int(fr.filter((f) => f.inBattle).length)} im Battle` : ''}` : 'du folgst noch niemandem', 'cmFriends'),
-    cmKpi('Posteingang', unread ? `${int(unread)} <small>ungelesen</small>` : 'alles gelesen', `${int((S.inbox?.items ?? []).filter((i) => !i.arch).length)} Meldungen`, 'cmInbox', unread > 0),
+    cmKpi('Posteingang', unread ? `${int(unread)} <small>ungelesen</small>` : 'alles gelesen', ((n) => `${int(n)} ${plural(n, 'Meldung', 'Meldungen')}`)((S.inbox?.items ?? []).filter((i) => !i.arch).length), 'cmInbox', unread > 0),
   ];
   if (inv) k.push(cmKpi('Eingeladen', `${int(inv.counts?.registered ?? 0)} <small>dabei</small>`, `${int(inv.counts?.sent ?? 0)} verschickt · ${int(inv.counts?.active ?? 0)} aktiv`, 'cmInvite'));
   k.push(cmKpi('Interviews', int(iv.length), iv.length ? 'vom Parkett' : 'noch keine', 'cmInterviews'));

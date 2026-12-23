@@ -3,6 +3,7 @@
 // Testversand, Vorschau als PDF, Handbuch senden, Entkoppeln. Dazu der Knopf „Auf reMarkable senden“ (Analystenmappe) für
 // die Wertpapier-Seite (rmSendBtn).
 // Server: src/remarkable/service.js, src/routes/remarkable.js. Das Token der reMarkable-Cloud sieht der Browser nie.
+import { S, changed } from './state.js';
 import { api } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, ago } from './util.js';
@@ -24,6 +25,8 @@ const previewHtml = () => `<div class="inline-form rm-preview"><label class="sr"
   <select id="rmPrevKind">${PREVIEW.map((k) => `<option value="${k}">${esc(KIND[k])}</option>`).join('')}</select>
   <button type="button" class="btn ghost small" data-rm="preview">${icon('doc')} Vorschau öffnen</button></div>`;
 
+/** Kopplung im Profil nachführen: Der Knopf „Auf reMarkable senden“ erscheint nur mit gekoppeltem Gerät */
+function setPaired(on) { if (S.profile && !!S.profile.rmPaired !== on) { S.profile = { ...S.profile, rmPaired: on }; changed('profile'); } }
 let sendBound = false;
 /** Knopf „Auf reMarkable senden“ für die Wertpapier-Seite (Analystenmappe der Aktie; zählt zur Tagesgrenze) */
 export function rmSendBtn(sym) {
@@ -155,7 +158,7 @@ export function bindRemarkable(root) {
       const code = String($('#rmCode', box)?.value ?? '').trim().toLowerCase();
       if (!/^[a-z0-9]{8}$/.test(code)) { toast('Der Einmalcode hat 8 Zeichen (Buchstaben und Ziffern).', 'warn'); return; }
       b.disabled = true;
-      try { st = await api('/api/remarkable/pair', { method: 'POST', body: { code } }); render(); toast('reMarkable gekoppelt.', 'ok'); } catch (ex) { toast(ex.message, 'err'); b.disabled = false; }
+      try { st = await api('/api/remarkable/pair', { method: 'POST', body: { code } }); setPaired(true); render(); toast('reMarkable gekoppelt.', 'ok'); } catch (ex) { toast(ex.message, 'err'); b.disabled = false; }
     } else if (a === 'test') {
       b.disabled = true;
       try { st = await api('/api/remarkable/test', { method: 'POST' }); render(); toast('Wird übertragen – das dauert meist unter einer Minute.', 'ok'); follow(); } catch (ex) { toast(ex.message, 'err'); b.disabled = false; }
@@ -174,7 +177,7 @@ export function bindRemarkable(root) {
       } catch (ex) { w?.close(); toast(ex.message, 'err'); }
     } else if (a === 'unpair') {
       if (!(await ask({ title: 'reMarkable entkoppeln?', text: 'WiBoSim löscht den Zugang zur reMarkable-Cloud und schickt keine Ausgaben mehr. Bereits übertragene Ausgaben bleiben auf dem Gerät. Auf my.remarkable.com kannst du die Verbindung („desktop-linux“) zusätzlich entfernen.', ok: 'Entkoppeln', danger: true }))) return;
-      try { st = await api('/api/remarkable', { method: 'DELETE' }); render(); toast('reMarkable entkoppelt.', 'ok'); } catch (ex) { toast(ex.message, 'err'); }
+      try { st = await api('/api/remarkable', { method: 'DELETE' }); setPaired(false); render(); toast('reMarkable entkoppelt.', 'ok'); } catch (ex) { toast(ex.message, 'err'); }
     }
   });
   load();

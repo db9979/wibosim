@@ -72,7 +72,7 @@ let firstTifSet = false;
 /** Einstieg „Erste Order“: keine Aktie vorausgewählt – der Kaufknopf wartet, bis der Spieler selbst einen Wert anklickt */
 let pickFirst = false;
 export function askPick() { pickFirst = true; if (v('ticket')) updateTicket(); }
-const FIRST_WHY = 'Deine erste Order: Warum dieser Wert? Kennst du die Firma, liegt das Kursziel der Analysten über dem Kurs (Reiter „Firma“), passt die Branche? Kauf zum Start nur einen kleinen Teil deines Geldes – ein Stop-Loss begrenzt später den Verlust.';
+const FIRST_WHY = 'Deine erste Order: Warum dieser Wert? Kennst du die Firma, liegt das Kursziel der Analysten über dem Kurs (Reiter „Unternehmen“), passt die Branche? Kauf zum Start nur einen kleinen Teil deines Geldes – ein Stop-Loss begrenzt später den Verlust.';
 let navigate = () => {};
 let lastNewsId = null;
 
@@ -714,7 +714,7 @@ function renderStock() {
       <div class="px-big"><span class="num">${kurs(t.last)} €</span> ${chg(t.change)}${pxSubHtml(t)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
       <button type="button" class="help-q" data-help="aktie" aria-label="Hilfe: Wertpapier-Seite" title="Hilfe: Wertpapier-Seite">?</button>
-      ${kind === 'stock' ? `<div class="sh-prt">${portraitBtn(t.symbol)}${loggedIn() && !t.delisted ? ` ${rmSendBtn(t.symbol)}` : ''}</div>` : ''}
+      ${kind === 'stock' ? `<div class="sh-prt">${portraitBtn(t.symbol)}${loggedIn() && !t.delisted && S.profile?.rmPaired ? ` ${rmSendBtn(t.symbol)}` : ''}</div>` : ''}
       ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}" title="${watching(t.symbol) ? 'Gemerkt' : 'Merken'}">${icon('star', { cls: `ico-star${watching(t.symbol) ? ' star-on' : ''}` })}<span class="sh-act-l">${watching(t.symbol) ? 'Gemerkt' : 'Merken'}</span></button>
         <button type="button" class="btn ghost small" data-act="alert" title="Kursalarm">${icon('bell', { cls: `ico-bell${alertsOf(t.symbol).length ? ' bell-on' : ''}` })}<span class="sh-act-l">Kursalarm</span>${alertsOf(t.symbol).length ? `<span class="sh-act-n">(${alertsOf(t.symbol).length})</span>` : ''}</button></div>` : ''}
     </div>
@@ -888,11 +888,13 @@ function companyHtml(c) {
   const a = c.analysts;
   const qs = c.quarters ?? [];
   const maxEps = Math.max(0.01, ...qs.map((q) => Math.max(Math.abs(q.eps), Math.abs(q.est))), Math.abs(c.consensus ?? 0));
-  const bars = qs.map((q) => {
+  // Handy: höchstens die letzten sechs Quartale, sonst laufen die Beschriftungen ineinander
+  const old = Math.max(0, qs.length - 6);
+  const bars = qs.map((q, i) => {
     const beat = q.eps >= q.est;
-    return `<div class="b" title="${esc(q.label)}: Gewinn je Aktie ${num(q.eps)} € (Erwartung ${num(q.est)} €, ${pct(q.surprise * 100, 1)})">
-      <span class="v">${num(q.eps)}</span><i class="${beat ? '' : 'miss'}" style="height:${(Math.abs(q.eps) / maxEps) * 100}%"></i><span>${esc(q.label)}</span><span class="${dirCls(q.surprise)}">${arrow(q.surprise)}${num(Math.abs(q.surprise * 100), 1)}%</span></div>`;
-  }).join('') + (c.consensus ? `<div class="b" title="Konsens für das nächste Quartal"><span class="v">${num(c.consensus)}</span><i class="est" style="height:${(Math.abs(c.consensus) / maxEps) * 100}%"></i><span>nächstes</span><span class="muted">Konsens</span></div>` : '');
+    return `<div class="b${i < old ? ' b-old' : ''}" title="${esc(q.label)}: Gewinn je Aktie ${num(q.eps)} € (Erwartung ${num(q.est)} €, ${pct(q.surprise * 100, 1)})">
+      <span class="v">${num(q.eps)}</span><span class="bh"><i class="${beat ? '' : 'miss'}" style="height:${(Math.abs(q.eps) / maxEps) * 100}%"></i></span><span>${esc(q.label)}</span><span class="${dirCls(q.surprise)}">${arrow(q.surprise)}${num(Math.abs(q.surprise * 100), 1)}%</span></div>`;
+  }).join('') + (c.consensus ? `<div class="b" title="Konsens für das nächste Quartal"><span class="v">${num(c.consensus)}</span><span class="bh"><i class="est" style="height:${(Math.abs(c.consensus) / maxEps) * 100}%"></i></span><span>nächstes</span><span class="muted">Konsens</span></div>` : '');
   let range = '';
   if (a) {
     const lo = Math.min(a.low, c.last), hi = Math.max(a.high, c.last);
@@ -1003,7 +1005,7 @@ function corpHtml(c) {
         <div><small>Angebotspreis</small><b>${eur(o.price)}</b></div>
         <div><small>Aufschlag</small><b>${frac(o.premium, 0)}</b></div>
         ${o.partial ? `<div><small>Höchstens</small><b>${pct(o.maxPct ?? 29.99, 2)}</b><small>des Grundkapitals</small></div>` : `<div><small>Erfolgschance</small><b>${frac(o.probability, 0)}</b></div>`}
-        <div><small>Annahmefrist</small><b>${o.daysLeft <= 0 ? 'endet heute' : `${int(o.daysLeft)} Handelstage`}</b></div>
+        <div><small>Annahmefrist</small><b>${o.daysLeft <= 0 ? 'endet heute' : `${int(o.daysLeft)} ${plural(o.daysLeft, 'Handelstag', 'Handelstage')}`}</b></div>
         <div><small>Angedient (Spieler)</small><b>${int(o.tenderedTotal)} St.</b></div>
         ${target ? `<div><small>Kurs → Angebot</small><b>${pct((o.price / c.last - 1) * 100, 1)}</b></div>` : ''}
       </div>
@@ -1058,7 +1060,7 @@ function corpHtml(c) {
   if (ctl) {
     out.push(`<div class="corp-box">
       <h3 class="h4">Beherrscht von ${symLink(ctl.by)}</h3>
-      <p>Abfindungsangebot für Minderheitsaktionäre: <b class="num">${eur(ctl.floor)}</b> je Aktie – noch ${int(ctl.daysLeft)} Handelstage. So lange dient es als Untergrenze für den Kurs.</p></div>`);
+      <p>Abfindungsangebot für Minderheitsaktionäre: <b class="num">${eur(ctl.floor)}</b> je Aktie – noch ${int(ctl.daysLeft)} ${plural(ctl.daysLeft, 'Handelstag', 'Handelstage')}. So lange dient es als Untergrenze für den Kurs.</p></div>`);
   }
   return out.join('');
 }
@@ -1072,7 +1074,7 @@ function mandatoryHtml(c, o, tender) {
       <div class="kpis">
         <div><small>Angebotspreis</small><b>${eur(o.price)}</b></div>
         <div><small>Kurs → Angebot</small><b>${pct((o.price / c.last - 1) * 100, 1)}</b></div>
-        <div><small>Annahmefrist</small><b>${o.daysLeft <= 0 ? 'endet heute' : `${int(o.daysLeft)} Handelstage`}</b></div>
+        <div><small>Annahmefrist</small><b>${o.daysLeft <= 0 ? 'endet heute' : `${int(o.daysLeft)} ${plural(o.daysLeft, 'Handelstag', 'Handelstage')}`}</b></div>
         <div><small>Angedient (Spieler)</small><b>${int(o.tenderedTotal)} St.</b></div>
       </div>
       <p class="small">Mindestpreis: der höhere Wert aus dem höchsten Kaufpreis des Bieters der letzten ~6 Monate (${eur(b.maxPaid)}) und dem Durchschnittskurs der letzten ~3 Monate (${eur(b.vwap)}). Kein Kartellrisiko – das Angebot wird sicher abgewickelt.</p>
@@ -2459,7 +2461,7 @@ export function initTrade(nav) {
   sub('market', () => { if (stab === 'company' && S.company?.kind && S.company.kind !== 'stock' && S.company.symbol === S.symbol) renderStabs(); });
   sub('npcDesk', () => { if (stab === 'company') renderStabs(); });
   // Nur zeichnen, was zu sehen ist: In anderen Ansichten (Depot, Mein Tag …) ist der Handelsbereich ausgeblendet –
-  // go() zeichnet beim Zurückwechseln alles neu. Am Handy zeigt „Markt“ nur die Liste, „Handeln“ nur Aktie und Ticket.
+  // go() zeichnet beim Zurückwechseln alles neu. Am Handy zeigt „Markt“ nur die Liste, „Handel“ nur Aktie und Ticket.
   sub('market', () => {
     chartTick();
     if (listShown()) renderMarketList();

@@ -23,6 +23,10 @@ import { stratOf, phaseOf, addOutlookShock } from './npchooks.js';
 import { clamp, r2 } from './util.js';
 
 export const VERSION = 1;
+/** Name in Anführungszeichen; Namen, die selbst welche tragen (Serie „Mühlrad“), bleiben, wie sie sind */
+export const quote = (name) => (/[„“]/.test(name) ? String(name) : `„${name}“`);
+/** Anteil als Prozent mit höchstens einer Stelle und Komma: 0.025 → „2,5“ */
+const pct1 = (x) => (Math.round(x * 1000) / 10).toLocaleString('de-DE', { maximumFractionDigits: 1 });
 const HIST_MAX = 80;
 const RANK = (x) => Math.round(x * 1e4) / 1e4;
 
@@ -212,10 +216,10 @@ export class NpcProducts {
     g.econ.bumpVol(s, 1.2);
     this.state.stats.announced++;
     const pct = Math.round(p * 100);
-    const title = kind === 'launch' ? `${s.name}: ${sp.start} ${sp.art} „${name}“ in ${lead} Handelstagen – Analysten rechnen mit ${pct} % Chance auf einen erfolgreichen Start`
-      : kind === 'decision' ? `${s.name}: Entscheidung über ${sp.dec[1]} für „${name}“ in ${lead} Handelstagen erwartet (${sp.dec[2]}, Chance laut Analysten ${pct} %)`
-        : `${s.name}: Ergebnisse der Erprobung „${name}“ (${sp.rnd}) in ${lead} Handelstagen erwartet (Erfolgschance ${pct} %)`;
-    const short = `${KIND_LABEL[kind]} „${name}“ angekündigt (Termin in ${lead} Handelstagen)`;
+    const title = kind === 'launch' ? `${s.name}: ${sp.start} ${sp.art} ${quote(name)} in ${lead} Handelstagen – Analysten rechnen mit ${pct} % Chance auf einen erfolgreichen Start`
+      : kind === 'decision' ? `${s.name}: Entscheidung über ${sp.dec[1]} für ${quote(name)} in ${lead} Handelstagen erwartet (${sp.dec[2]}, Chance laut Analysten ${pct} %)`
+        : `${s.name}: Ergebnisse der Erprobung ${quote(name)} (${sp.rnd}) in ${lead} Handelstagen erwartet (Erfolgschance ${pct} %)`;
+    const short = `${KIND_LABEL[kind]} ${quote(name)} angekündigt (Termin in ${lead} Handelstagen)`;
     this.#news(s, x, title, 0.1, short, opts);
     return x;
   }
@@ -231,15 +235,15 @@ export class NpcProducts {
     g.econ.bumpVol(s, 1.6);
     addOutlookShock(g, s, { dg: sign * 0.004, quarters: 2, reason: why });
     // Branchenwettbewerb (npcguide.js): Gegenwirkung bei den Wettbewerbern derselben Branche
-    g.npcGuide?.peers(s, eff, { label: kind === 'win' ? 'Großauftrag' : kind === 'hit' ? `Verkaufserfolg „${name}“` : kind === 'loss' ? 'Kundenverlust' : `Panne bei „${name}“`, name });
+    g.npcGuide?.peers(s, eff, { label: kind === 'win' ? 'Großauftrag' : kind === 'hit' ? `Verkaufserfolg ${quote(name)}` : kind === 'loss' ? 'Kundenverlust' : `Panne bei ${quote(name)}`, name });
     this.state.stats.surprise++;
     const title = kind === 'win' ? `${s.name} gewinnt ${sp.win}`
-      : kind === 'hit' ? `${s.name}: „${name}“ wird zum Verkaufserfolg – ${sp.ok}`
+      : kind === 'hit' ? `${s.name}: ${quote(name)} wird zum Verkaufserfolg – ${sp.ok}`
         : kind === 'loss' ? `${s.name}: ${sp.loss}`
           : `${s.name}: ${sp.recall.replace('{p}', name)}`;
     const rec = { id: `${g.day}-${s.symbol}-${kind}`, symbol: s.symbol, kind, name, eff, day: g.day, source: opts.source ?? 'auto' };
     this.#hist({ ...rec, ok: sign > 0, title });
-    this.#news(s, rec, title, sign * 0.5, kind === 'win' ? `Großauftrag gewonnen` : kind === 'hit' ? `„${name}“ wird zum Verkaufserfolg` : kind === 'loss' ? 'Wichtiger Kunde verloren' : `Panne: „${name}“`, opts);
+    this.#news(s, rec, title, sign * 0.5, kind === 'win' ? `Großauftrag gewonnen` : kind === 'hit' ? `${quote(name)} wird zum Verkaufserfolg` : kind === 'loss' ? 'Wichtiger Kunde verloren' : `Panne: ${quote(name)}`, opts);
     return rec;
   }
 
@@ -247,7 +251,7 @@ export class NpcProducts {
   resolve(x, force = null) {
     const g = this.g, s = g.stocks.get(x.symbol), sp = secOf(s);
     const ok = force ?? hrand(this.state.seed, 'res', x.id) < x.p;
-    const why = `${KIND_LABEL[x.kind]} „${x.name}“ ${ok ? 'erfolgreich' : 'gescheitert'}`;
+    const why = `${KIND_LABEL[x.kind]} ${quote(x.name)} ${ok ? 'erfolgreich' : 'gescheitert'}`;
     g.causes?.set(why);
     g.econ.revalue(() => {
       this.state.pending = this.pending.filter((y) => y !== x);
@@ -255,16 +259,16 @@ export class NpcProducts {
     });
     // Wachstum: Überraschung gegen die Erwartung (Erwartungswert null)
     addOutlookShock(g, s, { dg: ok ? x.dg * (1 - x.p) : -x.dg * x.p, quarters: 4, reason: why });
-    g.npcGuide?.peers(s, ok ? x.up : -x.down, { label: `${ok ? 'Erfolg' : 'Rückschlag'} mit „${x.name}“`, name: x.name });   // Branchenwettbewerb (npcguide.js)
+    g.npcGuide?.peers(s, ok ? x.up : -x.down, { label: `${ok ? 'Erfolg' : 'Rückschlag'} mit ${quote(x.name)}`, name: x.name });   // Branchenwettbewerb (npcguide.js)
     g.econ.bumpVol(s, 2);
     this.state.stats.resolved++;
     if (ok) this.state.stats.ok++;
     const pct = Math.round(x.p * 100);
-    const title = x.kind === 'launch' ? `${s.name}: ${ok ? 'Gelungener' : 'Holpriger'} Start für „${x.name}“ – ${ok ? sp.ok : sp.fail} (erwartet: ${pct} % Erfolgschance)`
-      : x.kind === 'decision' ? (ok ? `${s.name} erhält ${sp.dec[0]} für „${x.name}“ (${sp.dec[2]})` : `${s.name}: ${sp.dec[2]} verweigert ${sp.dec[0]} für „${x.name}“`)
-        : ok ? `${s.name}: Erprobung „${x.name}“ (${sp.rnd}) übertrifft die Ziele` : `${s.name}: Rückschlag bei der Erprobung „${x.name}“ (${sp.rnd}) – die Entwicklung verzögert sich`;
+    const title = x.kind === 'launch' ? `${s.name}: ${ok ? 'Gelungener' : 'Holpriger'} Start für ${quote(x.name)} – ${ok ? sp.ok : sp.fail} (erwartet: ${pct} % Erfolgschance)`
+      : x.kind === 'decision' ? (ok ? `${s.name} erhält ${sp.dec[0]} für ${quote(x.name)} (${sp.dec[2]})` : `${s.name}: ${sp.dec[2]} verweigert ${sp.dec[0]} für ${quote(x.name)}`)
+        : ok ? `${s.name}: Erprobung ${quote(x.name)} (${sp.rnd}) übertrifft die Ziele` : `${s.name}: Rückschlag bei der Erprobung ${quote(x.name)} (${sp.rnd}) – die Entwicklung verzögert sich`;
     this.#hist({ id: x.id, symbol: x.symbol, kind: x.kind, name: x.name, ok, p: x.p, eff: ok ? x.up : -x.down, day: g.day, source: x.source, title });
-    this.#news(s, { ...x, id: `${x.id}-r` }, title, ok ? 0.55 : -0.55, `${KIND_LABEL[x.kind]} „${x.name}“: ${ok ? 'Erfolg' : 'Fehlschlag'}`);
+    this.#news(s, { ...x, id: `${x.id}-r` }, title, ok ? 0.55 : -0.55, `${KIND_LABEL[x.kind]} ${quote(x.name)}: ${ok ? 'Erfolg' : 'Fehlschlag'}`);
     g.metaDirty = true;
     return ok;
   }
@@ -315,7 +319,7 @@ export class NpcProducts {
     return this.pending.map((x) => {
       const s = g.stocks.get(x.symbol);
       return { ts: at(Math.max(0, x.day - g.day)), dayIn: x.day - g.day, kind: 'corporate', symbol: x.symbol,
-        title: `${KIND_LABEL[x.kind]}: „${x.name}“ (${s?.name ?? x.symbol})`, detail: `Erfolgschance ${Math.round(x.p * 100)} % · bei Erfolg +${Math.round(x.up * 1000) / 10} %, sonst −${Math.round(x.down * 1000) / 10} % auf das Gewinnniveau` };
+        title: `${KIND_LABEL[x.kind]}: ${quote(x.name)} (${s?.name ?? x.symbol})`, detail: `Erfolgschance ${Math.round(x.p * 100)} % · bei Erfolg +${pct1(x.up)} %, sonst −${pct1(x.down)} % auf das Gewinnniveau` };
     });
   }
 

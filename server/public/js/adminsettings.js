@@ -2,7 +2,7 @@
 // Sprachmodell-Auswahl, Nachrichtenquellen, Energiedaten und Datenpflege.
 import { api } from './net.js';
 import { toast, ask } from './ui.js';
-import { esc, $, $$, int, num, when } from './util.js';
+import { esc, $, $$, int, num, when, plural } from './util.js';
 import { icon } from './icons.js';
 import { sysBackupHtml } from './sysbackup.js';
 import { sysAlertsHtml } from './syswatch.js';
@@ -228,7 +228,7 @@ function feedResultHtml(url) {
   const rb = Object.entries(r.regionBy ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${esc(REGION_BY[k] ?? k)} ${int(n)}`).join(', ');
   // Firmenmeldungen (npcrss.js): Schlagzeilen über einzelne Unternehmen, die bei einer fiktiven Firma nachgespielt würden
   const firm = (r.firmEvents ?? []).map((x) => `<li>${esc(x.title)}<small class="block">${esc(x.label)}${x.sign > 0 ? ' (gut)' : x.sign < 0 ? ' (schlecht)' : ''}${Number.isFinite(x.score) ? ` · Regeln ${num(x.score * 100, 0)} %${x.band === 'unsicher' ? ' (unsicher, Sprachmodell entscheidet mit)' : ''}` : ''} → ${x.sector ? `fiktive Firma der Branche ${esc(A.ov?.sectors?.[x.sector] ?? x.sector)}` : '<span class="muted">keine Branche erkannt, würde nicht platziert</span>'}</small></li>`).join('');
-  return `<p class="small">${r.source ? `${esc(r.source)} · ` : ''}${int(r.count)} Meldungen · ${num(r.share * 100, 0)} % vom Regelwerk erkannt · ${num(r.ms / 1000, 1)} s</p>
+  return `<p class="small">${r.source ? `${esc(r.source)} · ` : ''}${int(r.count)} ${plural(r.count, 'Meldung', 'Meldungen')} · ${num(r.share * 100, 0)} % vom Regelwerk erkannt · ${num(r.ms / 1000, 1)} s</p>
     ${rb ? `<p class="small muted">Region aus: ${rb}</p>` : ''}
     ${samples ? `<details class="feed-samples"><summary>${int(r.samples.length)} Beispiele mit erkannter Wirkung</summary><ul class="small">${samples}</ul></details>` : ''}
     ${firm ? `<details class="feed-samples"><summary>${int(r.firmEvents.length)} Firmenmeldungen (würden bei einer fiktiven Firma nachgespielt)</summary><ul class="small">${firm}</ul></details>` : ''}`;
@@ -305,7 +305,7 @@ function feedsHtml(active, regs = A.set.values.news.feedRegions ?? {}) {
       <ul class="feed-list">${list.map((f) => feedRowHtml(f, on.has(f.url), false)).join('')}</ul></fieldset>`;
   }).join('');
   return `<div class="set-row wide feed-mgr" id="feedMgr" data-sec="news" data-key="feeds" data-type="feeds">
-    <p class="small"><b>${int(active.length)} Feeds aktiv.</b> Verwendet werden nur Überschrift, Anrisstext und Link; die Quelle steht an jeder Meldung.
+    <p class="small"><b>${int(active.length)} ${plural(active.length, 'Feed', 'Feeds')} aktiv.</b> Verwendet werden nur Überschrift, Anrisstext und Link; die Quelle steht an jeder Meldung.
       Dieselbe Geschichte aus vielen Quellen wirkt nur einmal voll, und je Thema gilt ein Wirkungsbudget: Mehr Quellen bringen mehr Überblick, nicht mehr Kursausschläge.
       Die Adressen im Katalog sind unbestätigt, bis die Prüfung sie vom Server aus erreicht hat.</p>
     <div class="admin-actions"><button type="button" class="btn ghost" data-a="feedCheck">${icon('refresh')} Aktive Feeds prüfen</button>
@@ -343,7 +343,7 @@ export async function feedCheck(all) {
   };
   for (const u of urls) feedRes[u] = 'busy';
   paint();
-  $('#feedNote').textContent = `Prüfe ${int(urls.length)} Feeds – je Anbieter nacheinander, höchstens 8 s je Feed …`;
+  $('#feedNote').textContent = `Prüfe ${int(urls.length)} ${plural(urls.length, 'Feed', 'Feeds')} – je Anbieter nacheinander, höchstens 8 s je Feed …`;
   try {
     const r = await api('/api/admin/feedcheck', { method: 'POST', body: { urls, regions: feedRegionsCurrent() } });
     for (const x of r.results) feedRes[x.url] = x;

@@ -10,5 +10,5 @@ test('waagerecht scrollende Tabellen geben das senkrechte Mausrad an die Seite w
 });
 
 test('mit Maus (pointer: fine) geben innere Listen das Rad am Ende an die Seite weiter', () => {
-  assert.match(css, /@media \(pointer: fine\) \{ \.scroll, \.scroll-y, \.bracket \{ overscroll-behavior-y: auto; \} \}/);
+  assert.match(css, /@media \(pointer: fine\) \{ \.scroll, \.bracket \{ overscroll-behavior-y: auto; \} \}/);
 });

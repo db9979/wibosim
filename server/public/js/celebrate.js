@@ -98,6 +98,7 @@ function tick(now) {
 
 /** Partikel aus einem Element heraus (z. B. aus einer Meldung) */
 export function burstFrom(el, kind = 'sparks', opt = {}) {
+  if (el === false) return;   // Meldung wartet auf einen offenen Dialog (ui.js toast)
   if (!el?.getBoundingClientRect) return burst(kind, opt);
   const r = el.getBoundingClientRect();
   burst(kind, { x: r.left + r.width / 2, y: r.top + r.height / 2, ...opt });

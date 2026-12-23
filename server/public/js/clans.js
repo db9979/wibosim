@@ -12,6 +12,7 @@ import { emblem, symbolIcon, loadClanMarks } from './clanmark.js';
 import { EMB_SHAPES, EMB_PATTERNS, EMB_COLORS, EMB_SYMBOLS, EMB_BORDERS, fieldOk, symbolOk, fixEmblem, emblemKey, defaultEmblem, colorHex } from './art/emblem.js';
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 import { emptyArt } from './art.js';
+import { unlBtnHtml } from './unlockui.js';   // Beitreten und Gründen erst ab der Stufe für Clans
 
 let navigate = () => {};
 let query = '';
@@ -88,7 +89,7 @@ function createHtml() {
       <div class="row2"><div class="field"><label for="clName">Name (3–24 Zeichen)</label><input id="clName" data-k="clName" required minlength="3" maxlength="24" autocomplete="off" placeholder="z. B. Nordlicht Kapital"></div>
       <div class="field"><label for="clTag">Kürzel (2–4 Großbuchstaben)</label><input id="clTag" data-k="clTag" required minlength="2" maxlength="4" autocomplete="off" placeholder="NLK" class="upper"></div></div>
       <div class="cl-row"><label class="check"><input type="checkbox" id="clOpen" data-k="clOpen" checked> Offener Beitritt (sonst nur auf Einladung)</label>
-      <button type="submit" class="btn">Clan gründen</button></div>
+      ${unlBtnHtml('clans', 'Clan gründen', 'btn ghost') || '<button type="submit" class="btn">Clan gründen</button>'}</div>
       <p class="muted small">Du kannst nur in einem Clan sein. Max. ${int(S.clans?.maxMembers ?? 12)} Mitglieder. Als Gründer verwaltest du den Clan und später den Clan-Fonds.</p>
     </form></div></div>`;
 }
@@ -106,7 +107,7 @@ function clubHtml(c) {
       ${founder ? `<label class="check"><input type="checkbox" data-act="clanOpen" ${c.open ? 'checked' : ''}> Offener Beitritt</label>` : `<p class="small">Beitritt: ${c.open ? 'offen' : 'auf Einladung'}</p>`}
       <p class="muted small">In die Clan-Wertung zählt, wer mindestens ${int(c.minTrades)} Trades in der Saison hat.</p>
       <button type="button" class="btn ghost small" data-act="clanLeave">Clan verlassen</button></div></details>`;
-  return `<div class="card" id="clClubCard"><h2 class="card-h emb-head">${emblem(c.emblem, { size: 40, seed: c.id, label: `Wappen von [${c.tag}]` })}<span class="ch-t">[${esc(c.tag)}] ${esc(c.name)}</span> <span class="muted small">${int(c.members.length)} / ${int(c.maxMembers)} Mitglieder</span></h2>
+  return `<div class="card" id="clClubCard"><h2 class="card-h emb-head"><span class="ch-t">${emblem(c.emblem, { size: 40, seed: c.id, label: `Wappen von [${c.tag}]` })}[${esc(c.tag)}] ${esc(c.name)}</span> <span class="muted small">${int(c.members.length)} / ${int(c.maxMembers)} Mitglieder</span></h2>
     ${invite ? `<div class="body cl-invite">${invite}</div>` : ''}
     <div class="body flush"><table class="cl-mem"><thead><tr><th>Mitglied</th><th class="num">Rendite</th><th class="num">Trades</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>${members}</tbody></table>${btn}</div>
     <div class="body cl-folds">${chron}${settings}</div></div>`;
@@ -286,7 +287,7 @@ function resultsHtml() {
   const { shown, btn } = capped(list, 'res');
   return `<ul class="plain clan-list">${shown.map((c) => `<li><button type="button" class="plink emb-link" data-act="clanShow" data-id="${esc(c.id)}">${emblem(c.emblem, { size: 28, seed: c.id })}<span><b>[${esc(c.tag)}]</b> ${esc(c.name)}</span></button>
     <span class="muted small">${int(c.members)} / ${int(S.clans.maxMembers)} · ${c.returnPct === null ? 'ohne Wertung' : `Ø ${chg(c.returnPct)}`}${c.nav ? ` · Fonds ${num(c.nav)}` : ''}</span>
-    ${loggedIn() && !mine && c.open && c.members < S.clans.maxMembers ? `<button type="button" class="btn ghost small" data-act="clanJoin" data-id="${esc(c.id)}">Beitreten</button>` : `<span class="chip">${c.id === mine ? 'dein Clan' : c.open ? (c.members >= S.clans.maxMembers ? 'voll' : 'offen') : 'nur Einladung'}</span>`}</li>`).join('')}</ul>${btn}`;
+    ${loggedIn() && !mine && c.open && c.members < S.clans.maxMembers ? unlBtnHtml('clans', 'Beitreten', 'btn ghost small') || `<button type="button" class="btn ghost small" data-act="clanJoin" data-id="${esc(c.id)}">Beitreten</button>` : `<span class="chip">${c.id === mine ? 'dein Clan' : c.open ? (c.members >= S.clans.maxMembers ? 'voll' : 'offen') : 'nur Einladung'}</span>`}</li>`).join('')}</ul>${btn}`;
 }
 
 // ================================================================ Clan-Wappen (Baukasten für die Clanleitung)
@@ -352,7 +353,7 @@ function render() {
     el.innerHTML = `<div class="page cl"><div class="cl-head" id="clHead" aria-label="Clan auf einen Blick"></div><div id="clMain"></div>
       <div class="cl-grid" id="clGrid" hidden>
         <div class="col-stack"><div id="clClub"></div><div id="clEmb"></div>
-          <div class="card" id="clWallCard" hidden><h2 class="card-h emb-head"><span id="clWallEmb"></span><span class="ch-t">Pinnwand</span> <span class="muted small">nur für Mitglieder</span></h2><div class="body" id="clWall"></div>
+          <div class="card" id="clWallCard" hidden><h2 class="card-h emb-head"><span class="ch-t"><span id="clWallEmb"></span>Pinnwand</span> <span class="muted small">nur für Mitglieder</span></h2><div class="body" id="clWall"></div>
             <button type="button" class="td-more cl-wall-more" data-act="clWallMore" aria-expanded="false">Alle Beiträge anzeigen</button></div>
           <div id="clSugg"></div></div>
         <div class="col-stack"><div id="clFund"></div><div id="clHoldings"></div></div>
@@ -421,7 +422,7 @@ async function showClanModal(id) {
       <p class="muted small">Gegründet ${dateY(c.createdAt)} von ${esc(c.founder)}</p>
       <ul class="plain clan-mem">${c.members.map((m) => `<li>${player(m.name, { av: 22 })} ${chg(m.returnPct)}${m.founder ? ' <span class="badge-s earn">Gründer</span>' : ''}</li>`).join('')}</ul>
       ${fundLettersHtml(c.fundLetters)}${chronicleHtml(c.chronicle)}
-      ${loggedIn() && !mine && c.open && c.members.length < c.maxMembers ? `<div class="dlg-actions"><button type="button" class="btn" data-act="clanJoin" data-id="${esc(c.id)}">Beitreten</button></div>` : ''}`, { label: `Clan ${c.name}`, cls: 'clan-modal' });
+      ${loggedIn() && !mine && c.open && c.members.length < c.maxMembers ? `<div class="dlg-actions">${unlBtnHtml('clans', 'Beitreten', 'btn ghost') || `<button type="button" class="btn" data-act="clanJoin" data-id="${esc(c.id)}">Beitreten</button>`}</div>` : ''}`, { label: `Clan ${c.name}`, cls: 'clan-modal' });
   } catch (e) { toast(e.message, 'err'); }
 }
 

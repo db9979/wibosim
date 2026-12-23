@@ -291,7 +291,7 @@ function legendParts(d, layer) {
   if (layer === 'firmen') {
     const used = [...new Set((d.firms ?? []).map((f) => f.sector))].filter((s) => SECTOR_HUE[s]).sort((a, b) => (SECTOR_NAME[a] ?? a).localeCompare(SECTOR_NAME[b] ?? b, 'de'));
     return { ov: '<ul class="map-leg plain"><li><i class="sz"></i>Kreis: Börsenwert</li><li><i class="pl"></i>Spielerfirma</li></ul>',
-      foot: `<ul class="map-leg plain">${used.map((s) => `<li><i style="background:${SECTOR_HUE[s]}"></i>${esc(SECTOR_NAME[s] ?? s)}</li>`).join('')}</ul><p>Kreisgröße nach Börsenwert (Startups nach Eigenkapital), Farbe nach Branche.</p>` };
+      foot: `<ul class="map-leg plain">${used.map((s) => `<li><i style="background:${SECTOR_HUE[s]}"></i>${esc(SECTOR_NAME[s] ?? s)}</li>`).join('')}</ul><p>Kreisgröße nach Börsenwert (nicht notierte Firmen nach Eigenkapital), Farbe nach Branche.</p>` };
   }
   if (layer === 'stimmung') {
     return d.mood ? { ov: `<div class="map-scale" style="background:linear-gradient(90deg,${MOOD_RAMP.join(',')})"></div><p class="map-scale-l"><span>aufgebracht</span><span>gemischt</span><span>zufrieden</span></p>`,

@@ -1112,7 +1112,7 @@ Regeln: Schreibe auf Deutsch in der Du-Form, freundlich und sachlich, ohne Aufz�
     const best = [...pos].sort((a, b) => b.pnl - a.pnl)[0];
     const worst = [...pos].sort((a, b) => a.pnl - b.pnl)[0];
     return [
-      `Seit Saisonstart liegst du ${sgn(pf.returnPct)} (${eur(pf.equity)} Depotwert), heute ${sgn(pf.dayPnLPct)}. Realisiert hast du ${eur(pf.realized)}, an Gebühren ${eur(pf.fees)} bezahlt.`,
+      `Seit Saisonstart liegst du ${sgn(pf.returnPct)} (${eur(pf.equity)} Depotwert), heute ${sgn(pf.dayPnLPct)}. Deine Erträge betragen insgesamt ${eur(pf.realized)}, an Gebühren hast du ${eur(pf.fees)} bezahlt.`,
       best && best.pnl > 0 ? `Bester offener Posten: ${best.name} mit ${eur(best.pnl)} (${sgn(best.pnlPct)}).` : '',
       worst && worst.pnl < 0 ? `Schwächster offener Posten: ${worst.name} mit ${eur(worst.pnl)} (${sgn(worst.pnlPct)}).` : '',
       stats?.closedTrades ? `Von ${de(stats.closedTrades, 0)} geschlossenen Trades waren ${pc(stats.winRate * 100, 0)} im Plus.` : '',

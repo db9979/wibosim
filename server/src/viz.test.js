@@ -3,7 +3,8 @@
 // Ring-Winkel summieren sich auf 360°; Depotverlauf: Rendite seit Start und Zuordnung der Trades zum Handelstag.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { squarify, heatLayout, heatColor, textOn, contrast, HEAT, MORE } from '../public/js/viz/treemap.js';
+import fs from 'node:fs';
+import { squarify, heatLayout, MORE } from '../public/js/viz/treemap.js';
 import { hemiSeats, hemiOrder, splitVotes, majority, hemiSvg } from '../public/js/viz/hemicycle.js';
 import { donutAngles, foldSegments, donutSvg } from '../public/js/viz/donut.js';
 import { perfPoints, perfMarks, perfSvg, niceTicks } from '../public/js/viz/perf.js';
@@ -67,19 +68,13 @@ test('Marktkarte: Branchenblöcke im Rahmen, Kacheln im Block, kleine Werte unte
   assert.ok(!even.groups.some((g) => g.key === MORE));
 });
 
-test('Farbskala: Vorzeichen getrennt, 0 grau, Schrift mit genug Kontrast in beiden Themen', () => {
-  for (const th of ['dark', 'light']) {
-    assert.equal(heatColor(0, th), HEAT[th].mid);
-    assert.equal(heatColor(Number.NaN, th), HEAT[th].mid);
-    assert.equal(heatColor(10, th), HEAT[th].pos[1]);
-    assert.equal(heatColor(-10, th), HEAT[th].neg[1]);
-    assert.notEqual(heatColor(1, th), heatColor(-1, th));
-    for (const c of [-5, -2, -0.6, 0, 0.6, 2, 5]) {
-      const bg = heatColor(c, th);
-      assert.match(bg, /^#[0-9a-f]{6}$/);
-      assert.ok(contrast(bg, textOn(bg)) >= 4.5, `${th} ${c} %: Kontrast ${contrast(bg, textOn(bg)).toFixed(2)}`);
-    }
-  }
+test('Kurskarten: eine Farbskala und eine Farbwahl für alle, keine eigene Palette in viz/', () => {
+  const read = (f) => fs.readFileSync(new URL(`../public/js/${f}`, import.meta.url), 'utf8');
+  assert.match(read('viz/marketmap.js'), /heatFill.*tvcore\.js/);
+  assert.match(read('viz/marketmap.js'), /heatCb/);
+  assert.doesNotMatch(read('viz/treemap.js'), /#[0-9a-f]{6}/i);
+  assert.match(read('account.js'), /heatPrefHtml\(\)/);
+  assert.match(read('tvheat.js'), /setHeatCb/);
 });
 
 test('Halbrund: Sitzzahl, Halbkreis, Reihenfolge links → rechts, Sitze überlappen nicht', () => {

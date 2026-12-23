@@ -21,6 +21,7 @@ const uid = () => S.profile?.id ?? 'gast';
 
 let prefs = readPrefs(store, uid());
 let prefsUid = uid();
+document.addEventListener('wibo:heat', () => { prefs = readPrefs(store, uid()); });   // Farbwahl der Karten geändert (heatpref.js)
 let peek = false;          // „Details“ aus Liste/Heatmap: kurz die klassische Seite zeigen, Wahl bleibt gespeichert
 let cur = 'off';           // gerade gezeigte (wirksame) Ansicht
 let dockOpen = false;
@@ -28,7 +29,7 @@ let views = {};
 let stats = null, statsAt = 0, statsDay = null, statsTimer = 0, statsBusy = false;
 const homes = new Map();   // Element → {parent, next}: Platz in der klassischen Seite
 
-/** wirksame Ansicht: 'off' außerhalb von Handel; am Handy zeigt „Handeln“ immer die klassische Detailseite */
+/** wirksame Ansicht: 'off' außerhalb von Handel; am Handy zeigt „Handel“ immer die klassische Detailseite */
 function effective() {
   if (S.view !== 'markt' && S.view !== 'handeln') return 'off';
   if (phone() && S.view === 'handeln') return 'classic';
@@ -81,7 +82,7 @@ function openTicket(side, sym) {
   if (phone()) $('#tvDock .tv-dock-x')?.focus({ preventScroll: true });
 }
 
-/** Details zu einem Wert: die klassische Seite (Chart, Kennzahlen, Reiter, Firmenporträt) – am Handy „Handeln“ */
+/** Details zu einem Wert: die klassische Seite (Chart, Kennzahlen, Reiter, Firmenporträt) – am Handy „Handel“ */
 function details(sym) {
   if (sym) selectSymbol(sym);
   if (phone()) { selectSymbol(sym ?? S.symbol, { go: true }); return; }

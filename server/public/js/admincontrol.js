@@ -74,9 +74,9 @@ export function controlHtml() {
     ${panel('control', 'econ', econHtml())}
     ${panel('control', 'rivals', rivalsHtml() || '<p class="muted">Rivalen sind nicht verfügbar.</p>')}
     ${panel('control', 'tours', `<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>${evtAdminCard}`)}
-    ${panel('control', 'marks', `<div class="card"><h2 class="card-h">${icon('image')} Logo-Pool für Börsenneulinge</h2><div class="body" id="marksAdmin"><p class="muted">Lade …</p></div></div>`)}
-    ${panel('control', 'firms', `<div class="card"><h2 class="card-h">${icon('rocket')} Spielerfirmen</h2><div class="body" id="firmsAdmin"><p class="muted">Lade …</p></div></div>`)}
-    ${panel('control', 'reset', `<div class="card"><h2 class="card-h">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</h2><div class="body">
+    ${panel('control', 'marks', `<div class="card"><h2 class="card-h"><span class="ch-t">${icon('image')} Logo-Pool für Börsenneulinge</span></h2><div class="body" id="marksAdmin"><p class="muted">Lade …</p></div></div>`)}
+    ${panel('control', 'firms', `<div class="card"><h2 class="card-h"><span class="ch-t">${icon('rocket')} Spielerfirmen</span></h2><div class="body" id="firmsAdmin"><p class="muted">Lade …</p></div></div>`)}
+    ${panel('control', 'reset', `<div class="card"><h2 class="card-h"><span class="ch-t">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</span></h2><div class="body">
       <p class="small muted">Rechnet ein ganzes Vorjahr durch und startet danach alle Depots neu. Erst eine Vorschau, übernommen wird nur nach Bestätigung (vorher automatische Sicherung).</p>
       ${dangerZone('ph', `<div id="phAdmin">${phHtml()}</div>`, { hint: 'setzt alle Depots zurück', open: ['running', 'applying', 'ready'].includes(ph?.state) })}</div></div>`)}`;
 }
@@ -252,7 +252,7 @@ function econHtml() {
         <dt>Regierungschef/in</dt><dd>${esc(gv.coalition?.head ?? '–')}</dd>
         <dt>Sitze</dt><dd>${gv.parties.filter((p) => p.seats).map((p) => `${esc(p.short)} ${int(p.seats)}`).join(' · ')}</dd>
         <dt>Spielerparteien</dt><dd>${gv.parties.filter((p) => !p.npc).map((p) => `${esc(p.short)} (${int(p.members)})`).join(', ') || 'keine'}</dd>
-        <dt>Wahl</dt><dd>${gv.election?.done ? 'abgehalten' : `${when(gv.election?.at)} · ${int(gv.election?.voters)} Stimmen`}</dd>
+        <dt>Wahl</dt><dd>${gv.election?.done ? 'abgehalten' : `${when(gv.election?.at)} · ${int(gv.election?.voters)} ${plural(gv.election?.voters, 'Stimme', 'Stimmen')}`}</dd>
         <dt>Misstrauensvotum</dt><dd>${gv.noConfidence ? `läuft bis ${when(gv.noConfidence.endsAt)} (${esc((gv.noConfidence.alt ?? []).join('/'))})` : 'keins'}</dd>
         <dt>Schulden</dt><dd>${num(b.debt, 1)} % des BIP</dd>
         <dt>Defizit</dt><dd>${num(b.deficit, 2)} % (strukturell ${num(b.structural, 2)} %)</dd>

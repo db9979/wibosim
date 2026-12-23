@@ -175,14 +175,20 @@ export function chainHtml(steps) {
 export function forMeHtml(e) {
   if (!e?.qty) return '';
   const n = Math.abs(e.qty).toLocaleString('de-DE');
-  const eur = `${e.eur > 0 ? '+' : e.eur < 0 ? MINUS : '±'}${Math.abs(Math.round(e.eur)).toLocaleString('de-DE')} €`;
+  const eur = meEur(e);
   const who = e.qty > 0 ? `Du hältst ${n} Aktien` : `Du bist mit ${n} Aktien short (auf fallende Kurse gesetzt)`;
   return `<div class="mw-me"><b>Was heißt das für mich?</b>
     <p>${who}: Das macht heute <b class="num ${dir(e.eur)}">${eur}</b>. ${esc(e.usual?.satz ?? '')}${e.typical ? ` <span class="muted">(Üblich sind bei dieser Aktie etwa ±${de(e.typical, 1)} % am Tag.)</span>` : ''}</p></div>`;
 }
 
 /** Ein Wert: Satz, Balken, „Was heißt das für mich?“ und aufklappbare Zahlen mit Wirkungsketten */
-export function stockWhyHtml(s, { link = true, kp = s.symbol } = {}) {
+const meEur = (e) => `${e.eur > 0 ? '+' : e.eur < 0 ? MINUS : '±'}${Math.abs(Math.round(e.eur)).toLocaleString('de-DE')} €`;
+/** Ein Depotwert als eine Zeile (Name, Betrag, Veränderung); Antippen öffnet die ganze Erklärung */
+export function stockRowHtml(s, { open = false } = {}) {
+  return `<details class="mw-one" data-k="row-${esc(s.symbol)}"${open ? ' open' : ''}><summary><span class="mw-one-n">${esc(s.name)}</span>${s.qty ? `<span class="num mw-one-e ${dir(s.eur)}">${meEur(s)}</span>` : ''}<span class="num mw-one-c ${dir(s.change)}">${pctS(s.change, 2)}</span></summary>${stockWhyHtml(s, { head: false })}</details>`;
+}
+
+export function stockWhyHtml(s, { link = true, kp = s.symbol, head = true } = {}) {
   const name = link ? `<button type="button" class="linkish mw-st-n" data-mw-sym="${esc(s.symbol)}">${esc(s.name)}</button>` : `<b class="mw-st-n">${esc(s.name)}</b>`;
   const shown = (s.causes ?? []).reduce((a, c) => a + c.pct, 0);
   const other = Number.isFinite(s.eventPct) ? s.eventPct - shown : 0;
@@ -190,11 +196,11 @@ export function stockWhyHtml(s, { link = true, kp = s.symbol } = {}) {
   if (Math.abs(other) >= 0.05) cz.push(`<li class="mw-st-r"><span>Weitere kleine Anlässe</span><span class="num ${dir(other)}">${pctS(other)}</span></li>`);
   const rest = (s.parts ?? []).filter((p) => p.k !== 'meldungen' && Math.abs(p.v) >= 0.05).map((p) => `<li class="mw-st-r"><span>${esc(PARTS[p.k].label(s, p.v))} ${helpQ(PARTS[p.k].term)}</span><span class="num ${dir(p.v)}">${pctS(p.v)}</span></li>`);
   return `<div class="mw-st">
-    <div class="mw-st-h">${name} <span class="num ${dir(s.change)}">${pctS(s.change, 2)}</span></div>
+    ${head ? `<div class="mw-st-h">${name} <span class="num ${dir(s.change)}">${pctS(s.change, 2)}</span></div>` : ''}
     <p class="mw-st-t">${nbsp(esc(s.text ?? ''))}</p>
     ${partsBarHtml(s)}
     ${forMeHtml(s)}
     <details class="mw-st-d" data-k="st-${esc(kp)}"><summary>Zahlen im Detail${cz.length ? ' – Eintrag antippen zeigt die Wirkungskette' : ''}</summary>
       <ul class="mw-st-l">${cz.join('')}${rest.join('')}</ul>
-      <p class="small muted">Ungefähre Beiträge zur Veränderung heute in Prozent. Die Teile ohne Meldung schätzt die Analyse aus den Kursen aller Aktien.</p></details></div>`;
+      <p class="small muted">Ungefähre Beiträge zur Veränderung heute in Prozent. Die Teile ohne Meldung schätzt die Analyse aus den Kursen aller Aktien.</p></details>${head ? '' : `<button type="button" class="linkish mw-st-go" data-mw-sym="${esc(s.symbol)}">${esc(s.symbol)} im Handel öffnen</button>`}</div>`;
 }

@@ -6,7 +6,7 @@
 // setzt eine Kopfzeile mit Firma und Datum sowie die Quelle in die Fußzeile.
 import { api } from './net.js';
 import { S } from './state.js';
-import { esc, num, int, eur, pct, compact, frac, dirCls, dateY } from './util.js';
+import { esc, num, int, eur, pct, compact, frac, dirCls, dateY, plural } from './util.js';
 import { toast, closeAllModals } from './ui.js';
 import { logo, logoBig, noteMark } from './logos.js';
 import { icon } from './icons.js';
@@ -186,7 +186,7 @@ async function copyLink(sym) {
   if (!sym) return;
   const url = portraitUrl(sym);
   try { await navigator.clipboard.writeText(url); toast('Link zum Firmenporträt kopiert.', 'ok'); }
-  catch { toast(url, 'info', { title: 'Link zum Firmenporträt' }); }
+  catch { toast(url, 'info', { title: 'Link zum Firmenporträt', now: true }); }
 }
 
 /** Kopf- und Fußzeile jeder gedruckten Seite (Seitenränder) */
@@ -428,7 +428,7 @@ function chronHtml(d) {
     ? `<div class="scroll-x prt-tw"><table class="prt-t"><thead><tr><th scope="col">Anleihe</th><th scope="col" class="num">Kupon</th><th scope="col" class="num">Kurs</th><th scope="col" class="num">Rendite</th><th scope="col">Fälligkeit</th><th scope="col">Status</th></tr></thead><tbody>${d.bonds.map((b) => `<tr><th scope="row">${esc(b.name)} <small class="muted">${esc(b.symbol)}</small></th><td class="num">${num(b.coupon, 3)}\u00a0%</td><td class="num">${num(b.last, 2)}</td><td class="num">${Number.isFinite(b.yield) ? `${num(b.yield, 2)}\u00a0%` : dash}</td><td>${b.fixed ? (b.matDay ? `${esc(dayLbl(b.matDay))}${Number.isFinite(b.matIn) && b.status === 'läuft' ? ` <small class="muted">in ${int(b.matIn)} T.</small>` : ''}` : dash) : `rollierend, ${num(b.maturity, 1)} J. Restlaufzeit`}</td><td>${esc(b.status)}</td></tr>`).join('')}</tbody></table></div>`
     : '<p class="muted small">Keine Unternehmensanleihen.</p>';
   const split = d.split?.pending ? `<p class="small">Angekündigt: ${esc(d.split.pending.reverse ? 'Zusammenlegung' : 'Aktiensplit')} ${esc(d.split.pending.label)} ${esc(dayLbl(d.split.pending.day))}.</p>` : '';
-  const offer = d.corporate?.offer ? `<p class="prt-note">${icon('handshake')} Laufendes ${d.corporate.offer.mandatory ? 'Pflichtangebot' : 'Übernahmeangebot'}: ${esc(d.corporate.offer.bidderName ?? '')} → ${esc(d.corporate.offer.targetName ?? '')} zu ${eur(d.corporate.offer.price)} je Aktie, noch ${int(d.corporate.offer.daysLeft)} Handelstage.</p>` : '';
+  const offer = d.corporate?.offer ? `<p class="prt-note">${icon('handshake')} Laufendes ${d.corporate.offer.mandatory ? 'Pflichtangebot' : 'Übernahmeangebot'}: ${esc(d.corporate.offer.bidderName ?? '')} → ${esc(d.corporate.offer.targetName ?? '')} zu ${eur(d.corporate.offer.price)} je Aktie, noch ${int(d.corporate.offer.daysLeft)} ${plural(d.corporate.offer.daysLeft, 'Handelstag', 'Handelstage')}.</p>` : '';
   return sec('chron', 'Chronik', `
     ${offer}
     <div class="prt-two">

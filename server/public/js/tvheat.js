@@ -5,6 +5,7 @@
 // „Kaufen“. Neu angeordnet wird nur bei anderer Größe, anderer Auswahl oder alle 30 s; jeder Takt färbt nur um.
 import { S, activePortfolio } from './state.js';
 import { esc, kurs, int, num, pct, eur } from './util.js';
+import { setHeatCb } from './heatpref.js';   // eine Farbwahl für alle Karten
 import { groupedTreemap } from './viz/treemap.js';
 import { PERIODS, PERIOD_MAX, periodChange, heatFill, textColor, turnoverOf, KIND_NAME } from './tvcore.js';
 
@@ -21,7 +22,7 @@ export function createHeatView(api) {
   el.innerHTML = `<div class="tvh-top" role="group" aria-label="Heatmap einstellen">
       <div class="tvh-chips" role="group" aria-label="Farbe nach Zeitraum"></div>
       <span class="tv-tl">Größe:</span><div class="tvh-chips tvh-size" role="group" aria-label="Kachelgröße"></div>
-      <button type="button" class="chip tvh-cb" data-tvcb aria-pressed="false" title="Blau für Plus, Orange für Minus – bei Rot-Grün-Schwäche besser zu unterscheiden">Blau/Orange</button>
+      <button type="button" class="chip tvh-cb" data-tvcb aria-pressed="false" title="Blau für Plus, Orange für Minus – bei Rot-Grün-Schwäche besser zu unterscheiden; gilt für alle Kurskarten">Blau/Orange</button>
       <span class="tvh-legend" aria-hidden="true"></span>
     </div>
     <div class="tvh-map" tabindex="-1"><p class="muted tvh-none" hidden></p></div>
@@ -230,7 +231,7 @@ export function createHeatView(api) {
     const sz = e.target.closest('[data-tvsize]');
     if (per) api.save({ heat: { ...p, period: per.dataset.tvper } });
     else if (sz) api.save({ heat: { ...p, size: sz.dataset.tvsize } });
-    else if (e.target.closest('[data-tvcb]')) api.save({ heat: { ...p, cb: !p.cb } });
+    else if (e.target.closest('[data-tvcb]')) setHeatCb(!p.cb);
     else return;
     controls();
     update(!!sz);
@@ -250,6 +251,7 @@ export function createHeatView(api) {
   }
   addEventListener('resize', () => { if (!el.hidden) update(); });
   document.addEventListener('wibo:theme', () => { if (!el.hidden) { st.theme = ''; update(); } });
+  document.addEventListener('wibo:heat', () => { controls(); update(); });
 
   return {
     el,

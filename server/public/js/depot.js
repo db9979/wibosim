@@ -1,4 +1,4 @@
-// Depot: Kopf mit Depotwert und Kennzahlen (Kaufkraft, Realisiert, Margin, Rang), Positionen nach Art gruppiert und
+// Depot: Kopf mit Depotwert und Kennzahlen (Kaufkraft, Erträge gesamt, Margin, Rang), Positionen nach Art gruppiert und
 // sortierbar, Hebelprodukte, offene und bedingte Orders, danach Coach, Auswertung, Steuer und Journal (kompakt bzw.
 // aufklappbar). Sprungziele: #dpHead, #dpPositions, #dpOrders.
 import { emptyArt } from './art.js';
@@ -12,7 +12,7 @@ import { esc, $, int, num, kurs, eur, pct, chg, chgEur, frac, dirCls, countdown,
 import { logo } from './logos.js';
 import { icon } from './icons.js';
 import { coachCardHtml } from './coach.js';
-import { tradeJournalCardHtml, initTradeJournal } from './tradejournal.js';
+import { incomeHtml, tradeJournalCardHtml, initTradeJournal } from './tradejournal.js';
 import { onbBannerHtml } from './onboarding.js';
 import { protectBtnHtml, stopChipHtml, initProtect } from './protect.js';
 import { emptyDepotHint } from './battlewk.js';
@@ -341,10 +341,11 @@ function render() {
       ${moversHtml(p)}
       <div class="dp-kpis">
         ${kpi(gl('Kaufkraft'), eur(p.available), `Bargeld ${eur(p.cash)}`)}
-        ${kpi('Realisiert', chgEur(p.realized), `Gebühren ${eur(p.fees)}`)}
+        ${kpi('Erträge gesamt', chgEur(p.realized), `Gebühren ${eur(p.fees)}`)}
         ${marginKpi(p, usage)}
         ${rankKpi(p)}
       </div>
+      ${incomeHtml(p)}
       <div class="dp-foot"><span class="muted small">${foot.join(' · ')}</span>${p.kind === 'main' ? `<button type="button" class="btn ghost small" data-act="seasonReview" title="Zwischenstand: Rendite gegen den WIBO-10, bester Trade, Platz und deine Titel">${icon('season', { size: 15 })} Saisonrückblick</button>` : ''}</div>
       ${rules.length ? `<p class="muted small dp-rules">${rules.join(' ')}</p>` : ''}
       ${nextHintHtml(p)}

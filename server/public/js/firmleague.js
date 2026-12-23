@@ -1,4 +1,4 @@
-// Aufgaben, Ligen & Ranglisten → „Unternehmer“: Rangliste der notierten Spielerfirmen, Ruhmeshalle und die Liste aller
+// Aufgaben & Ligen → „Unternehmer“: Rangliste der notierten Spielerfirmen, Ruhmeshalle und die Liste aller
 // Spielerfirmen (früher unter „Meine Firma“; dort jetzt nur noch als Hinweis). Dazu die Unternehmer-Liga über vier Saisons
 // (Jahrestabelle mit Zwischenstand, Unternehmer des Jahres) und der Vorkaufsvorsprung (Server: firmleague.js).
 import { S } from './state.js';

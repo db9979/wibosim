@@ -400,7 +400,7 @@ try {
           const wide = [];
           for (const el of document.querySelectorAll('#v-parlament *')) {
             // .map-frame schneidet die Karte ab (overflow: hidden): Hintergrund über den Kartenrand hinaus zählt nicht; ebenso die Bewegungsebene .wfx der Bilder
-            if (el.closest('.scroll-x, .map-frame, .wfx, .wmv, .wst') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
+            if (el.closest('.scroll-x, .pl-head, .pol-tabs, .map-frame, .wfx, .wmv, .wst') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
           }
@@ -481,7 +481,7 @@ try {
           const W = document.documentElement.clientWidth;
           const wide = [];
           for (const el of document.querySelectorAll(`#v-${v} *`)) {
-            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs, .ill svg, .wfx, .wmv, .wst') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue; // Bildinhalt schneidet das SVG selbst ab
+            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs, .pg-head, .ill svg, .wfx, .wmv, .wst') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue; // Bildinhalt schneidet das SVG selbst ab
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
           }
@@ -1255,6 +1255,9 @@ try {
       if (pol.over) errors.push(`[${where}] Seite scrollt quer`);
       if (pol.chips) {
         const before = await page.evaluate(() => ({ p: document.querySelector('#plNight .el-chip')?.getAttribute('aria-pressed'), n: document.querySelector('#plNight .el-meter')?.getAttribute('aria-valuenow') }));
+        // Der Installationshinweis klebt am unteren Rand: schließen und den Knopf frei in die Mitte rollen
+        await page.evaluate(() => { document.querySelector('.pwa-hint-x')?.click(); document.querySelector('#plNight .el-chip')?.scrollIntoView({ block: 'center' }); });
+        await page.waitForTimeout(400);
         await page.locator('#plNight .el-chip').first().click({ timeout: 4000 }).catch((e) => errors.push(`[${where}] Koalitionsrechner: ${e.message.split('\n')[0]}`));
         await page.waitForTimeout(200);
         const after = await page.evaluate(() => ({ p: document.querySelector('#plNight .el-chip')?.getAttribute('aria-pressed'), n: document.querySelector('#plNight .el-meter')?.getAttribute('aria-valuenow') }));

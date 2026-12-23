@@ -6,7 +6,7 @@ import { loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { kiTag, paras } from './stage.js';
 import { toast, openModal } from './ui.js';
-import { esc, int, num, eur, pct, chg, frac, dateY, patch } from './util.js';
+import { esc, int, num, eur, pct, chg, frac, dateY, patch, plural } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
 import { logo } from './logos.js';
@@ -111,7 +111,7 @@ function render() {
       <div class="sv-head-txt">
         <p class="sv-kicker">Saisonrückblick${r.live ? ' <span class="sv-live">Zwischenstand</span>' : ''}</p>
         <h2>Saison ${int(r.season)} · ${esc(r.name)}</h2>
-        <p class="muted small">${r.live ? `Läuft bis ${dateY(r.endsAt)} · ${int(r.days)} Handelstag${r.days === 1 ? '' : 'e'} bisher` : `${int(r.days)} Handelstage`}${r.scenario ? ` · Szenario: ${esc(r.scenario)}` : ''}</p>
+        <p class="muted small">${r.live ? `Läuft bis ${dateY(r.endsAt)} · ${int(r.days)} Handelstag${r.days === 1 ? '' : 'e'} bisher` : `${int(r.days)} ${plural(r.days, 'Handelstag', 'Handelstage')}`}${r.scenario ? ` · Szenario: ${esc(r.scenario)}` : ''}</p>
       </div>
       ${seasonSelect(d)}
     </header>

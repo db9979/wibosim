@@ -3,6 +3,7 @@ import { art } from './art.js';
 import { motionPrefHtml, bindMotionPref } from './fx/motion.js';   // Animationen reduzieren
 import { wxPrefHtml, bindWxPref } from './fx/wxanim.js';   // Wetter animieren (an, dezent, aus)
 import { genOn, setGenOn } from './art/ill.js';   // Fotos vom Bildmodell statt gezeichneter Bilder
+import { heatPrefHtml, bindHeatPref } from './heatpref.js';   // Farben der Kurskarten
 import { S, changed, sub } from './state.js';
 import { POLICY_LABEL } from './dm.js';
 import { api, request, setToken, getToken, trail } from './net.js';
@@ -172,6 +173,7 @@ export function openSettings(opt = {}) {
         <p class="muted small">Farbschema („System“ folgt der Einstellung deines Geräts)</p>
         ${themeChooser()}
         ${motionPrefHtml()}
+        ${heatPrefHtml()}
         ${wxPrefHtml()}
         <label class="check"><input type="checkbox" id="sGenPhoto" ${genOn() ? 'checked' : ''}> Fotos vom Bildmodell
           <small class="muted block">Zeigt bei Meldungen und auf der Titelseite der Zeitung Fotos, die ein Bildmodell erzeugt hat, sofern vorhanden. Aus: immer die gezeichneten Bilder.</small></label>
@@ -216,6 +218,7 @@ export function openSettings(opt = {}) {
   bindIpShare(el);
   bindMotionPref(el);
   bindWxPref(el);
+  bindHeatPref(el);
   el.querySelector('#sGenPhoto')?.addEventListener('change', (e) => { setGenOn(e.target.checked); changed('news'); });
   el.querySelector('#sSound').addEventListener('change', (e) => {
     setSound(e.target.checked);
