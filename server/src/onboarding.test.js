@@ -87,6 +87,9 @@ test('neue Spieler bekommen den Einstieg, bestehende und Rivalen nicht', async (
 
 test('Aufgaben werden über Spielereignisse erledigt und bringen Erfahrungspunkte', async () => {
   const { g, p, sent } = await setup();
+  // ausgeloste Tages- und Wochenaufgaben weg: „Order vormerken“ gäbe für dieselbe Order eigene Punkte
+  g.prog.quests(p);
+  p.quests.daily = []; p.quests.weekly = []; p.quests.fresh = [];
   const xp0 = p.xp;
   // Limit-Order über das echte Orderticket
   const s = stocksBySector(g)[0];
