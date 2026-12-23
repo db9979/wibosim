@@ -2,6 +2,18 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.256.0', date: '2026-12-23', title: 'Oberfläche und Handy aufgeräumt', items: [
+    { type: 'besser', text: 'Mein Tag: je Depotwert eine Zeile, nur die größte Bewegung ist aufgeklappt. Markt heute steht weiter oben, die Seite ist am Handy etwa halb so lang.' },
+    { type: 'besser', text: 'Kopfzeile: Börsenphase und Countdown werden nie mehr abgeschnitten. Saison und Wahl erscheinen erst auf breiten Bildschirmen. Am Handy entfällt die eigene Namenszeile.' },
+    { type: 'besser', text: 'Marktkarten zeigen überall Grün und Rot. Ein Umschalter in den Einstellungen gilt für alle Karten.' },
+    { type: 'besser', text: 'Am Handy bleiben die Reiter in Politik und Aufgaben oben stehen. Die Bilanz nennt das Vorquartal in jeder Zeile und passt ohne seitliches Rollen auf den Bildschirm.' },
+    { type: 'besser', text: 'Posteingang: zweizeiliger Betreff und Auswahl über Auswählen oder langes Drücken. Die Zahl nennt alle Meldungen, auch gebündelte.' },
+    { type: 'neu', text: 'Depot: Erträge gesamt lässt sich in Handelsergebnis, Dividenden, Zinsen und Übriges aufschlüsseln.' },
+    { type: 'besser', text: 'Hinweise warten, solange ein Dialog offen ist. Fehlermeldungen erscheinen weiter sofort.' },
+    { type: 'besser', text: 'Seiten heißen im Menü, im Titel und in der Hilfe gleich, Tippflächen sind größer, und beim Laden springt der Inhalt kaum noch.' },
+    { type: 'fix', text: 'Firmenübersicht: Die Karte mit dem Beteiligungswert ist nicht mehr höher als die übrigen. Die Wertminderung steht in einer eigenen Zeile darunter.' },
+    { type: 'fix', text: 'Kleinere Fehler behoben, darunter doppelte Anführungszeichen in Produktterminen, Quartalsbalken am Handy und die leere Fläche in der Handelsliste.' },
+  ] },
   { version: '0.255.0', date: '2026-12-23', title: 'Wertminderung trifft den Anteilswert schrittweise', items: [
     { type: 'besser', text: 'Firma ohne Börsengang: Eine Wertminderung des Firmenwerts senkt deinen Anteilswert nicht mehr auf einen Schlag, sondern je Quartalsabschluss um ein Achtel. Nach acht Abschlüssen gilt wieder der Buchwert je Aktie. Firmenübersicht, Bilanz und Depot zeigen, wie viel noch aussteht.' },
     { type: 'besser', text: 'Mitgründer und Nachschüsse kaufen neue Anteile zu diesem Anteilswert, damit die übrigen Gesellschafter nichts verlieren. Beim Auflösen einer Firma zählt weiter der Buchwert.' },
