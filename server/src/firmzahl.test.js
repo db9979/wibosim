@@ -146,7 +146,7 @@ test('Spielerfirma Stufe 4: Kopf, Quartalszahlen, Gewinnbrücke und GuV gleich; 
     const fx = M.capIncreaseFx(M.CI_K, { shares: s.shares, price: s.last });
     const c0 = s.fund.consensus;
     g.firm.capIncrease(pf, s, M.CI_K);
-    assert.ok(Math.abs(s.fund.consensus - Math.round(c0 * fx.factor * 100) / 100) < 1e-9, 'Konsens je Aktie wie angezeigt');
+    assert.ok(Math.abs(s.fund.consensus - Math.round(c0 * fx.factor * 1e4) / 1e4) < 1e-9, 'Konsens je Aktie wie angezeigt');
   } finally {
     setUidSource(null); Date.now = realNow; settings.game.firmAcc = 0;
   }

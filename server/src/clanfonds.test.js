@@ -150,6 +150,13 @@ test('Vorlaufhandel über einen Neustart: eigene Ausführungen im Fenster werden
   g.placeOrder(m, { symbol: sym, side: 'buy', type: 'market', qty: 5 });
   // eine Order kann in Teilen ausgeführt werden (z. B. 3 + 2 Stück)
   assert.equal((g.clubs.own.get(m.id) ?? []).reduce((n, o) => n + o.qty, 0), 5, 'eigene Ausführung vorgemerkt');
+  // Teilausführungen im selben Augenblick zählen als eine Ausführung, die Gegenrichtung getrennt
+  const own0 = g.clubs.own.get(m.id);
+  assert.equal(own0.length, 1, 'eine Ausführung');
+  const part = { account: m.id, owner: m.id, symbol: sym };
+  g.clubs.noteFill({ ...part, side: 'buy', qty: 2 });
+  g.clubs.noteFill({ ...part, side: 'sell', qty: 1 });
+  assert.deepEqual(g.clubs.own.get(m.id).map((o) => [o.side, o.qty]), [['buy', 7], ['sell', 1]]);
   assert.equal(g.clubs.snapshot().own[m.id][0].sym, sym, 'im Spielstand');
   g.flush(true);
   // Neustart: neues Spiel aus demselben Speicher, kurz danach die Fondsorder

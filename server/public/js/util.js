@@ -40,6 +40,9 @@ export const num = (x, d = 2) => (x === null || x === undefined || !Number.isFin
 export const signAt = (x, d = 2) => (!Number.isFinite(x) || !/[1-9]/.test(numFmt(d, d).format(Math.abs(x))) ? 0 : x > 0 ? 1 : -1);
 /** Ganzzahl mit Tausenderpunkt */
 export const int = (x) => num(x, 0);
+/** Gewinn je Aktie: ab 1 € zwei Nachkommastellen, darunter drei, unter 10 Cent vier (wie util.fmtEps im Server) */
+export const epsNum = (x) => { const v = Number(x); if (x === null || x === undefined || !Number.isFinite(v)) return '–'; const a = Math.abs(v); return numFmt(2, a >= 0.995 || a < 0.00005 ? 2 : a < 0.0995 ? 4 : 3).format(v).replace('-', MINUS); };
+export const epsEur = (x) => { const t = epsNum(x); return t === '–' ? t : `${t}\u00a0€`; };
 /** „in 1 Handelstag“ / „in 3 Handelstagen“ (Singular und Plural richtig) */
 /** Einzahl oder Mehrzahl zur Anzahl: plural(n, 'Quartal', 'Quartale') – statt „Quartal(e)“ */
 export const plural = (n, one, many) => (Math.abs(Number(n)) === 1 ? one : many);

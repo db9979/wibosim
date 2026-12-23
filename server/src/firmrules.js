@@ -57,10 +57,11 @@ export const STAGE_CHOICE = {
   gruendlich: { label: 'Gründlich nachbessern', short: 'teurer und länger, dafür sicherer', cost: 1.35, t: 1.2, dp: 0.08 },
   stopp: { label: 'Projekt beenden', short: 'keine weiteren Kosten, das Bisherige ist abgeschrieben' },
 };
+/** Befund zwischen zwei Stufen: dp ist im Mittel null (0,30 · 0,06 = 0,25 · 0,072), sonst wäre die gezeigte Chance zu hoch */
 export const STAGE_SIGNAL = {
   stark: { label: 'stark', text: 'Die Ergebnisse übertreffen die Erwartungen.', dp: 0.06, w: 0.3 },
   ordentlich: { label: 'ordentlich', text: 'Die Ergebnisse liegen im Plan.', dp: 0, w: 0.45 },
-  schwach: { label: 'schwach', text: 'Die Ergebnisse sind durchwachsen – die nächste Stufe wird schwerer.', dp: -0.1, w: 0.25 },
+  schwach: { label: 'schwach', text: 'Die Ergebnisse sind durchwachsen – die nächste Stufe wird schwerer.', dp: -0.072, w: 0.25 },
 };
 export function drawSignal(rnd = Math.random) {
   let x = rnd();

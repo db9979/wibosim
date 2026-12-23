@@ -497,7 +497,7 @@ registerDiagnose('spieler', (c) => {
   covers: ['table:players', 'table:accounts', 'meta:bat', 'meta:prog', 'meta:clubs', 'meta:tour', 'meta:career',
     'modul:bat', 'modul:prog', 'modul:clubs', 'modul:tour', 'modul:career', 'modul:tradeJournal',
     ...['isAdmin', 'banned', 'joined', 'lastSeen', 'elo', 'battleStats', 'achievements', 'seasonsPlayed', 'bestReturn', 'cash', 'positions', 'realized', 'fees', 'trades', 'peakEquity',
-      'wasDown20', 'locked', 'recalls', 'borrowAccrued', 'intAcc', 'intDebAcc', 'intEarned', 'intPaid', 'derivs', 'dayStartEquity', 'weekStartEquity', 'eqHist', 'marginWarned', 'dayStats', 'tax', 'stakes', 'seasonOrders', 'seasonTrack', 'cpiStart', 'cashDays',
+      'wasDown20', 'locked', 'recalls', 'borrowAccrued', 'intAcc', 'intDebAcc', 'intEarned', 'intPaid', 'derivs', 'dayStartEquity', 'weekStartEquity', 'eqHist', 'exHist', 'exPrev', 'marginWarned', 'dayStats', 'tax', 'stakes', 'seasonOrders', 'seasonTrack', 'cpiStart', 'cashDays',
       'seasonAch', 'achNew', 'compliance', 'dividendCount', 'votes', 'novice', 'party', 'xp', 'league', 'quests', 'onb', 'unl', 'career', 'recap', 'weekRecap', 'alerts', 'watch', 'rival', 'bot', 'botOk', 'decide', 'plan', 'thesis'].map((f) => `player:${f}`)],
 });
 

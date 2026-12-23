@@ -1293,7 +1293,7 @@ function close3(F, pf, s, ni, extra) {
   const rep = closeQuarter(a, { day, at: null, label: q?.label ?? null });
   const shares = Math.max(1, s.shares ?? 1);
   rep.adj = r2(ni); rep.once = r2(once); rep.dev = r2(dU / Math.max(1, p.U)); rep.plan = roundObj(p);
-  if (q) { q.ni = Math.round(rep.guv.ni); q.epsRep = r2(rep.guv.ni / shares); }
+  if (q) { q.ni = Math.round(rep.guv.ni); q.epsRep = Math.round((rep.guv.ni / shares) * 1e4) / 1e4; }
   const div = Number(extra?.div) || 0;
   if (div > 0) declareDividend(a, div, { day });
   a.rcfMax = rcfMaxOf(a);
@@ -1811,12 +1811,15 @@ function close4(F, pf, s, ni, extra) {
   const shares = Math.max(1, s.shares ?? 1);
   rep.adj = r2(ni); rep.once = r2(once); if (wm > 0) rep.wm = r2(wm); rep.abw = r2(abw); rep.dev = r2((dQ * (l.P ?? 0)) / Math.max(1, Ub)); rep.plan = roundObj(p); rep.erl = roundObj(erl); rep.s4 = true;
   if (q) {
-    q.ni = Math.round(rep.guv.ni); q.epsRep = r2(rep.guv.ni / shares);
+    q.ni = Math.round(rep.guv.ni); q.epsRep = Math.round((rep.guv.ni / shares) * 1e4) / 1e4;
     if (wm > 0) q.wm = Math.round(wm);   // Paket 7: Wertminderung Firmenwert (eigene Zeile der Gewinnbrücke)
     // Umsatz des Berichts aus dem Hauptbuch (Mio. €, 0,1); der Wert nach dem alten Modell bleibt zum Vergleich
     const led = Math.round((rep.guv.ERL ?? 0) / 1e5) / 10;
     q.revLed = led;
-    if (F.cfg?.firmAccRevLedger === true && Number.isFinite(led) && led > 0) { if (Number.isFinite(q.revenue)) q.revOld = q.revenue; q.revenue = led; }
+    if (Number.isFinite(led) && led > 0) {
+      const want = F.cfg?.firmAccRevLedger === true ? led : R.revBand(q.revenue, led);
+      if (want !== q.revenue) { if (Number.isFinite(q.revenue)) q.revOld = q.revenue; q.revenue = want; }
+    }
   }
   const div = Number(extra?.div) || 0;
   if (div > 0) declareDividend(a, div, { day });
@@ -2652,7 +2655,7 @@ function guvView(F, pf, s) {
   })() : null;
   return {
     stage3: on, stage4: on4, s4, plan, last, prev, d: on ? Math.round((a.drv.d ?? 1) * 1000) / 1000 : null,
-    eps: q && Number.isFinite(q.ni) ? { label: q.label, adj: q.eps, rep: q.epsRep ?? Math.round((q.ni / shares) * 100) / 100 } : null,
+    eps: q && Number.isFinite(q.ni) ? { label: q.label, adj: q.eps, rep: q.epsRep ?? Math.round((q.ni / shares) * 1e4) / 1e4 } : null,
     ev: on ? (a.p3.ev ?? []).slice(0, 4) : [],
     br: on && s.fund.bs.br ? { n: a.p3.brN ?? 0, of: BR_Q } : null,
   };

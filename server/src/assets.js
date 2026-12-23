@@ -556,9 +556,11 @@ export class Assets {
         y -= (p - clean) / d;
         if (Math.abs(p - clean) < 1e-9) break;   // konvergiert (meist nach 2–3 Schritten)
       }
+      // Restlaufzeit bleibt konstant: Die Anleihe wird nie zu 100 € zurückgezahlt, der Weg des Kurses dorthin („Rendite“
+      // bis zur Fälligkeit) kommt also nie an. Bei gleichen Zinsen verdient man die laufende Rendite Kupon ÷ Kurs.
       const dur = (bondPrice(s.coupon, s.maturity, y - 0.01) - bondPrice(s.coupon, s.maturity, y + 0.01)) / (0.02 * clean) * 100;
       return {
-        kind: 'bond', maturity: s.maturity, coupon: s.coupon, yield: y, accrued, cleanPrice: clean, duration: dur,
+        kind: 'bond', maturity: s.maturity, coupon: s.coupon, yield: y, current: (s.coupon / clean) * 100, accrued, cleanPrice: clean, duration: dur,
         nextCouponIn: Math.max(0, this.cfg.quarterDays - (this.g.day - (s.asset?.couponStart ?? this.g.day))),
       };
     }

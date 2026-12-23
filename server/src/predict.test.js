@@ -48,11 +48,11 @@ test('Tippspiel: Fragen nach Handelsschluss, Sperre zur Vorbörse, Auflösung mi
   assert.ok(q.refs[a.id] > 0 && q.refs[b.id] > 0);
   const winner = q.won.includes(a.id) ? a : b, loser = winner === a ? b : a;
   assert.equal(q.won.length, 1);
-  // Sicherheit „normal“ (Standard): Treffer +8, Fehltipp −12 (quadratische Regel)
-  assert.equal(g.predict.state.scores[winner.id].pts, 8);
-  assert.equal(g.predict.state.scores[loser.id].pts, -12);
-  assert.ok(winner.xp >= 8);
-  assert.equal(g.predict.view(loser).done.find((x) => x.id === idx.id).got, -12);
+  // Sicherheit „normal“ (Standard): Treffer +7,5, Fehltipp −12,5 (quadratische Regel)
+  assert.equal(g.predict.state.scores[winner.id].pts, 7.5);
+  assert.equal(g.predict.state.scores[loser.id].pts, -12.5);
+  assert.equal(winner.xp - loser.xp, 3, 'Treffer: 3 XP mehr als ein Fehltipp');
+  assert.equal(g.predict.view(loser).done.find((x) => x.id === idx.id).got, -12.5);
   // Branchenfrage wird zum Handelsschluss aufgelöst
   for (let i = 0; i < 200 && !g.afterHours(); i++) step(ctx);
   const sq = g.predict.qs.find((x) => x.id === sec.id);
@@ -73,8 +73,8 @@ test('Tippspiel: Fragen nach Handelsschluss, Sperre zur Vorbörse, Auflösung mi
 const { tipPoints, confProb, CONF, PTS } = await import('./predict.js');
 
 test('Tippspiel-Punkte: Einsatz nach Sicherheit, ehrliche Regel, raten kostet, Markt folgen bringt fast nichts', () => {
-  // ja/nein ohne Vorwissen: vorsichtig +4/−4, normal +8/−12, sicher +10/−22
-  assert.deepEqual(CONF.map((c) => [tipPoints({ kind: 'index_open', n: 2, lvl: c.lvl, hit: true }), tipPoints({ kind: 'index_open', n: 2, lvl: c.lvl, hit: false })]), [[4, -4], [8, -12], [10, -22]]);
+  // ja/nein ohne Vorwissen: vorsichtig +3,6/−4,4, normal +7,5/−12,5, sicher +9,6/−22,4
+  assert.deepEqual(CONF.map((c) => [tipPoints({ kind: 'index_open', n: 2, lvl: c.lvl, hit: true }), tipPoints({ kind: 'index_open', n: 2, lvl: c.lvl, hit: false })]), [[3.6, -4.4], [7.5, -12.5], [9.6, -22.4]]);
   // ehrlich: Bei wahrer Trefferchance p ist die Stufe am besten, deren Wahrscheinlichkeit p am nächsten liegt
   const ev = (p, lvl, x) => p * tipPoints({ ...x, lvl, hit: true }) + (1 - p) * tipPoints({ ...x, lvl, hit: false });
   const bin = { kind: 'index_open', n: 2 };
@@ -129,7 +129,7 @@ test('Tippspiel: Sicherheit wählen, Tagesrunde ab Eröffnung, Indexfrage misst 
   for (let i = 0; i < 400 && g.market.phase !== 'continuous'; i++) step(ctx);
   for (let i = 0; i < 400 && !g.afterHours(); i++) step(ctx);
   assert.equal(q.status, 'done');
-  assert.equal(q.got[a.id], q.correct === 'up' ? 10 : -22);
+  assert.equal(q.got[a.id], q.correct === 'up' ? 9.6 : -22.4);
   // eine Tagesrunde je Handelstag
   assert.equal(g.predict.qs.filter((x) => x.kind === 'index_close' && x.day === q.day).length, 1);
 });

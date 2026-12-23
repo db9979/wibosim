@@ -6,7 +6,7 @@ import { ASSET_CLASSES } from './assets.js';
 import { SECTORS } from './world.js';
 import { SEGMENTS } from './indices.js';
 import { tickDec, tickOf, tickText, tickBandText, ceilTick, floorTick } from '../public/js/ticksize.js';
-import { plural } from './util.js';
+import { fmtEps, plural } from './util.js';
 
 // ---------------------------------------------------------------- Formatierung (deutsch, kompakt)
 const nf = (d) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -217,10 +217,10 @@ export const TOOLS = [
         `${c.name} (${c.symbol}) · ${c.sectorName}${c.seg ? ` · ${SEGMENTS[c.seg]?.name ?? c.seg}` : ''}`,
         c.desc ? String(c.desc).slice(0, 300) : '',
         `Kurs ${eur(c.last)} · Börsenwert ${mio(c.mcap)} · KGV ${num(c.pe, 1)} (Branche ${num(c.sectorPe, 1)}) · Gewinn je Aktie (12 Monate) ${eur(c.epsTTM)} · Dividendenrendite ${num(c.divYield * 100)} %`,
-        `Nächste Zahlen ${c.earningsIn > 0 ? `in ${days(c.earningsIn)}` : 'heute'} (Konsens ${eur(c.consensus)} je Aktie)${c.exDivIn !== null && c.exDivIn >= 0 ? ` · ex Dividende in ${days(c.exDivIn)} (${eur(c.pendingDividend)})` : ''}`,
+        `Nächste Zahlen ${c.earningsIn > 0 ? `in ${days(c.earningsIn)}` : 'heute'} (Konsens ${fmtEps(c.consensus)} € je Aktie)${c.exDivIn !== null && c.exDivIn >= 0 ? ` · ex Dividende in ${days(c.exDivIn)} (${eur(c.pendingDividend)})` : ''}`,
         an ? `Analysten: ${an.buy} Kaufen / ${an.hold} Halten / ${an.sell} Verkaufen · Kursziel ${eur(an.target)} (${eur(an.low)}–${eur(an.high)})` : '',
         cr ? `Rating ${cr.rating} (Ausblick ${cr.outlook}) · Eigenkapital ${mio(cr.equity, 0)} · Schulden ${mio(cr.debt, 0)}${cr.lev !== null ? ` · Nettoverschuldung/EBITDA ${num(cr.lev, 2)}` : ''} · EK-Rendite ${num(cr.roe * 100, 1)} % · KBV ${num(cr.pb, 2)}` : '',
-        bsHist.length ? `Bilanz-Historie: ${bsHist.slice(0, 4).map((h) => `${h.label ?? `Tag ${h.day}`}: EPS ${num(h.eps)} · ${h.rating ?? '–'}`).join(' | ')}` : '',
+        bsHist.length ? `Bilanz-Historie: ${bsHist.slice(0, 4).map((h) => `${h.label ?? `Tag ${h.day}`}: EPS ${Number.isFinite(h.eps) ? fmtEps(h.eps) : '–'} · ${h.rating ?? '–'}`).join(' | ')}` : '',
         st ? `Aktionäre: Streubesitz ${num(st.freeFloat, 1)} % · Spieler gesamt ${num(st.playersPct, 2)} %${st.major.length ? ` · Großaktionäre: ${st.major.map((m) => `${m.name} ${num(m.pct, 2)} %`).join(', ')}` : ''}${st.control ? ` · kontrolliert von ${st.control.name}` : ''}` : '',
         c.stake?.qty ? `Dein Anteil: ${num(c.stake.qty, 0)} Stück = ${num(c.stake.pct, 3)} %${c.stake.next ? ` (nächste Meldeschwelle ${c.stake.next} % in ${num(c.stake.nextQty, 0)} Stück)` : ''}` : '',
       ].filter(Boolean);

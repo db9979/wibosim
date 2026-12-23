@@ -19,6 +19,7 @@ const big = (x) => (!Number.isFinite(x) ? '–' : Math.abs(x) >= 1e9 ? `${x < 0 
 const bigS = (x) => (Number.isFinite(x) && x > 0 ? `+${big(x)}` : big(x));
 const pctN = (x, d = 1) => (Number.isFinite(x) ? `${de(x, d)} %` : '–');
 const num = (x, d = 2) => (Number.isFinite(x) ? `${x < 0 ? MINUS : ''}${de(Math.abs(x), d)}` : '–');
+const epsD = (x) => (Math.abs(x) >= 0.995 ? 2 : Math.abs(x) < 0.0995 ? 4 : 3);   // Gewinn je Aktie: billige Aktien genauer
 
 async function make(kind, m, dev, opts, draw) {
   if (!(await pdfReady())) throw new Error('PDF-Erzeugung nicht verfügbar (Paket pdfkit fehlt)');
@@ -366,7 +367,7 @@ function drawMappe(L, m, marks) {
     L.section('bilanz', 'Bilanzverlauf', 'Quartale in Mio. € · Gewinn je Aktie gegen die Erwartung');
     L.barChart(m.quarters.filter((q) => Number.isFinite(q.netIncome)).map((q) => ({ label: q.label, v: q.netIncome, text: mio(q.netIncome) })), { title: 'Ergebnis je Quartal' });
     table(L, [{ label: 'Quartal', w: 1.1 }, { label: 'Umsatz', w: 1.1, align: 'r' }, { label: 'Ergebnis', w: 1.1, align: 'r' }, { label: 'EPS', w: 0.9, align: 'r' }, { label: 'Erw.', w: 0.9, align: 'r' }],
-      m.quarters.map((q) => [q.label, num(q.revenue, 0), { t: num(q.netIncome, 1), c: dirColor(q.netIncome) }, { t: num(q.eps), b: true }, { t: num(q.est), c: q.eps >= q.est ? C.up : C.down }]));
+      m.quarters.map((q) => [q.label, num(q.revenue, 0), { t: num(q.netIncome, 1), c: dirColor(q.netIncome) }, { t: num(q.eps, epsD(q.eps)), b: true }, { t: num(q.est, epsD(q.est)), c: q.eps >= q.est ? C.up : C.down }]));
     if (m.years.length) table(L, [{ label: 'Geschäftsjahr', w: 1.6 }, { label: 'Umsatz', w: 1, align: 'r' }, { label: 'Ergebnis', w: 1, align: 'r' }, { label: 'Marge', w: 0.9, align: 'r' }],
       m.years.map((y) => [y.label, num(y.revenue, 0), { t: num(y.netIncome, 1), c: dirColor(y.netIncome) }, Number.isFinite(y.margin) ? pctN(y.margin * 100) : '–']));
   }
@@ -376,7 +377,7 @@ function drawMappe(L, m, marks) {
     L.section('kpi', 'Kennzahlen', 'Stand heute, letzte vier Quartale');
     const rows = [
       ['Kurs-Gewinn-Verhältnis', Number.isFinite(k.pe) ? `${num(k.pe, 1)}${Number.isFinite(k.sectorPe) ? ` (Branche ${num(k.sectorPe, 0)})` : ''}` : '–'],
-      ['Gewinn je Aktie (4 Quartale)', Number.isFinite(k.epsTTM) ? `${num(k.epsTTM)} €` : '–'],
+      ['Gewinn je Aktie (4 Quartale)', Number.isFinite(k.epsTTM) ? `${num(k.epsTTM, epsD(k.epsTTM))} €` : '–'],
       [k.revLabel ?? 'Umsatz', Number.isFinite(k.revenueTTM) ? mio(k.revenueTTM, 0) : '–'],
       ['Nettomarge', Number.isFinite(k.margin) ? pctN(k.margin * 100) : '–'],
       ['Wachstum (Erwartung)', Number.isFinite(k.growth) ? pctN(k.growth * 100) : '–'],

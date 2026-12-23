@@ -129,7 +129,7 @@ export function indexContrib(members, prevValue = 10_000) {
 
 /**
  * Ursachen eines Werts zerlegen: Ereignisse (log. Verschiebung je Ursache) gegen die tatsächliche Tagesveränderung.
- * Erklärt ist der Teil der Bewegung, den Ereignisse in dieselbe Richtung tragen (0 … 1); der Rest ist Handel/Orderfluss.
+ * Erklärt ist der Anteil der Ereignisse an allem, was den Kurs bewegt hat (Beträge, 0 … 1); der Rest ist Handel/Orderfluss.
  * @param {number} change Tagesveränderung in %
  * @param {Record<string, {lr: number}>} items Ursache → log. Verschiebung
  */
@@ -141,11 +141,26 @@ export function decompose(change, items = {}, scn = null) {
     .sort((a, b) => Math.abs(b.lr) - Math.abs(a.lr));
   const ev = list.reduce((a, x) => a + x.lr, 0);
   const rest = Math.expm1(m - ev) * 100;
-  let explained;
-  if (Math.abs(m) < 0.0005) explained = 1;              // praktisch keine Bewegung
-  else explained = Math.max(0, Math.min(1, ev / m));
+  // Halten Käufer oder Verkäufer gegen das Ereignis, zählt auch dieser Gegenzug: Ereignis +10 %, Kurs +6 % heißt nicht
+  // „100 % erklärt“. Gegen die Bewegung gerichtete Ereignisse erklären sie nicht. Ohne Bewegung und ohne Ereignis: 1.
+  const all = Math.abs(ev) + Math.abs(m - ev);
+  const explained = all < 0.0005 ? 1 : Math.abs(m) >= 0.0005 && ev * m <= 0 ? 0 : Math.abs(ev) / all;
   const events = list.filter((x) => Math.abs(x.pct) >= 0.1).length;
   return { causes: list, eventPct: Math.expm1(ev) * 100, rest, explained, events };
+}
+
+/**
+ * Anteil der Ereignisse an allem, was den Index bewegt hat: Summe der Beträge der Ereignisgruppen durch Summe der Beträge
+ * aller Gruppen (samt Marktschwung, Branche, Handel). Vorher Ereignissumme ÷ Bewegung: Drückten Ereignisse stärker, als der
+ * Index fiel, stand „100 %“ neben großen Balken „ohne neue Nachricht“. Bei deutlicher Bewegung gegen die Ereignisse: 0.
+ * @param {Record<string, number>} groups Beitrag je Gruppe in Prozentpunkten @param {number} move Indexbewegung in %
+ */
+export function explainedShare(groups, move) {
+  let ev = 0, net = 0, all = 0;
+  for (const [k, v] of Object.entries(groups)) { all += Math.abs(v); if (!MW_REST.has(k)) { ev += Math.abs(v); net += v; } }
+  if (all < 0.005) return 1;                               // nichts passiert
+  if (Math.abs(move) >= 0.5 && net * move <= 0) return 0;   // Ereignisse zogen in die andere Richtung
+  return ev / all;
 }
 
 /**
@@ -425,7 +440,7 @@ export class MarketWhy {
     const evSum = Object.entries(groups).reduce((a, [k, v]) => a + (MW_REST.has(k) ? 0 : v), 0);
     groups.handel = move - evSum - groups.markt - groups.branche;
     const topSec = Object.entries(secContrib).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
-    const explained = Math.abs(move) < 0.05 ? 1 : Math.max(0, Math.min(1, evSum / move));
+    const explained = explainedShare(groups, move);
     const drivers = Object.entries(groups).filter(([, v]) => Math.abs(v) >= 0.005)
       .map(([group, contrib]) => ({ group, label: MW_GROUPS[group], contrib: r2(contrib), share: Math.abs(move) > 1e-9 ? r2(contrib / move) : 0, top: group === 'nachrichten' ? topOf.nachrichten?.t ?? null : group === 'branche' && topSec ? SECTORS[topSec[0]]?.name ?? topSec[0] : null }))
       .sort((a, b) => Math.abs(b.contrib) - Math.abs(a.contrib));

@@ -544,8 +544,9 @@ export class Rivals {
     const w = (0.85 / Math.max(1, stocks.length));
     // eine Abweichung pro Entscheidung ausgleichen – das reicht
     const all = [...stocks.map((s) => [s, w]), ...bonds.map((s) => [s, 0.1])];
-    const off = all.map(([s, wt]) => ({ s, want: this.#sizeFor(ctx, s, wt), have: this.#posQty(ctx, s.symbol) }))
-      .filter((x) => Math.abs(x.want - x.have) > Math.max(1, x.want * 0.25)).sort(() => Math.random() - 0.5)[0];
+    const offs = all.map(([s, wt]) => ({ s, want: this.#sizeFor(ctx, s, wt), have: this.#posQty(ctx, s.symbol) }))
+      .filter((x) => Math.abs(x.want - x.have) > Math.max(1, x.want * 0.25));
+    const off = offs[Math.floor(Math.random() * offs.length)];
     if (off) this.#target(p, c, ctx, off.s, off.want);
   }
 

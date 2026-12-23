@@ -856,3 +856,13 @@ export function openingPlan(o) {
   }
   return { bal: op.bal, info: { ...op.info, afaRaw, lifeRaw: afaRaw > 0 ? (op.bal.AV_SACH ?? 0) / afaRaw : null }, cal, sp, afa, zins, life };
 }
+
+// ====================================================================== Umsatz laut Bericht
+/** Umsatz laut Bericht (Gewinn / Marge) und gebuchte Erlöse des Hauptbuchs liegen höchstens so weit auseinander */
+export const REV_BAND = 0.2;
+/** Umsatz des Berichts (Mio. €, 0,1) auf das Band um die gebuchten Erlöse led begrenzen; ohne Erlöse unverändert */
+export function revBand(rev, led) {
+  if (!Number.isFinite(rev) || !(led > 0)) return rev;
+  const lo = Math.ceil(led * (1 - REV_BAND) * 10 - 1e-6) / 10, hi = Math.floor(led * (1 + REV_BAND) * 10 + 1e-6) / 10;
+  return lo > hi ? led : Math.min(hi, Math.max(lo, rev));
+}

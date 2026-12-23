@@ -12,7 +12,7 @@ import { fitTabs } from './tabscroll.js';   // aktiver Reiter immer sichtbar
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, ask } from './ui.js';
-import { esc, $, int, num, patch, player, store, date, plural } from './util.js';
+import { esc, $, int, num, epsNum, patch, player, store, date, plural } from './util.js';
 import { logo, markSvg, noteMark } from './logos.js';
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
@@ -343,7 +343,7 @@ function boardHtml(f, v) {
 function boardFxText(k, o) {
   if (!o) return '';
   const parts = [];
-  if (k === 'guidance') return `angekündigt: operatives Ergebnis etwa ${mio(o.op)} im Quartal, ${num(o.eps, 2)} € je Aktie`;
+  if (k === 'guidance') return `angekündigt: operatives Ergebnis etwa ${mio(o.op)} im Quartal, ${epsNum(o.eps)} € je Aktie`;
   if (k === 'payout') { parts.push(`Dividende etwa ${mio(o.div)} je Quartal`); if (o.g) parts.push(`Wachstum ${sPct(o.g)} je Jahr`); return parts.join(' · '); }
   if (k === 'capital') return o.cost != null ? `Rückkauf von ${pct(o.k)} der Aktien für etwa ${mio(o.cost)} aus der Firmenkasse` : `Erlös etwa ${mio(o.proceeds)} in die Firmenkasse; Gewinn je Aktie rein rechnerisch ${pct(o.plain)}, Gewinnerwartung je Aktie ${pct(o.dil)}, weil der Erlös in der Firma mitarbeitet`;
   if (o.lvl) parts.push(`Gewinn ${sMio(o.lvl)} je Quartal (dauerhaft)`);
@@ -357,7 +357,7 @@ function boardFxText(k, o) {
 function guideStagesHtml(f, c) {
   const fx = f.board?.fx?.fx;
   if (!fx) return '';
-  const li = (c.guidance ?? []).map((g) => { const o = fx[`guidance:${g.id}`]; return o ? `${esc(g.label)}: ${mio(o.op)} (${num(o.eps, 2)} € je Aktie)` : ''; }).filter(Boolean);
+  const li = (c.guidance ?? []).map((g) => { const o = fx[`guidance:${g.id}`]; return o ? `${esc(g.label)}: ${mio(o.op)} (${epsNum(o.eps)} € je Aktie)` : ''; }).filter(Boolean);
   return li.length ? `<small class="block muted">Angekündigtes operatives Ergebnis im Quartal – ${li.join(' · ')}</small>` : '';
 }
 /** Vorher/Nachher der Vorstandssitzung (ohne Neuzeichnen) */

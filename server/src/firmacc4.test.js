@@ -164,7 +164,7 @@ test('Umschalten von Stufe 3 auf 4 ohne Sprung, tägliche Buchung, Abschluss rec
       assert.ok(Math.abs(r.bilanz.aktiva - r.bilanz.passiva) < 1, 'Aktiva = Passiva');
       assert.ok(Math.abs(r.dev) < 0.8, `Mengenabweichung ${r.dev}`);
       assert.equal(q.revLed, Math.round(r.guv.ERL / 1e5) / 10, 'Erlöse des Hauptbuchs am Bericht');
-      assert.ok(q.revOld == null && q.revenue > 0, 'Umsatz des Berichts weiter aus Gewinn und Marge (firmAccRevLedger aus)');
+      assert.ok(q.revenue > 0 && Math.abs(q.revenue / q.revLed - 1) <= 0.2 + 1e-9, `Umsatz des Berichts höchstens 20 % neben den Erlösen (${q.revenue} / ${q.revLed})`);
     }
     // Tageszahlen des letzten vollständigen Quartals ergeben das berichtete Quartal
     const cl = (pf.daily?.qs ?? []).find((x) => x.full);

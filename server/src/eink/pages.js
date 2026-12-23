@@ -237,7 +237,7 @@ function firmModel(g, p) {
     out.clan = {
       name: c.name, tag: c.tag, members: c.members.length, rank: me?.rank ?? null, of: rk.filter((x) => x.rank).length,
       nav: Number.isFinite(nav) ? Math.round(nav * 100) / 100 : null, navPct: Number.isFinite(nav) ? Math.round((nav / 100 - 1) * 1000) / 10 : null,
-      ret: Number.isFinite(me?.returnPct) ? Math.round(me.returnPct * 10) / 10 : null,
+      ret: Number.isFinite(me?.scorePct ?? me?.returnPct) ? Math.round((me.scorePct ?? me.returnPct) * 10) / 10 : null,
     };
   }
   return out;

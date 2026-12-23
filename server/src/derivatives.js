@@ -308,16 +308,23 @@ export class Derivs {
     return clamp(mix, 0.08, 1.6);
   }
   r() { return clamp((this.g.macro?.rate ?? 3) / 100, -0.02, 0.2); }
-  /** Erwartete Dividenden je Einheit des Basiswerts in den nächsten `days` Handelstagen */
+  /**
+   * Erwartete Dividenden je Einheit des Basiswerts in den nächsten `days` Handelstagen: gezählt werden die Ex-Tage, die
+   * wirklich im Zeitraum liegen (angekündigte Dividende, danach je ein Ex-Tag am Tag nach den nächsten Quartalszahlen,
+   * Betrag wie zuletzt) – nicht der Anteil des Quartals.
+   */
   divUntil(u, days) {
     const g = this.g;
     const one = (s) => {
       const f = s?.fund;
       if (!f || days <= 0) return 0;
       const qd = Math.max(1, this.cfg.quarterDays);
-      const pend = f.exDivDay && f.exDivDay > g.day && f.exDivDay <= g.day + days && f.pendingDividend > 0 ? f.pendingDividend : 0;
-      const rest = Math.max(0, days / qd - (pend ? 1 : 0)) * Math.max(0, f.lastDividend ?? 0);
-      return pend + rest;
+      const end = g.day + days;
+      const pend = f.exDivDay && f.exDivDay > g.day && f.exDivDay <= end && f.pendingDividend > 0 ? f.pendingDividend : 0;
+      const each = f.pendingDividend > 0 ? f.pendingDividend : Math.max(0, f.lastDividend ?? 0);
+      const first = Math.max(g.day, Number.isFinite(f.nextEarningsDay) ? f.nextEarningsDay : g.day + qd) + 1;   // Ex-Tag: Tag nach den Zahlen
+      const n = first <= end ? 1 + Math.floor((end - first) / qd) : 0;
+      return pend + n * each;
     };
     if (u === IDX) {
       const base = g.indexBase?.() ?? COMPANIES.filter((c) => INDEX_SYMBOLS.has(c.symbol)).reduce((a, c) => a + c.price * c.shares, 0);
@@ -507,7 +514,7 @@ export class Derivs {
       const q = quotePair(mid, spread, floor * k);
       // Zeitwertverlust: Wert morgen bei gleichem Kurs
       const T1 = Math.max(0, days - 1) / Math.max(1, this.cfg.daysPerYear);
-      const div1 = this.divUntil(p.u, Math.max(0, days - 1));
+      const div1 = div;   // dieselben Ex-Tage bis zur Fälligkeit: Das Theta zeigt nur den Zeitablauf, keinen Dividendentermin
       // morgen: Termine, die bis dahin vorbei sind, fallen aus der Varianz (der Vola-Crush steckt im Theta)
       const ev1 = ev.v > 0 && T1 > 1e-9 ? this.#eventVar(p, Math.max(0, days - 1)) : { v: 0 };
       const sigma1 = ev1.v > 0 ? Math.sqrt(sigmaBase * sigmaBase + ev1.v / T1) : sigmaBase;

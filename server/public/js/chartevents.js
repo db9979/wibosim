@@ -15,6 +15,7 @@ export const EVENT_KINDS = {
 export const KIND_ORDER = Object.keys(EVENT_KINDS);
 
 const fmt = (x, d = 2) => (Number.isFinite(x) ? x.toFixed(d).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '–');
+const eps = (x) => fmt(x, Math.abs(x) >= 0.995 ? 2 : Math.abs(x) < 0.0995 ? 4 : 3);   // Gewinn je Aktie bei billigen Aktien genauer
 const sgn = (x, d = 1) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${fmt(Math.abs(x), d)} %`;
 const clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
@@ -73,7 +74,7 @@ export function chartEvents(company, trades, bars, { minute = false, today = nul
     const ts = chron.find((x) => x.kind === 'earnings' && x.day === q.day)?.ts;
     const i = minute && Number.isFinite(ts) ? atTs(ts) : atDay(q.day);
     add(i, 'earnings', `Quartalszahlen ${q.label ?? ''}`.trim(),
-      `Gewinn je Aktie ${fmt(q.eps)} € bei erwarteten ${fmt(q.est)} €${surp !== null ? ` (${sgn(surp)}): Erwartung ${surp >= 0 ? 'übertroffen' : 'verfehlt'}` : ''}.`);
+      `Gewinn je Aktie ${eps(q.eps)} € bei erwarteten ${eps(q.est)} €${surp !== null ? ` (${sgn(surp)}): Erwartung ${surp >= 0 ? 'übertroffen' : 'verfehlt'}` : ''}.`);
     if (q.dps > 0) add(atDay(q.day + 1), 'dividend', `Ex-Tag: ${fmt(q.dps)} € Dividende`, 'Ab heute ohne Anspruch auf die Dividende – der Kurs sinkt rechnerisch um den Betrag, Aktionäre bekommen ihn gutgeschrieben.');
   }
   for (const x of chron) {

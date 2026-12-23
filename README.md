@@ -152,7 +152,8 @@ Expertenreview & Umsetzungsstand: **[docs/EXPERTENREVIEW.md](docs/EXPERTENREVIEW
 - Clan gründen (Name 3–24 Zeichen, eindeutiges Kürzel aus 2–4 Großbuchstaben), offen oder nur auf Einladung;
   höchstens 12 Mitglieder (Admin-Menü „Clans & Fonds“). Beitreten, austreten; der Gründer kann Mitglieder entfernen.
   Geht der Gründer, übernimmt das älteste Mitglied. Pinnwand nur für Mitglieder.
-- Clan-Rangliste: durchschnittliche Saisonrendite der Mitglieder mit mindestens der Mindestzahl an Trades.
+- Clan-Rangliste: durchschnittliche Wertungsrendite der Mitglieder mit mindestens der Mindestzahl an Trades; Rang ab drei
+  gewerteten Mitgliedern.
 - **Clan-Fonds**: Der Gründer eröffnet ihn und verwaltet ihn als Fondsmanager. Im Orderticket wählt er dafür das Konto
   „Clan-Fonds“ (nur long, kein Margin). Spieler zahlen aus ihrem Hauptdepot zum aktuellen Anteilswert (NAV, Start 100) ein
   und lösen Anteile wieder ein, aber nur aus freiem Fondsguthaben; sonst muss der Manager erst verkaufen. Anteile zählen

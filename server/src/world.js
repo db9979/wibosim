@@ -2,6 +2,17 @@
 // Alle Firmen und Institutionen sind frei erfunden – Kurse entstehen ausschließlich im Orderbuch.
 import { gauss, clamp, normCdf } from './util.js';
 
+/**
+ * Kurztexte früherer Fassungen: Firmengeschichten (story.js) speichern den Text beim Anlegen; steht dort noch der alte
+ * Wortlaut, wird er beim Laden durch die heutige Beschreibung ersetzt.
+ */
+export const OLD_DESC = {
+  RADL: 'E-Bikes, Lastenräder und Sharing-Flotten – stark wachsend, noch mit Verlust.',
+  NRLN: 'Schnellladesäulen an Autobahnen und Supermärkten; wächst mit jedem neuen E-Auto, noch mit Verlust.',
+  BIOV: 'Biotech mit zwei Wirkstoffen in der Zulassungsstudie – alles hängt an den Daten.',
+  ZLPF: 'Zelltherapien gegen seltene Erkrankungen; ein Wirkstoff in der entscheidenden Studie.',
+};
+
 export const SECTORS = {
   // rateEps: Gewinnwirkung je Prozentpunkt Zins (Banken verdienen an Zinsmarge) · gdpSens: Konjunkturbeta
   // pe: typisches KGV · payout: Ausschüttungsquote · pricing/cost: Preissetzungsmacht bzw. Kostenanteil bei Inflation
@@ -62,7 +73,7 @@ export const COMPANIES = [
   { symbol: 'NRDW', name: 'Nordwind Offshore AG',   sector: 'energy',   price: 27.8,  shares: 5.0e8, vol: 0.33, growth: 0.08, gasSens: 0.08, payout: 0.5,
     desc: 'Betreibt Windparks vor der Küste von Nordhafen; feste Einspeisevergütungen.', founded: 2003, hq: 'Gezeitenkoog', employees: 3800 },
   { symbol: 'RADL', name: 'Radler Mobility SE',     sector: 'auto',     price: 15.6,  shares: 2.6e8, vol: 0.52, growth: 0.22, payout: 0,
-    desc: 'E-Bikes, Lastenräder und Sharing-Flotten – stark wachsend, noch mit Verlust.', founded: 2014, hq: 'Rebenhalde', employees: 2100 },
+    desc: 'E-Bikes, Lastenräder und Sharing-Flotten – stark wachsend, erst seit Kurzem mit Gewinn.', founded: 2014, hq: 'Rebenhalde', employees: 12000 },
   { symbol: 'ZULF', name: 'Kessler Zulieferwerke',  sector: 'auto',     price: 41.3,  shares: 3.4e8, vol: 0.30, growth: 0.02,
     desc: 'Getriebe, Bremsen und Kabelbäume für die Autoindustrie.', founded: 1924, hq: 'Kugelmühl', employees: 61000 },
   { symbol: 'HNSA', name: 'Hanse Versicherung AG',  sector: 'banks',    price: 188.5, shares: 1.6e8, vol: 0.20, growth: 0.04, payout: 0.65,
@@ -70,7 +81,7 @@ export const COMPANIES = [
   { symbol: 'FNTX', name: 'Fintaxo Payments SE',    sector: 'banks',    price: 48.9,  shares: 1.9e8, vol: 0.50, growth: 0.24, payout: 0,
     desc: 'Bezahldienst für Onlinehändler und Smartphone-Konten.', founded: 2012, hq: 'Hallerbrück', employees: 2900 },
   { symbol: 'BIOV', name: 'Biovara Therapeutics',   sector: 'pharma',   price: 12.3,  shares: 1.5e8, vol: 0.62, growth: 0.30, payout: 0,
-    desc: 'Biotech mit zwei Wirkstoffen in der Zulassungsstudie – alles hängt an den Daten.', founded: 2010, hq: 'Hellried', employees: 480 },
+    desc: 'Biotech mit zwei Wirkstoffen in der Zulassungsstudie; Lizenzeinnahmen tragen die Forschung, der Kurs hängt an den Daten.', founded: 2010, hq: 'Hellried', employees: 1300 },
   { symbol: 'VITA', name: 'Vitalis Generika AG',    sector: 'pharma',   price: 56.2,  shares: 2.0e8, vol: 0.19, growth: 0.03, payout: 0.55,
     desc: 'Nachahmerpräparate und rezeptfreie Arzneien; stabil, wenig Fantasie.', founded: 1949, hq: 'Spatzenau', employees: 12500 },
   { symbol: 'BRAU', name: 'Kronquell Brauerei AG',  sector: 'consumer', price: 73.5,  shares: 1.1e8, vol: 0.18, growth: 0.02, gasSens: -0.05, wheatSens: -0.08, payout: 0.7,
@@ -104,7 +115,7 @@ export const COMPANIES = [
   { symbol: 'BSTX', name: 'Bastionix Sicherheitssoftware AG', sector: 'tech', price: 14.2, shares: 9.0e7, vol: 0.5, growth: 0.22, payout: 0, liq: 0.6, profile: 'software',
     desc: 'Schutz vor Hackerangriffen für Mittelstand und Behörden; wächst schnell, verdient noch wenig.', founded: 2013, hq: 'Kristallbrunn', employees: 950 },
   { symbol: 'PLTN', name: 'Platinenbau Klöppelgrund AG', sector: 'tech',      price: 8.65,  shares: 1.1e8, vol: 0.46, growth: 0.12, payout: 0.1, liq: 0.55, profile: 'chips',
-    desc: 'Leiterplatten und Baugruppen für Autos, Maschinen und Medizingeräte – Auftragsfertiger mit dünnen Margen.', founded: 1991, hq: 'Klöppelgrund', employees: 3100 },
+    desc: 'Leiterplatten und Baugruppen für Autos, Maschinen und Medizingeräte – Auftragsfertiger mit dünnen Margen.', founded: 1991, hq: 'Klöppelgrund', employees: 1100 },
   { symbol: 'WLLE', name: 'Wellenreich Funk AG',      sector: 'telecom',    price: 6.4,   shares: 2.3e8, vol: 0.28, growth: 0.04, payout: 0.6, liq: 0.6, profile: 'telecom',
     desc: 'Regionaler Kabelnetzbetreiber: Internet, Fernsehen und Telefon für 1,8 Mio. Haushalte.', founded: 1997, hq: 'Seewindhaven', employees: 2400 },
   { symbol: 'GLSF', name: 'Glasfaser Hügelland AG',   sector: 'telecom',    price: 11.8,  shares: 1.4e8, vol: 0.37, growth: 0.14, payout: 0.1, liq: 0.55, profile: 'telecom',
@@ -142,9 +153,9 @@ export const COMPANIES = [
   { symbol: 'OSTE', name: 'Osteon Implantate AG',     sector: 'health',     price: 44.6,  shares: 2.8e7, vol: 0.4,  growth: 0.12, payout: 0.1, liq: 0.5, profile: 'medtech',
     desc: 'Künstliche Gelenke und Zahnimplantate aus dem 3D-Drucker; profitiert von einer alternden Bevölkerung.', founded: 2007, hq: 'Rebenhalde', employees: 1250 },
   { symbol: 'ZLPF', name: 'Zellpfad Biotech AG',      sector: 'pharma',     price: 6.85,  shares: 1.2e8, vol: 0.66, growth: 0.3, payout: 0, liq: 0.45, profile: 'biotech',
-    desc: 'Zelltherapien gegen seltene Erkrankungen; ein Wirkstoff in der entscheidenden Studie.', founded: 2012, hq: 'Lesehain', employees: 310 },
+    desc: 'Zelltherapien gegen seltene Erkrankungen; lebt von Lizenzeinnahmen, ein eigener Wirkstoff ist in der entscheidenden Studie.', founded: 2012, hq: 'Lesehain', employees: 800 },
   { symbol: 'SOLR', name: 'Solarfeld Rotenmoor AG', sector: 'energy',     price: 8.9,   shares: 1.6e8, vol: 0.47, growth: 0.15, payout: 0.1, gasSens: 0.04, liq: 0.55, profile: 'hydrogen',
-    desc: 'Plant und betreibt Solarparks mit Batteriespeichern; kapitalintensiv und zinsempfindlich.', founded: 2011, hq: 'Sonnwiesen', employees: 680 },
+    desc: 'Plant und betreibt Solarparks mit Batteriespeichern; kapitalintensiv und zinsempfindlich.', founded: 2011, hq: 'Sonnwiesen', employees: 4000 },
   { symbol: 'MOEB', name: 'Möbelwerk Tischlerau AG', sector: 'consumer',   price: 22.4,  shares: 5.5e7, vol: 0.31, growth: 0.03, payout: 0.5, liq: 0.5, profile: 'retail',
     desc: 'Küchen und Wohnmöbel aus eigener Fertigung; Umzüge und Baukonjunktur treiben die Nachfrage.', founded: 1932, hq: 'Tischlerau', employees: 4800 },
   { symbol: 'GPFL', name: 'Gipfelstürmer Outdoor AG', sector: 'consumer',   price: 16.8,  shares: 8.0e7, vol: 0.35, growth: 0.08, payout: 0.3, liq: 0.55, profile: 'brewery',
@@ -154,7 +165,7 @@ export const COMPANIES = [
   { symbol: 'BDWF', name: 'Boddenwerft Marine AG',    sector: 'defense',    price: 14.6,  shares: 7.0e7, vol: 0.43, growth: 0.1, payout: 0.2, liq: 0.5, profile: 'space',
     desc: 'Baut Korvetten, Patrouillenboote und Forschungsschiffe; volle Auftragsbücher, knappe Margen.', founded: 1946, hq: 'Boddenwiek', employees: 3400 },
   { symbol: 'NRLN', name: 'Nordring Ladenetz AG',     sector: 'auto',       price: 5.4,   shares: 1.9e8, vol: 0.54, growth: 0.25, payout: 0, liq: 0.5, profile: 'emobility',
-    desc: 'Schnellladesäulen an Autobahnen und Supermärkten; wächst mit jedem neuen E-Auto, noch mit Verlust.', founded: 2017, hq: 'Knotenstedt', employees: 540 },
+    desc: 'Schnellladesäulen an Autobahnen und Supermärkten; wächst mit jedem neuen E-Auto, verdient aber noch wenig.', founded: 2017, hq: 'Knotenstedt', employees: 3200 },
   { symbol: 'MSBK', name: 'Mittelstandsbank Talheim AG', sector: 'banks',   price: 27.3,  shares: 5.0e7, vol: 0.29, growth: 0.04, payout: 0.5, liq: 0.5, profile: 'regionalbank',
     desc: 'Regionalbank für Handwerk und Mittelstand; lebt von der Zinsmarge und kennt ihre Kunden.', founded: 1872, hq: 'Talheim', employees: 2300 },
 ];

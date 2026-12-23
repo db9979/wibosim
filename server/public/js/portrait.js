@@ -6,7 +6,7 @@
 // setzt eine Kopfzeile mit Firma und Datum sowie die Quelle in die Fußzeile.
 import { api } from './net.js';
 import { S } from './state.js';
-import { esc, num, int, eur, pct, compact, frac, dirCls, dateY, plural } from './util.js';
+import { esc, num, epsEur, int, eur, pct, compact, frac, dirCls, dateY, plural } from './util.js';
 import { toast, closeAllModals } from './ui.js';
 import { logo, logoBig, noteMark } from './logos.js';
 import { icon } from './icons.js';
@@ -304,7 +304,7 @@ function kpiHtml(d) {
     [`${k.revLabel ?? 'Umsatz'} (Mio. €)`, qs.map((q) => q.revenue), (v) => mio(v)],
     ['Gewinn (Mio. €)', qs.map((q) => q.netIncome), (v) => mio(v, 1)],
     ['Nettomarge', qs.map((q) => (Number.isFinite(q.margin) ? q.margin * 100 : null)), (v) => `${num(v, 1)}\u00a0%`],
-    ['Gewinn je Aktie', qs.map((q) => q.eps), (v) => eur(v)],
+    ['Gewinn je Aktie', qs.map((q) => q.eps), (v) => epsEur(v)],
   ].map(([t, vals, f]) => `<figure class="prt-mini"><figcaption>${esc(t)}</figcaption>${barsSvg(vals, qs.map((q) => q.label), f)}<span class="prt-mini-v">${vals.length ? f(vals[vals.length - 1]) : '–'}</span></figure>`).join('');
   const now = kv([
     ['Gewinn je Aktie (4 Q.)', eur(k.epsTTM)],
@@ -320,17 +320,17 @@ function kpiHtml(d) {
     ['Kurs-Buchwert', Number.isFinite(k.pb) ? num(k.pb, 2) : dash],
     ['Eigenkapitalrendite', frac(k.roe, 1)],
     k.streak ? ['Serie', esc(k.streak)] : null,
-    Number.isFinite(k.nextEarningsIn) ? ['Nächste Zahlen', k.nextEarningsIn <= 0 ? 'heute' : `in ${int(k.nextEarningsIn)} Handelstagen · Konsens ${eur(k.consensus)}`] : null,
+    Number.isFinite(k.nextEarningsIn) ? ['Nächste Zahlen', k.nextEarningsIn <= 0 ? 'heute' : `in ${int(k.nextEarningsIn)} Handelstagen · Konsens ${epsEur(k.consensus)}`] : null,
   ]);
   const rows = [...qs].reverse().map((q) => `<tr><th scope="row">${esc(q.label)}${q.day ? `<small class="muted">${esc(dayLbl(q.day))}</small>` : ''}</th>
     <td class="num">${mio(q.revenue)}</td><td class="num">${mio(q.netIncome, 1)}</td><td class="num">${frac(q.margin, 1)}</td>
-    <td class="num">${eur(q.eps)}</td><td class="num">${signed(Number.isFinite(q.surprise) ? q.surprise * 100 : null, 1)}</td>
+    <td class="num">${epsEur(q.eps)}</td><td class="num">${signed(Number.isFinite(q.surprise) ? q.surprise * 100 : null, 1)}</td>
     <td class="num">${Number.isFinite(q.pe) ? num(q.pe, 1) : dash}</td><td class="num">${dv(q)}</td>
     <td class="num">${Number.isFinite(q.netDebt) ? compact(q.netDebt) : dash}</td><td class="num">${Number.isFinite(q.lev) ? `${num(q.lev, 2)}×` : dash}</td>
     <td>${q.rating ? esc(q.rating) : dash}</td></tr>`).join('');
   const years = (d.years ?? []).length ? `<h3 class="prt-h3">Jahreswerte (je vier Quartale)</h3>
     <div class="scroll-x prt-tw"><table class="prt-t"><thead><tr><th scope="col">Zeitraum</th><th scope="col" class="num">${rl} €</th><th scope="col" class="num">Gewinn €</th><th scope="col" class="num">Marge</th><th scope="col" class="num">Gewinn je Aktie</th><th scope="col" class="num">Dividende${anyEst ? '*' : ''}</th><th scope="col" class="num">Nettoschulden / EBITDA</th></tr></thead>
-    <tbody>${d.years.map((y) => `<tr><th scope="row">${esc(y.label)}</th><td class="num">${mio(y.revenue)}</td><td class="num">${mio(y.netIncome, 1)}</td><td class="num">${frac(y.margin, 1)}</td><td class="num">${eur(y.eps)}</td><td class="num">${dv(y)}</td><td class="num">${Number.isFinite(y.lev) ? `${num(y.lev, 2)}×` : dash}</td></tr>`).join('')}</tbody></table></div>` : '';
+    <tbody>${d.years.map((y) => `<tr><th scope="row">${esc(y.label)}</th><td class="num">${mio(y.revenue)}</td><td class="num">${mio(y.netIncome, 1)}</td><td class="num">${frac(y.margin, 1)}</td><td class="num">${epsEur(y.eps)}</td><td class="num">${dv(y)}</td><td class="num">${Number.isFinite(y.lev) ? `${num(y.lev, 2)}×` : dash}</td></tr>`).join('')}</tbody></table></div>` : '';
   return sec('kpi', 'Kennzahlen über die Zeit', `
     <div class="prt-minis">${minis}</div>
     ${now}

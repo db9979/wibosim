@@ -9,7 +9,7 @@ import { startInstitutional } from './bots.js';
 import { runScript } from './scenarios.js';
 import { mentionsCrypto, mentionsGas } from './newsanalysis.js';
 import { echoFactor } from './newsbudget.js';
-import { rnd, gauss, clamp, fmt } from './util.js';
+import { rnd, gauss, clamp, fmt, fmtEps } from './util.js';
 
 /** Ein Analysehaus revidiert sein Kursziel im Mittel alle so viele Handelstage (jedes für sich, Abschnitt 60) */
 export const ANALYST_REVISE_DAYS = 40;
@@ -758,14 +758,14 @@ export class Economy {
         g.credit?.onEarnings(s, ev, this.ctx());
         if (s.firm) g.firm?.onEarnings(s, ev);   // Spielerfirma (firm.js): Vorstandsentscheidungen, Prognose, Glaubwürdigkeit
         const st = ev.broke ? ` · Gewinnserie nach ${ev.broke.n} Quartalen gerissen` : streakText(s.fund) && ev.streak >= 3 ? ` · ${streakText(s.fund)}` : '';
-        const title = `${s.name}: Gewinn je Aktie ${fmt(q.eps)} € – Erwartung ${fmt(q.est)} € ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1).replace('.', ',')} %), Ausblick ${ev.guidance >= 0.01 ? 'angehoben' : ev.guidance <= -0.01 ? 'gesenkt' : 'bestätigt'}${ev.dividend > 0 ? ` · Dividende ${fmt(ev.dividend)} €` : ''}${st}`;
+        const title = `${s.name}: Gewinn je Aktie ${fmtEps(q.eps)} € – Erwartung ${fmtEps(q.est)} € ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1).replace('.', ',')} %), Ausblick ${ev.guidance >= 0.01 ? 'angehoben' : ev.guidance <= -0.01 ? 'gesenkt' : 'bestätigt'}${ev.dividend > 0 ? ` · Dividende ${fmt(ev.dividend)} €` : ''}${st}`;
         const earnNews = { id: `earn-${Date.now()}-${s.symbol}`, title, source: 'Unternehmensmeldung', real: false, sentiment: clamp(q.surprise * 4, -1, 1), sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() };
         earnNews0 = earnNews;
         // Auszug der Telefonkonferenz (mktai.js), nur Text – entfällt, wenn die Firma ihre eigene Konferenz hält (npccall.js)
         if (s.firm || !g.npcCall?.takes(s)) { try { g.mktai?.earnings(s, ev, earnNews); } catch (e) { console.warn('[märkte/ki] telefonkonferenz', e.message); } }
         g.addNews(earnNews, false);
         // Firmenchronik: deutliche Überraschungen, gerissene Serien und Dividendenänderungen
-        if (Math.abs(q.surprise) >= 0.05 || ev.broke) g.chronicle?.add?.(s.symbol, { kind: 'earnings', title: `Quartalszahlen ${q.label}: Erwartung ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1).replace('.', ',')} %)`, text: `Gewinn je Aktie ${fmt(q.eps)} € (Erwartung ${fmt(q.est)} €)${st}`, data: { eps: q.eps, surprise: q.surprise } });
+        if (Math.abs(q.surprise) >= 0.05 || ev.broke) g.chronicle?.add?.(s.symbol, { kind: 'earnings', title: `Quartalszahlen ${q.label}: Erwartung ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1).replace('.', ',')} %)`, text: `Gewinn je Aktie ${fmtEps(q.eps)} € (Erwartung ${fmtEps(q.est)} €)${st}`, data: { eps: q.eps, surprise: q.surprise } });
         const prevDiv = s.fund.lastDividend ?? 0, div = ev.dividend ?? 0;
         if (prevDiv > 0 && div <= 0) g.chronicle?.add?.(s.symbol, { kind: 'dividend', title: 'Dividende ausgesetzt', text: `Zuletzt ${fmt(prevDiv)} € je Aktie` });
         else if (prevDiv <= 0 && div > 0) g.chronicle?.add?.(s.symbol, { kind: 'dividend', title: `Dividende wieder aufgenommen: ${fmt(div)} € je Aktie` });

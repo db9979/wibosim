@@ -12,9 +12,9 @@
 // tauschen Forderungen gegen Aktien (Schuldenschnitt), der Aktienkurs stürzt.
 import { SECTORS, TREND_GDP } from './world.js';
 import { RATINGS, spreadPp, defaultProbQ, isHighYield, SOV_NOTCH, N_CCC, N_C, N_D, N_BBB_MINUS } from './ratings.js';
-import { coreValue, updatePbRef, epsTTM, bookPerShare, levRateEps, streakText, streakLen, streakPremium, cancelPendingDividend, effNd, effDebt } from './fundamentals.js';
+import { coreValue, updatePbRef, epsTTM, bookPerShare, levRateEps, streakText, streakLen, streakPremium, cancelPendingDividend, effNd, effDebt, epsMin } from './fundamentals.js';
 import { applyFill } from './accounts.js';
-import { clamp, rnd, fmt, r2 } from './util.js';
+import { clamp, rnd, fmt, r2, r4 } from './util.js';
 
 const AGENCY = 'Ratingagentur Meridian';
 const nf = (x, d) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -123,6 +123,7 @@ export function initBalance(s, f = s.fund) {
   b.pbRef = null;            // übliches KBV – wird zu den ersten Zahlen festgelegt (ohne Kurssprung)
   b.adj = pr.adj ?? 0;
   f.bs = b;
+  if (s.firm) b.szV = 1;     // Obergrenze nach Größe gilt von Anfang an (kein Bestandsschutz)
   const n = Math.min(N_CCC - 1, Math.round(scoreNotch(s, f)));
   f.cr = { n, ref: n, val: scoreNotch(s, f), outlook: 'stabil', since: 0, hist: [] };
   f.bsHist = [balanceSnap(s, f, { day: 0, label: 'Start' })];
@@ -201,6 +202,33 @@ export function metrics(s, f = s.fund) {
   };
 }
 
+/**
+ * Obergrenze der Note nach Größe (nur Spielerfirmen): bis 50 Mio. € EBITDA im Jahr höchstens BBB+, darüber stetig besser,
+ * ab 500 Mio. € keine Grenze. Banken: Ergebnis vor Steuern statt EBITDA. b.szCap: bessere Note aus der Zeit vor der
+ * Regel – sie bleibt, bis die Firma von selbst schlechter bewertet wird (keepSizeCap, sizeRatchet).
+ */
+export const SIZE_CAP = { n: 7, from: 50e6, to: 500e6 };
+export function sizeFloor(s, f = s.fund) {
+  if (!s?.firm || !f?.bs) return 0;
+  const m = metrics(s, f), e = m.bank ? m.ni / (1 - TAX) : m.ebitda;
+  const n = SIZE_CAP.n * (1 - clamp(Math.log10(Math.max(1, e) / SIZE_CAP.from) / Math.log10(SIZE_CAP.to / SIZE_CAP.from), 0, 1));
+  return Number.isFinite(f.bs.szCap) ? Math.min(n, f.bs.szCap) : n;
+}
+/** Spielstand von vor der Obergrenze (b.szV fehlt): die heutige, bessere Note einmal festhalten */
+export function keepSizeCap(s, f = s?.fund) {
+  const b = f?.bs;
+  if (!s?.firm || !b || !f.cr || b.szV) return;
+  if (f.cr.n < sizeFloor(s, f)) b.szCap = f.cr.n;
+  b.szV = 1;
+}
+/** nach jeder Überprüfung: die festgehaltene Note folgt nur nach unten und entfällt an der Obergrenze */
+export function sizeRatchet(s) {
+  const f = s?.fund, b = f?.bs;
+  if (!Number.isFinite(b?.szCap)) return;
+  if (f.cr.n > b.szCap) b.szCap = f.cr.n;
+  if (b.szCap >= SIZE_CAP.n) delete b.szCap;
+}
+
 /** Stetige Note (0 = AAA … 20 = C) aus Verschuldung, Zinsdeckung, Gewinnstabilität und Größe */
 export function scoreNotch(s, f = s.fund) {
   const m = metrics(s, f);
@@ -223,7 +251,7 @@ export function scoreNotch(s, f = s.fund) {
     v = 8 + 1.1 * L - 1.8 * Math.log(icr / 6) + stab + loss + size + cyc + (m.ebitda <= 0 ? 4 : 0);
   }
   // Spielerfirmen (firmrisk.js): offenes Preisrisiko ohne Absicherung, Kündigung durch die Bank
-  return clamp(v + (b.adj ?? 0) + (b.riskAdj ?? 0), 0, N_C);
+  return clamp(Math.max(v + (b.adj ?? 0), sizeFloor(s, f)) + (b.riskAdj ?? 0), 0, N_C);
 }
 
 // ---------------------------------------------------------------- Laufzeit
@@ -532,6 +560,7 @@ export class Credit {
     n = Math.min(N_C, n);
     c.outlook = v < n - 0.25 ? 'positiv' : v > n + 0.25 ? 'negativ' : 'stabil';
     if (n !== c.n) this.#change(s, n, reason);
+    sizeRatchet(s);
     // Ausfall mit Wahrscheinlichkeit je Quartalsüberprüfung: je Note (Hochzinsbereich), in Krisen und bei Verlusten höher
     if (reason === 'Quartalszahlen' || c.n >= N_CCC) {
       if (Math.random() < this.defaultProb(s)) this.default(s);
@@ -641,9 +670,9 @@ export class Credit {
     g.econ.revalue(() => {
       f.cr.n = N_D; f.cr.since = g.day;
       s.shares = Math.round(oldShares / keep);
-      f.consensus = r2(Math.max(0.01, f.consensus * keep * 1.2));
+      f.consensus = r4(Math.max(epsMin(s), f.consensus * keep * 1.2));
       cancelPendingDividend(f);
-      f.quarters = f.quarters.map((q) => ({ ...q, eps: r2(q.eps * keep), est: r2(q.est * keep), ...(Number.isFinite(q.dps) ? { dps: Math.round(q.dps * keep * 1e4) / 1e4 } : {}), ...(Number.isFinite(q.epsRep) ? { epsRep: Math.round(q.epsRep * keep * 1e4) / 1e4 } : {}) }));
+      f.quarters = f.quarters.map((q) => ({ ...q, eps: r4(q.eps * keep), est: r4(q.est * keep), ...(Number.isFinite(q.dps) ? { dps: Math.round(q.dps * keep * 1e4) / 1e4 } : {}), ...(Number.isFinite(q.epsRep) ? { epsRep: Math.round(q.epsRep * keep * 1e4) / 1e4 } : {}) }));
       f.lastDividend = 0;
       if (b.bank) { const lost = (b.assets - b.eq) * (1 - R) * 0.15; b.eq += lost; }
       else {
@@ -667,7 +696,7 @@ export class Credit {
     }
     g.econ.bumpVol(s, 6);
     // Gewinn und Buchwert je Aktie der Bilanzhistorie auf die neue Aktienzahl beziehen (wie die Quartalszahlen oben)
-    if (f.bsHist) f.bsHist = f.bsHist.map((h) => ({ ...h, bvps: Number.isFinite(h.bvps) ? r2(h.bvps * keep) : h.bvps, eps: Number.isFinite(h.eps) ? r2(h.eps * keep) : h.eps }));
+    if (f.bsHist) f.bsHist = f.bsHist.map((h) => ({ ...h, bvps: Number.isFinite(h.bvps) ? r2(h.bvps * keep) : h.bvps, eps: Number.isFinite(h.eps) ? r4(h.eps * keep) : h.eps }));
     // Laufende Kapitalmaßnahmen beziehen sich auf die alte Aktienzahl (×12,5 nach dem Tausch) – absagen
     const stop = `Insolvenz von ${s.name} mit Schuldenschnitt`;
     try { g.merger?.abort?.(s.symbol, stop); } catch (e) { console.warn('[insolvenz/fusion]', e.message); }

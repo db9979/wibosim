@@ -15,7 +15,7 @@ import * as D from './firmdepth.js';
 import { baseMargin } from './margins.js';
 import * as SC from './firmsc.js';   // Lieferkette Stufe 0: Nachfolger, Preisklasse
 import * as SR from './scrules.js';
-import { clamp, cleanText, fmt, r2, uid, plural } from './util.js';
+import { clamp, cleanText, fmt, fmtEps, r2, uid, plural } from './util.js';
 import * as I from './firminfo.js';   // Gewinnbrücke: Ursache je Buchung (track)
 import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Buchung der Steuerung als Kosten bzw. Ertrag (nicht als Ausschüttung)
 import * as A from './firmai.js';     // KI-Texte: Krisenlage, Antworten am Investorentag
@@ -797,9 +797,9 @@ function letterText(F, pf, s, tone) {
   const q = f.quarters?.at(-1);
   const launches = pf.launches ?? 0;
   // Wortlaut der Offline-Textmaschine (dieselben Fakten); die feste Vorlage unten ist der Notweg
-  const o = offRender(F.g, 'firminvestor.brief', { firma: pf.name, ton: tone, quartal: q?.label ?? '–', eps: fmt(q?.eps ?? 0), est: fmt(q?.est ?? 0), projekte: pf.projects.length, produkte: launches, enttaeuscht: !!((pf.misses ?? 0) || (pf.notices ?? []).length), branche: pf.sector }, { key: `ibrief|${pf.id}|${F.g.season?.n ?? 0}` });
+  const o = offRender(F.g, 'firminvestor.brief', { firma: pf.name, ton: tone, quartal: q?.label ?? '–', eps: fmtEps(q?.eps ?? 0), est: fmtEps(q?.est ?? 0), projekte: pf.projects.length, produkte: launches, enttaeuscht: !!((pf.misses ?? 0) || (pf.notices ?? []).length), branche: pf.sector }, { key: `ibrief|${pf.id}|${F.g.season?.n ?? 0}` });
   if (o?.text) return o.text;
-  const facts = `Im letzten Quartal (${q?.label ?? '–'}) lag der Gewinn je Aktie bei ${fmt(q?.eps ?? 0)} € (Erwartung ${fmt(q?.est ?? 0)} €). ${pf.projects.length ? `${pf.projects.length} Projekt${pf.projects.length > 1 ? 'e laufen' : ' läuft'}` : 'Derzeit läuft kein Projekt'}${launches ? `, ${launches} Produkt${launches > 1 ? 'e wurden' : ' wurde'} eingeführt` : ''}.`;
+  const facts = `Im letzten Quartal (${q?.label ?? '–'}) lag der Gewinn je Aktie bei ${fmtEps(q?.eps ?? 0)} € (Erwartung ${fmtEps(q?.est ?? 0)} €). ${pf.projects.length ? `${pf.projects.length} Projekt${pf.projects.length > 1 ? 'e laufen' : ' läuft'}` : 'Derzeit läuft kein Projekt'}${launches ? `, ${launches} Produkt${launches > 1 ? 'e wurden' : ' wurde'} eingeführt` : ''}.`;
   if (tone === 'zuversichtlich') return `Liebe Aktionärinnen und Aktionäre, die ${pf.name} ist auf Wachstumskurs. ${facts} Wir sehen gute Chancen für die kommenden Quartale.`;
   if (tone === 'selbstkritisch') return `Liebe Aktionärinnen und Aktionäre, nicht alles ist gelungen. ${facts} ${(pf.misses ?? 0) || (pf.notices ?? []).length ? 'Wir haben Erwartungen enttäuscht und ziehen daraus Konsequenzen.' : 'Wir prüfen jede Entscheidung kritisch.'}`;
   return `Liebe Aktionärinnen und Aktionäre, hier der Stand der ${pf.name}. ${facts}`;

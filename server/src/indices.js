@@ -15,6 +15,7 @@
 // Zwischen zwei Überprüfungen sind die Stückzahlen je Wert fest – Kapitalmaßnahmen verschieben den Index nicht.
 import { exLast } from './offex.js';
 import { INDEX_SYMBOLS, COMPANIES } from './world.js';
+import { shuffled } from './util.js';
 
 // Ausgangszusammensetzung des WIBO-10 (vor jedem Nachrücken). Scheidet ein Wert aus (Rückzug von der Börse), rückt der
 // größte übrige Wert nach; INDEX_SYMBOLS wird dann angepasst und die neue Basis gespeichert (st.w10), damit der
@@ -92,7 +93,7 @@ export function assignSegments(stocks, prev = {}, midCount = MID_COUNT) {
  * aus drei verschiedenen Branchen, wenn möglich.
  */
 export function pickThree(stocks, segOf, rand = Math.random) {
-  const pool = [...stocks].sort(() => rand() - 0.5);
+  const pool = shuffled(stocks, rand);
   const out = [];
   for (const seg of ['large', 'mid', 'small']) {
     const s = pool.find((x) => segOf(x.symbol) === seg && !out.includes(x) && !out.some((o) => o.sector === x.sector))

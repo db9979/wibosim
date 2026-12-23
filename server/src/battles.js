@@ -26,6 +26,8 @@ export const BATTLE_MODES = {
   sectorduel: { name: 'Branchen-Duell', desc: 'Eigenes Battle-Depot, jede Seite handelt nur die Aktien einer zugelosten Branche – Branche gegen Branche', special: true },
 };
 const BOT_ID = 'bot:index';
+/** feste Spielstärke des Index-Bots: Mit der Elo des Gegners als Maß brachte jeder Sieg +8, gleich wie stark man ist */
+export const BOT_ELO = 1000;
 const BOT_NAME = 'Indexfonds-Bot';
 const eloExpected = (a, b) => 1 / (1 + 10 ** ((b - a) / 400));
 /** gültiger Modus (nur eigene Schlüssel – kein 'constructor'/'__proto__') */
@@ -192,7 +194,7 @@ export class Battles {
     // lieber ein Rivale mit Charakter als der Indexfonds-Bot
     const r = this.g.rivals?.opponentFor(q);
     if (r && r.id !== pid && !this.g.tour?.engaged(r.id)) { try { this.start(p, r, q.mode, q.durationMin); return; } catch { /* dann eben der Index-Bot */ } }
-    this.start(p, { id: BOT_ID, name: BOT_NAME, elo: p.elo, bot: true }, q.mode, q.durationMin);
+    this.start(p, { id: BOT_ID, name: BOT_NAME, elo: BOT_ELO, bot: true }, q.mode, q.durationMin);
   }
 
   /**
@@ -223,7 +225,7 @@ export class Battles {
       clock, lastTick: now, pausedMs: 0, paused: false, ...meta,
     };
     if (slot) Object.assign(bt, { wkSlot: slot.key, wkKind, endsAt: this.wk.wall(this.wk.evalAt(slot, wkKind)), aStart: 1, bStart: 1, rules: {} });
-    if (vsBot) { bt.botIndex = g.index().value; bt.botBeta = +(0.9 + Math.random() * 0.2).toFixed(2); }
+    if (vsBot) { bt.botElo = BOT_ELO; bt.botIndex = g.index().value; bt.botBeta = +(0.9 + Math.random() * 0.2).toFixed(2); }
     if (slot) { /* kein Depot: Abgabe statt Handel */ } else if (mode === 'classic') {
       // Hauptdepot: Wertung nach latenter Steuer wie in der Saisonrangliste (game.rankEquity) – Realisieren im Duell
       // kostet dann nicht mehr als Liegenlassen
@@ -592,7 +594,7 @@ export class Battles {
     const k = bt.bot ? 16 : 32;
     const elo0 = new Map([[a?.id, a?.elo], [b?.id, b?.elo]]);
     if (a) {
-      const ea = eloExpected(a.elo, b ? b.elo : a.elo);
+      const ea = eloExpected(a.elo, b ? b.elo : bt.botElo ?? a.elo);   // laufende Bot-Battles aus der Zeit davor: wie zugesagt
       a.elo += k * (score - ea);
       if (b) b.elo += k * ((1 - score) - (1 - ea));
       bt.aElo = +(a.elo - elo0.get(a.id)).toFixed(1);                 // Elo-Änderung für den Ergebnis-Bildschirm

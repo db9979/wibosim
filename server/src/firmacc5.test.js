@@ -194,6 +194,8 @@ test('Umschalten von 4b auf 5 ohne Sprung, Forderungen und Verbindlichkeiten mit
   done();
 });
 
+// Ohne Gegenangebote (bidWar): Ob und wer mitbietet, entscheidet hrand über die Kennung des Angebots (corporate.js). Kennungen
+// kommen hier aus einem gemeinsamen Zähler, den auch die Buchhaltung weiterdreht – im Spiel sind sie ohnehin zufällig.
 test('Computerfirmen bitgleich: Stufe 0 und Stufe 5 mit Startups und Lieferkette ändern keine Computerfirma', async () => {
   const run = async (stage) => {
     const { g } = await setup(stage, [['Tannweg Energie', 'energy', 'mittel', 60_000], ['Weidenau Stoffe', 'materials', 'hoch', 35_000]], { seed: 99, sc: 2 });
@@ -204,7 +206,9 @@ test('Computerfirmen bitgleich: Stufe 0 und Stufe 5 mit Startups und Lieferkette
     done();
     return { out, firms };
   };
-  const A = await run(0), B = await run(5);
+  settings.game.bidWar = false;
+  let A, B;
+  try { A = await run(0); B = await run(5); } finally { settings.game.bidWar = true; }
   assert.ok(Object.keys(A.out).length > 10);
   for (const k of Object.keys(A.out)) assert.equal(B.out[k], A.out[k], `${k} weicht ab`);
   assert.ok(B.firms.every((x) => x.p5), 'Startups von Anfang an auf Stufe 5');

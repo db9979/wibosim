@@ -88,7 +88,7 @@ function mergerHtml(c, x) {
       `${ratioTxt(x.ratio)} ${esc(x.buyer)}-Aktien je ${esc(x.target)}-Aktie · Aufschlag bei Ankündigung ${frac(x.premium, 0)}`, target ? x.buyer : x.target)}
     ${steps([
       { label: 'Ankündigung', day: x.announcedDay, state: 'done' },
-      { label: `Hauptversammlung ${x.target}`, day: x.voteDay, state: voteDone ? 'done' : 'now', note: voteDone ? 'zugestimmt' : inDays(x.daysToVote) },
+      { label: `Hauptversammlung ${x.target}`, day: x.voteDay, state: voteDone ? 'done' : 'now', note: voteDone ? 'zugestimmt' : `${inDays(x.daysToVote)}${x.maj > 0.5 ? ` · nötig ${frac(x.maj, 0)}` : ''}` },
       { label: x.authority ? 'Kartellprüfung und Vollzug' : 'Vollzug', day: x.endDay, state: voteDone ? 'now' : 'next', note: inDays(x.daysLeft) },
     ])}
     <div class="kpis">

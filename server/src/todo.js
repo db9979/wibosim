@@ -10,7 +10,7 @@
 // Erledigtes verschwindet von selbst, weil die Einträge bei jeder Abfrage aus dem Spielstand neu berechnet werden.
 // „Für heute ausblenden“ merkt sich die ID je Spieler bis 0 Uhr (Kalendertag der Börse) – derselbe Tageswechsel wie bei
 // den Tagesaufgaben (progress.js), auch am Wochenende und an Feiertagen.
-import { fmt } from './util.js';
+import { fmt, fmtEps } from './util.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { questDef } from './progress.js';
 import { decideItems, decide, planItems, savePlan } from './decide.js';
@@ -234,10 +234,10 @@ registerTodo('holdings', (g, p, ctx) => {
     const last = f.quarters?.at(-1);
     if (last && last.day === g.day) {
       out.push({ id: `earn-${sym}-${g.day}`, group: 'watch', icon: 'bars', title: `${s.name}: Quartalszahlen heute`,
-        detail: `Gewinn je Aktie ${fmt(last.eps)} € (Konsens ${fmt(last.est)} €, ${pctTxt(last.surprise * 100)}).`, target: { view: 'handeln', symbol: sym, stab: 'company' } });
+        detail: `Gewinn je Aktie ${fmtEps(last.eps)} € (Konsens ${fmtEps(last.est)} €, ${pctTxt(last.surprise * 100)}).`, target: { view: 'handeln', symbol: sym, stab: 'company' } });
     } else if (f.nextEarningsDay - g.day === 1) {
       out.push({ id: `earn-${sym}-${f.nextEarningsDay}`, group: 'watch', icon: 'bars', title: `${s.name}: Quartalszahlen zum nächsten Handelstag`,
-        detail: `Konsens ${fmt(f.consensus)} € je Aktie – du hältst ${pos.qty} Stück.`, deadline: ctx.dayStart(1), target: { view: 'handeln', symbol: sym, stab: 'company' } });
+        detail: `Konsens ${fmtEps(f.consensus)} € je Aktie – du hältst ${pos.qty} Stück.`, deadline: ctx.dayStart(1), target: { view: 'handeln', symbol: sym, stab: 'company' } });
     }
     if (f.exDivDay && f.exDivDay - g.day === 1 && f.pendingDividend > 0) {
       out.push({ id: `exdiv-${sym}-${f.exDivDay}`, group: 'watch', icon: 'euro', title: `${sym} ex Dividende zum nächsten Handelstag`,

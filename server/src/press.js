@@ -18,7 +18,7 @@ import { settings } from './settings.js';
 import { SECTORS, INDEX_SYMBOLS } from './world.js';
 import { cleanText } from './llmhub.js';
 import { dezimalKomma } from './kisprache.js';
-import { fmt } from './util.js';
+import { fmt, fmtEps } from './util.js';
 import { exLast, indexIndication, afterView, indication } from './offex.js';
 import { tzParts, zonedTs, isoDate, isTradingDate, holidays } from './calendar.js';
 import { INDEX_DEFS } from './indices.js';
@@ -1010,7 +1010,7 @@ export class Press {
       try { rating = g.credit?.ratingOf?.(s.symbol) ?? null; } catch { rating = null; }
       if (rating) parts.push(`Rating: ${rating}.`);
       const left = (s.fund?.nextEarningsDay ?? -1) - g.day;
-      if (left >= 0 && left <= 15 && Number.isFinite(s.fund?.consensus)) parts.push(`Die nächsten Quartalszahlen kommen in ${left} ${left === 1 ? 'Handelstag' : 'Handelstagen'}; erwartet werden ${fmt(s.fund.consensus)} € je Aktie.`);
+      if (left >= 0 && left <= 15 && Number.isFinite(s.fund?.consensus)) parts.push(`Die nächsten Quartalszahlen kommen in ${left} ${left === 1 ? 'Handelstag' : 'Handelstagen'}; erwartet werden ${fmtEps(s.fund.consensus)} € je Aktie.`);
       const news = g.news.find((x) => !x.real && x.symbol === s.symbol && x.ts >= now - 14 * DAY_MS);
       if (news) parts.push(`Zuletzt in den Schlagzeilen: „${cleanText(news.title, 160)}“.`);
       return { type: 'portrait', kicker: 'Firmenporträt', title: `Im Porträt: ${s.name}`, text: parts.join(' '), by: 'vorlage', symbol: s.symbol };

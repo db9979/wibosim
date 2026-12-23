@@ -482,7 +482,7 @@ export class PlayerAi {
     const acc = g.clubs.fundAcc(c);
     const f = {
       saison: n, clan: c.name, kuerzel: c.tag, mitglieder: c.members.length,
-      platz: me?.rank ? `${me.rank} von ${ranking.filter((x) => x.rank).length}` : null, schnittRendite: me?.returnPct != null ? sPct(me.returnPct) : null,
+      platz: me?.rank ? `${me.rank} von ${ranking.filter((x) => x.rank).length}` : null, schnittRendite: me?.returnPct != null ? sPct(me.scorePct ?? me.returnPct) : null,
       bestesMitglied: mem[0] ? { name: mem[0].name, rendite: sPct(mem[0].returnPct) } : null,
       turniersiege: tours, battleSiege: bw, fonds: acc ? sPct((g.clubs.nav(acc) / 100 - 1) * 100) : null,
     };

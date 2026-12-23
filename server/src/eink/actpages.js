@@ -80,6 +80,8 @@ function inviteApply(g, p, st, act) {
 }
 
 // ================================================================ Tippspiel (Prognose-Tippspiel, Montags-Tipp)
+/** Tipp-Punkte: eine Nachkommastelle nur, wenn nötig */
+const tipPts = (x) => num(x, Math.round(x * 10) % 10 ? 1 : 0);
 /** offene Tipps des Spielers: Fragen des Prognose-Tippspiels und Werte des Montags-Tipps, nach Tippschluss */
 export function openTips(g, p, now) {
   const out = [];
@@ -89,7 +91,7 @@ export function openTips(g, p, now) {
     try { pq = g.predict.publicQ(q, p); } catch { pq = null; }
     const opts = q.options.map(([k, l], i) => {
       const pay = pq?.options?.[i]?.pay?.find((x) => x.lvl === 2);
-      return { k, label: String(l).slice(0, 30), pay: pay ? `+${pay.win} / ${num(pay.lose, 0)}` : '' };
+      return { k, label: String(l).slice(0, 30), pay: pay ? `+${tipPts(pay.win)} / ${tipPts(pay.lose)}` : '' };
     });
     out.push({ kind: 'prog', ref: `p:${q.id}`, id: q.id, head: 'Prognose-Tippspiel', title: String(pq?.text ?? q.text ?? '').slice(0, 220), opts, lockAt: q.lockAt,
       mine: q.answers?.[p.id] ? (opts.find((o) => o.k === q.answers[p.id])?.label ?? q.answers[p.id]) : null });

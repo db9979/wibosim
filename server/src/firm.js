@@ -28,7 +28,7 @@
 //  – Grenzen: eine Firma je Spieler, Höchstzahl neuer Firmen je Saison und aktiver Firmen insgesamt (Admin-Einstellungen).
 import { SECTORS, COMPANIES } from './world.js';
 import { initFundamentals, dailyFundamentals, updateAnalysts, epsTTM, payoutNow, streakText } from './fundamentals.js';
-import { initBalance, scoreNotch, balanceSnap, metrics, quarterHistory } from './credit.js';
+import { initBalance, keepSizeCap, sizeRatchet, scoreNotch, balanceSnap, metrics, quarterHistory } from './credit.js';
 import { RATINGS, N_CCC, N_C, defaultProbQ } from './ratings.js';
 import { startInstitutional } from './bots.js';
 import { LINK_RE } from './messages.js';
@@ -64,7 +64,7 @@ import * as B2B from './firmb2b.js';
 import * as ACC from './firmacc.js';
 import * as TXT from './firmtexte.js';   // Paket 4: Firmentexte (Brief, Ausblick, Personal, Krisen, Produktstart, Telefonkonferenz, Rede; ohne Spielwirkung)
 import * as Z from './firmzahl.js';   // eine Zahl je Größe (Anzeige): berichtet, bereinigt, Sondereffekte, Mitarbeitende   // Buchhaltung (docs/FIRMA-BUCHHALTUNG.md): Stufe 1 Schattenbuchhaltung ohne Wirkung   // Lieferkette Stufe 4: Handel zwischen Spielerfirmen, Logistikfirmen als Spediteur
-import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
+import { clamp, cleanText, fmt, fmtEps, r2, r4, rnd, uid } from './util.js';
 import { finiteOr } from './faults.js';
 import { markPrice } from './offex.js';   // Bewertungskurs der Beteiligung (abends Mitte des Market Makers)
 import { SITZ_LISTE } from '../public/js/art/places.js';   // Firmensitze in Wiborien (Gründung, Bots)
@@ -526,13 +526,14 @@ export class Firms {
       } else { b.eq = real; b.assets = real / b.eqT; }
       const n = Math.min(N_CCC - 1, Math.round(scoreNotch(s, f)));
       f.cr = { n, ref: n, val: scoreNotch(s, f), outlook: 'stabil', since: 0, hist: [] };
-      f.consensus = r2(f.consensus * M.levelOf(pf.levers));
+      f.consensus = r4(f.consensus * M.levelOf(pf.levers));
       f.g = this.#growth(pf, pf.levers);
       s.fund = f;
       s.employees = this.#employees(s);
       f.bsHist = [balanceSnap(s, f, { day: g.day, label: 'Gründung' })];
     } else s.fund = pf.shadow.fund;
     s.fund.cr.hist ??= [];
+    keepSizeCap(s);
     s.last = s.prevClose = s.close = s.shares > 0 ? Math.max(0.01, finiteOr(s.fund.bs.eq / s.shares, NOMINAL)) : NOMINAL;
     this.sh.set(pf.id, s);
     return s;
@@ -550,6 +551,7 @@ export class Firms {
     s.gasSens = s.sens.gas;
     s.payout = pf.levers.payout;
     pf.splitF ??= s.splitF ?? 1;
+    keepSizeCap(s);
   }
 
   // ================================================================ Mitgründer
@@ -593,7 +595,7 @@ export class Firms {
     const n = Math.round(real / bps);
     // neue Aktien zum Buchwert: Eigenkapital und Kasse wachsen, Gewinnkraft wächst mit dem Kapital
     const k = real / Math.max(1, s.fund.bs.eq);
-    s.fund.consensus = r2(s.fund.consensus * (1 + k) * (s.shares / (s.shares + n)));
+    s.fund.consensus = r4(s.fund.consensus * (1 + k) * (s.shares / (s.shares + n)));
     I.freezeQuarters(s);
     s.shares += n;
     this.g.credit.onCapitalIncrease(s, real);
@@ -744,7 +746,7 @@ export class Firms {
     if (!pf.expanded) for (const n of M.neighbors(pf.sector)) out[`expand:${n}`] = { lvl: 0, g: M.EXPAND_BOOST, once: -Math.round(E * M.EXPAND_COST) };
     // Prognose: der Konsens (E) enthält die bisherige Prognose (pf.guideB); angekündigt wird wahre Erwartung × (1 + neue Prognose)
     const trueE = E / (1 + (pf.guideB ?? 0));
-    for (const id of Object.keys(M.GUIDE)) { const op = trueE * (1 + M.biasOf(id, pf.trust)); out[`guidance:${id}`] = { op: Math.round(op), eps: Math.round((op / shares) * 100) / 100 }; }
+    for (const id of Object.keys(M.GUIDE)) { const op = trueE * (1 + M.biasOf(id, pf.trust)); out[`guidance:${id}`] = { op: Math.round(op), eps: r4(op / shares) }; }
     if (pf.status === 'listed') {
       for (const p of M.PAYOUTS) out[`payout:${p}`] = { div: Math.round(E * p), g: Math.round(M.PAYOUT_BOOST * ((l.payout ?? 0) - p) * 10000) / 10000 };
       let bbK = 0;
@@ -794,7 +796,7 @@ export class Firms {
     const cost = s.shares * k * s.last * prem;
     I.freezeQuarters(s);
     s.shares = Math.round(s.shares * (1 - k));
-    s.fund.consensus = r2(s.fund.consensus * acc);
+    s.fund.consensus = r4(s.fund.consensus * acc);
     this.g.credit.onBuyback(s, cost);
     I.cashNote(pf, 'rueckkauf', -cost);
   }
@@ -804,7 +806,7 @@ export class Firms {
     const proceeds = s.shares * k * s.last * d;
     I.freezeQuarters(s);
     s.shares = Math.round(s.shares * (1 + k));
-    s.fund.consensus = r2(s.fund.consensus * dil);
+    s.fund.consensus = r4(s.fund.consensus * dil);
     this.g.credit.onCapitalIncrease(s, proceeds);
     I.cashNote(pf, 'kapital', proceeds);
   }
@@ -816,6 +818,7 @@ export class Firms {
     c.val = v;
     const n = clamp(Math.round(v), c.n - 2, c.n + 2);
     if (n !== c.n) { c.hist = [{ day: this.g.day, from: RATINGS[c.n], to: RATINGS[n], reason: 'Quartalszahlen' }, ...(c.hist ?? [])].slice(0, 20); c.n = Math.min(N_C, n); }
+    sizeRatchet(s);
     c.outlook = v < c.n - 0.25 ? 'positiv' : v > c.n + 0.25 ? 'negativ' : 'stabil';
   }
 
@@ -889,7 +892,7 @@ export class Firms {
       this.g.addNews({ id: `firmc-${pf.id}-${this.g.day}`, title, source: 'Börsenzeitung', real: false, sentiment: -0.3, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
       this.g.chronicle?.add?.(pf.symbol, { kind: 'warning', title: 'Prognose verfehlt: Glaubwürdigkeit sinkt' });
     }
-    this.#notifyHolders(pf, `Quartalszahlen ${q.label}: ${pf.name}`, `Gewinn je Aktie bereinigt ${fmt(q.eps)} € (Konsens ${fmt(q.est)} €)${Number.isFinite(q.epsRep) ? `, berichtet ${fmt(q.epsRep)} €` : ''}.${this.#gradeTxt(pf)} Die Vorstandssitzung für das neue Quartal ist offen${this.g.day >= (pf.lockUntil ?? Infinity) ? `; das Handelsfenster für Eigengeschäfte öffnet am nächsten Handelstag (${this.cfg.firmWindowDays ?? 5} Tage, bis zur Vorstandssitzung)` : ''}.`);
+    this.#notifyHolders(pf, `Quartalszahlen ${q.label}: ${pf.name}`, `Gewinn je Aktie bereinigt ${fmtEps(q.eps)} € (Konsens ${fmtEps(q.est)} €)${Number.isFinite(q.epsRep) ? `, berichtet ${fmtEps(q.epsRep)} €` : ''}.${this.#gradeTxt(pf)} Die Vorstandssitzung für das neue Quartal ist offen${this.g.day >= (pf.lockUntil ?? Infinity) ? `; das Handelsfenster für Eigengeschäfte öffnet am nächsten Handelstag (${this.cfg.firmWindowDays ?? 5} Tage, bis zur Vorstandssitzung)` : ''}.`);
     this.#dirty();
   }
 
@@ -1191,7 +1194,7 @@ export class Firms {
     if (!s) return null;
     const proceeds = x.offered * x.price;
     const vpre = (x.fvPre ?? x.price) * s.shares;
-    s.fund.consensus = r2(s.fund.consensus * ((vpre + proceeds) / vpre) * (s.shares / (s.shares + x.offered)));
+    s.fund.consensus = r4(s.fund.consensus * ((vpre + proceeds) / vpre) * (s.shares / (s.shares + x.offered)));
     I.freezeQuarters(s);
     s.shares += x.offered;
     this.g.credit.onCapitalIncrease(s, proceeds);

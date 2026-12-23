@@ -12,7 +12,7 @@ import { SECTORS } from './world.js';
 import { addPolicyEffect } from './fundamentals.js';
 import { startInstitutional } from './bots.js';
 import { applyFill } from './accounts.js';
-import { rnd, clamp, fmt, uid, r2, plural } from './util.js';
+import { rnd, clamp, fmt, uid, r2, r4, plural } from './util.js';
 import { pctTxt, drawAccept } from './delist.js';
 import { acquirerScore, targetScore, targetSize, bidderWhy, targetWhy, hostileChance, stratOf } from './npchooks.js';
 import { hrand } from './npcproducts.js';
@@ -124,7 +124,7 @@ export class Corporate {
     const proceeds = s.shares * k * s.last * d;
     this.g.econ.revalue(() => {
       s.shares = Math.round(s.shares * (1 + k));
-      s.fund.consensus = r2(s.fund.consensus * dil);
+      s.fund.consensus = r4(s.fund.consensus * dil);
       this.g.credit?.onCapitalIncrease(s, proceeds);         // Erlös: Eigenkapital und Kasse steigen
     });
     this.g.econ.shiftFair(s, 1 - rnd(0.01, 0.03));         // Signalwirkung (vorübergehend)
@@ -144,7 +144,7 @@ export class Corporate {
     const cost = s.shares * k * s.last * prem;
     this.g.econ.revalue(() => {
       s.shares = Math.round(s.shares * (1 - k));
-      s.fund.consensus = r2(s.fund.consensus * acc);
+      s.fund.consensus = r4(s.fund.consensus * acc);
       this.g.credit?.onBuyback(s, cost);                     // Kasse (oder neue Schulden) gegen eigene Aktien
     });
     this.g.econ.shiftFair(s, 1 + rnd(0.005, 0.02));

@@ -1,6 +1,6 @@
 // Bilanz, Bonität, Gewinnserie, Branchenausblick und Unternehmensanleihen (Anzeige).
 import { gl } from './ui.js';
-import { esc, num, int, eur, compact, frac, pct, dirCls, arrow, uid } from './util.js';
+import { esc, num, epsNum, int, eur, compact, frac, pct, dirCls, arrow, uid } from './util.js';
 import { dayLbl, dayAxis } from './days.js';
 import { roundParts, outlookParts } from './sumround.js';   // Einzelbeiträge ergeben die angezeigte Summe
 
@@ -184,7 +184,7 @@ function quarterTable(rows, bank) {
       c3 = `${compact(r.nd)} €`;
     }
     if (!r.partial) bv = `${num(r.bvps)} ${delta(r.bvps, p ? p.bvps : NaN, { better: 1, d: 2, eps: 0.005 })}`;
-    const eps = Number.isFinite(r.eps) ? `${num(r.eps)}${Number.isFinite(r.surprise) ? ` <small class="${dirCls(r.surprise)}" title="Überraschung ggü. Erwartung">${pct(r.surprise * 100, 0)}</small>` : ''}` : '<span class="muted">–</span>';
+    const eps = Number.isFinite(r.eps) ? `${epsNum(r.eps)}${Number.isFinite(r.surprise) ? ` <small class="${dirCls(r.surprise)}" title="Überraschung ggü. Erwartung">${pct(r.surprise * 100, 0)}</small>` : ''}` : '<span class="muted">–</span>';
     const pf = r.pf ? ' <small class="pf-tag" title="Pro forma: Zahlen von Käufer und übernommenem Unternehmen zusammengerechnet">pro forma</small>' : '';
     return `<tr${r.partial ? ' class="partial"' : r.merger ? ' class="merger-row"' : ''}><th scope="row"><b>${esc(r.label)}</b>${pf} <small class="muted">${dayLbl(r.day)}</small></th>
       <td class="rt-c">${r.rating ? ratingBadge(r.rating, null, { small: true }) : '–'}${ol} ${rDelta}</td>

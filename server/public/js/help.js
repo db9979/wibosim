@@ -174,7 +174,7 @@ export function hintsForView(view, S) {
   if (view === 'heute') firstTime('meintag', 'Mein Tag', 'Hier steht alles, was heute für dich ansteht – sortiert nach Dringlichkeit, mit Frist und einem Knopf, der direkt hinführt.', { help: 'meintag' });
   else if (view === 'termine') {
     if (S.agm?.open?.length) firstTime('agm', 'Hauptversammlungen', 'Als Aktionär stimmst du über Dividende, Rückkauf, Kapitalerhöhung und Vergütung ab – geschlossene Spieler können die Fonds überstimmen.', { help: 'hv' });
-    else if (S.predict?.open?.length) firstTime('tip', 'Tippspiel', 'Tippe am Abend auf den nächsten Handelstag – richtige Tipps bringen Punkte, Serienbonus und XP.', { help: 'tipp' });
+    else if (S.predict?.open?.length) firstTime('tip', 'Tippspiel', 'Tippe am Abend auf den nächsten Handelstag – richtige Tipps bringen Punkte, jeder gewertete Tipp bringt XP.', { help: 'tipp' });
     else if (S.ipo?.pending?.length) firstTime('ipo', 'Börsengänge', 'Zeichne Aktien eines neuen Unternehmens zum Ausgabepreis – bei Überzeichnung wird anteilig zugeteilt.', { help: 'ipo' });
     else firstTime('plan', 'Dein Plan', 'Hier bereitest du den nächsten Handelstag vor: Orders, Kursalarme, Watchlist und Termine.', { help: 'plan' });
   } else if (view === 'parlament') firstTime('politik', 'Politik', 'Gesetze verändern Gewinne ganzer Branchen. Der Markt preist die Wahrscheinlichkeit schon während der Abstimmung ein – deine Stimme zählt mit.', { help: 'abstimmung' });

@@ -2,6 +2,20 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.258.0', date: '2026-12-23', title: 'Ranglisten, Tippspiel und Kennzahlen genauer', items: [
+    { type: 'besser', text: 'Rangliste Sharpe (Rendite je Risiko): Verglichen wird jetzt mit dem Guthabenzins, ab 20 Handelstagen und mit einer Mindestschwankung. Wer fast nur Bargeld hält, steht damit nicht mehr oben. Gilt ab der nächsten Saison.' },
+    { type: 'besser', text: 'Clan-Rangliste: Sie zählt die mittlere Wertungsrendite. Einen Platz bekommt ein Clan ab drei gewerteten Mitgliedern. Gilt ab der nächsten Saison.' },
+    { type: 'besser', text: 'Tippspiel: Punkte haben eine Nachkommastelle, damit Sicherheit fair belohnt wird. Die Frage nach den Quartalszahlen wird an der üblichen Trefferquote gemessen. Erfahrung gibt es je Tipp und je Treffer.' },
+    { type: 'besser', text: 'Battles: Der Index-Bot hat feste 1.000 Punkte. Siege gegen ihn bringen starken Spielern kaum noch Wertung.' },
+    { type: 'fix', text: 'Gewinn je Aktie, Erwartung und Konsens werden auf vier Stellen gerechnet. Bei günstigen Aktien verfälschte die Rundung auf Cent den Gewinn.' },
+    { type: 'fix', text: 'Optionsscheine berücksichtigen die tatsächlichen Dividendentermine bis zur Fälligkeit. Der RSI in Listen stimmt mit dem im Chart überein.' },
+    { type: 'neu', text: 'Anleihen zeigen neben der Marktrendite die laufende Rendite, mit Eintrag im Glossar.' },
+    { type: 'besser', text: 'Eigene Firma: Der Umsatz im Quartalsbericht weicht höchstens 20 % von den gebuchten Erlösen ab. Er kann sich dadurch im nächsten Bericht einmalig ändern, erreichte Firmenstufen bleiben.' },
+    { type: 'besser', text: 'Bonität eigener Firmen: Die beste erreichbare Note hängt von der Größe ab, kleine Firmen kommen höchstens auf BBB+. Bestehende bessere Noten bleiben zunächst.' },
+    { type: 'besser', text: 'Soll eine eigene Firma mit einer anderen verschmelzen, braucht das drei Viertel der abgegebenen Stimmen. Schon angekündigte Fusionen behalten die einfache Mehrheit.' },
+    { type: 'fix', text: 'Mitarbeiterzahlen und Beschreibungen mehrerer Firmen passen jetzt zu Umsatz und Branche.' },
+    { type: 'fix', text: 'Clan-Fonds: Wird ein eigener Kauf des Leiters in Teilen ausgeführt, nennt die Meldung zum Vorlaufhandel die ganze Stückzahl und kommt nur einmal.' },
+  ] },
   { version: '0.257.0', date: '2026-12-23', title: 'Fehler behoben, Regeln und Hilfe klargestellt', items: [
     { type: 'fix', text: 'Turbos: Am Ex-Tag sinken Basispreis und Knock-out-Schwelle um die Dividende. Short gewinnt den Abschlag nicht mehr planbar über Nacht, Long verliert ihn nicht mehr.' },
     { type: 'fix', text: 'Order mit Stop-Loss und Ziel: Löst eines davon aus, bevor die Order ganz ausgeführt ist, wird der Rest gestrichen und gemeldet. Vorher konnte er ungeschützt im Depot landen.' },

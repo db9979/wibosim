@@ -25,7 +25,7 @@ import { REAL, kiIssue } from './kicheck.js';
 import { VIOLATIONS } from './regulator.js';
 import { preMarket, indication } from './offex.js';
 import { cleanText } from './llmhub.js';
-import { fmt } from './util.js';
+import { fmt, fmtEps } from './util.js';
 import { offRender } from './offtext/index.js';
 
 export const P = {
@@ -177,10 +177,10 @@ export function minutesTpl(d, nextMean = 0) {
 export function callFacts(s, ev, yAgo = null) {
   const q = ev.quarter;
   return {
-    firma: s.name, kuerzel: s.symbol, branche: secName(s.sector), quartal: q.label, gewinnJeAktie: `${fmt(q.eps)} €`, erwartung: `${fmt(q.est)} €`,
+    firma: s.name, kuerzel: s.symbol, branche: secName(s.sector), quartal: q.label, gewinnJeAktie: `${fmtEps(q.eps)} €`, erwartung: `${fmtEps(q.est)} €`,
     abweichung: `${sgn(q.surprise * 100)} %`, ausblick: ev.guidance >= 0.01 ? 'angehoben' : ev.guidance <= -0.01 ? 'gesenkt' : 'bestätigt',
     ...(q.revenue > 0 ? { umsatz: `${q.revenue.toLocaleString('de-DE')} Mio. €` } : {}),
-    ...(yAgo ? { vorjahresquartal: yAgo.label, gewinnVorjahr: `${fmt(yAgo.eps)} €` } : {}),
+    ...(yAgo ? { vorjahresquartal: yAgo.label, gewinnVorjahr: `${fmtEps(yAgo.eps)} €` } : {}),
     ...(ev.dividend > 0 ? { dividende: `${fmt(ev.dividend)} €` } : {}),
   };
 }

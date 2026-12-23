@@ -150,19 +150,27 @@ test('Aufsicht: Geschäft zwischen Fonds und eigenem Depot wird gemeldet; Self-T
   assert.ok(club && acc);
 });
 
-test('Clan-Rangliste: Ø Saisonrendite gewerteter Mitglieder (Fondsanteile zählen mit)', async () => {
+test('Clan-Rangliste: Ø Wertungsrendite gewerteter Mitglieder, Rang ab drei (Fondsanteile zählen mit)', async () => {
   const ctx = setup();
   const { g } = ctx;
-  const a = await player(g, 'Rang-A'), b = await player(g, 'Rang-B'), c = await player(g, 'Rang-C');
+  const a = await player(g, 'Rang-A'), b = await player(g, 'Rang-B'), c = await player(g, 'Rang-C'), d = await player(g, 'Rang-D');
   const club = g.clubs.create(a, { name: 'Rangclan', tag: 'RNG' });
   g.clubs.join(b, club.id);
   g.clubs.create(c, { name: 'Leerclan', tag: 'LR' });
   a.trades = b.trades = settings.game.minTradesRanked;
   a.cash += 10_000;                     // +10 %
   b.cash -= 2_000;                      // −2 %
-  const lb = g.prog.refresh();
-  const row = lb.clans.find((x) => x.tag === 'RNG');
+  let lb = g.prog.refresh();
+  let row = lb.clans.find((x) => x.tag === 'RNG');
+  assert.ok(!(row?.rank > 0), 'zwei gewertete Mitglieder: noch kein Rang');
+  g.clubs.join(d, club.id);
+  d.trades = settings.game.minTradesRanked;
+  d.cash += 4_000;                      // +4 %
+  lb = g.prog.refresh();
+  row = lb.clans.find((x) => x.tag === 'RNG');
   near(row.returnPct, 4, 1e-6);
+  const byId = new Map(lb.equity.map((x) => [x.name, x]));
+  near(row.scorePct, ['Rang-A', 'Rang-B', 'Rang-D'].reduce((n, k) => n + byId.get(k).scorePct, 0) / 3, 0.02);
   assert.equal(row.rank, 1);
   assert.ok(!lb.clans.some((x) => x.tag === 'LR'), 'Clans ohne gewertete Mitglieder erscheinen nicht in der Rangliste');
   const list = g.clubs.list('lr');
