@@ -3,7 +3,8 @@
 // Ablauf
 //  1. Ankündigung (Zufall etwa alle cfg.mergerEveryDays Handelstage oder Admin): Umtauschverhältnis r Käuferaktien je
 //     Zielaktie, mit Aufschlag (12–30 %) auf den Kurs des Ziels. Meldung, Kalender, Hinweis an die Aktionäre beider Seiten.
-//  2. Hauptversammlung des Ziels (nach etwa der halben Frist): Zustimmung mit Wahrscheinlichkeit pHv.
+//  2. Hauptversammlung des Ziels (nach etwa der halben Frist): Zustimmung mit Wahrscheinlichkeit pHv. Nötig sind drei
+//     Viertel der abgegebenen Stimmen (MERGER_MAJ); ist das Ziel eine Spielerfirma, wird ausgezählt (firmgov.mergerVote).
 //  3. Kartellprüfung bzw. Vollzug (Ende der Frist): bei gleicher Branche prüft das Wettbewerbsamt strenger (pK).
 //     Beide Hürden zusammen scheitern etwa mit cfg.mergerFailProb.
 //  4. Vollzug (Vorbörse): Je Zielaktie r Käuferaktien ins Depot (Bruchteile bar zum Käuferkurs), Einstand wird übertragen
@@ -24,6 +25,8 @@ import { rnd, clamp, uid, r2 } from './util.js';
 import { balanceSnap, BS_HIST_MAX } from './credit.js';
 import { acquirerScore, targetScore, targetSize, bidderWhy, targetWhy } from './npchooks.js';
 
+/** Nötige Mehrheit der Hauptversammlung für eine Fusion (Anteil der abgegebenen Stimmen) */
+export const MERGER_MAJ = 0.75;
 const AUTHORITY = 'Wettbewerbsamt Wiborien';
 const MIN_SIZE = 1.5;   // Käufer mindestens anderthalbmal so groß (Börsenwert) wie das Ziel
 // Historie: im Speicher und im Spielstand gleich lang (sonst ändert ein Neustart die Liste)
@@ -148,7 +151,7 @@ export class Merger {
     const days = Math.max(2, Math.round(Number(opts.days) || cfg.mergerDays || 6));
     const d = {
       id: uid(4), target: target.symbol, targetName: target.name, buyer: buyer.symbol, buyerName: buyer.name, ratio, premium: r2(premium),
-      sameSector, pHv, pK, p: r2(pHv * pK), stage: 'vote', announcedDay: g.day, voteDay: g.day + Math.max(1, Math.ceil(days / 2)), endDay: g.day + days,
+      sameSector, pHv, pK, p: r2(pHv * pK), maj: MERGER_MAJ, stage: 'vote', announcedDay: g.day, voteDay: g.day + Math.max(1, Math.ceil(days / 2)), endDay: g.day + days,
       lastBFair: buyer.fair, source: opts.source ?? 'auto', ts: Date.now(),
     };
     g.causes?.set(`Fusion ${buyer.symbol}/${target.symbol}`);
@@ -434,7 +437,7 @@ export class Merger {
     const ev = d.ratio * b.last;
     return {
       role: d.target === symbol ? 'target' : 'buyer', id: d.id, target: d.target, targetName: d.targetName, buyer: d.buyer, buyerName: d.buyerName,
-      ratio: d.ratio, premium: d.premium, probability: d.p, stage: d.stage, why: d.why ?? null, announcedDay: d.announcedDay, voteDay: d.voteDay, endDay: d.endDay, day: g.day,
+      ratio: d.ratio, premium: d.premium, probability: d.p, stage: d.stage, why: d.why ?? null, announcedDay: d.announcedDay, voteDay: d.voteDay, endDay: d.endDay, maj: d.maj ?? 0.5, day: g.day,
       daysToVote: d.voteDay - g.day, daysLeft: d.endDay - g.day, authority: d.sameSector ? AUTHORITY : null,
       exchangeValue: r2(ev), targetLast: t.last, buyerLast: b.last, spread: t.last > 0 ? ev / t.last - 1 : null,
       mine: q ? { qty: q, buyerQty: Math.sign(q) * Math.floor(Math.abs(q) * d.ratio + 1e-9) } : null,
@@ -445,7 +448,7 @@ export class Merger {
     const g = this.g;
     const out = [];
     for (const d of this.deals) {
-      if (d.stage === 'vote') out.push({ ts: at(d.voteDay - g.day), dayIn: d.voteDay - g.day, kind: 'corporate', symbol: d.target, title: `Hauptversammlung ${d.targetName}: Abstimmung über die Fusion mit ${d.buyerName}`, detail: `${num(d.ratio)} ${d.buyer} je Aktie` });
+      if (d.stage === 'vote') out.push({ ts: at(d.voteDay - g.day), dayIn: d.voteDay - g.day, kind: 'corporate', symbol: d.target, title: `Hauptversammlung ${d.targetName}: Abstimmung über die Fusion mit ${d.buyerName}`, detail: `${num(d.ratio)} ${d.buyer} je Aktie · nötig: ${d.maj > 0 ? `${Math.round(d.maj * 100)} % der Stimmen` : 'einfache Mehrheit'}` });
       out.push({ ts: at(d.endDay - g.day), dayIn: d.endDay - g.day, kind: 'corporate', symbol: d.target, title: `Fusion ${d.buyerName} / ${d.targetName}: ${d.sameSector ? 'Kartellentscheidung und ' : ''}Vollzug`, detail: `Umtausch ${num(d.ratio)} ${d.buyer} je ${d.target} · Chance ${Math.round(d.p * 100)} %` });
     }
     return out;

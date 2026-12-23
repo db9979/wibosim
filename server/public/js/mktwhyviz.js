@@ -24,8 +24,8 @@ export function headHtml(a, { amp = true } = {}) {
   const i = a.index;
   return `<div class="mw-head">
     <div class="mw-idx"><span class="mw-idx-n">${esc(i.name)}</span><b class="num">${de(i.value, 0)}</b><span class="num ${dir(i.change)}">${pctS(i.change, 2)}</span><small class="muted num">${i.points > 0 ? '+' : i.points < 0 ? MINUS : '±'}${de(Math.abs(i.points), 0)} Punkte</small></div>
-    <div class="mw-expl" title="Anteil der Indexbewegung, den erfasste Ereignisse (Meldungen, Zahlen, Szenario, Zentralbank, Politik) erklären">
-      <span class="mw-expl-bar" aria-hidden="true"><i style="width:${Math.round(a.explained * 100)}%"></i></span><small><b class="num">${de(a.explained * 100, 0)} %</b> durch Ereignisse erklärt</small></div>
+    <div class="mw-expl" title="Anteil der erfassten Ereignisse (Meldungen, Zahlen, Szenario, Zentralbank, Politik) an allem, was den Index heute bewegt – der Rest ist Marktschwung, Branche und Handel ohne neue Nachricht">
+      <span class="mw-expl-bar" aria-hidden="true"><i style="width:${Math.round(a.explained * 100)}%"></i></span><small>${a.drivers && !a.drivers.length ? 'noch keine Bewegung' : `<b class="num">${de(a.explained * 100, 0)} %</b> durch Ereignisse erklärt`}</small></div>
     ${a.regime?.level === 'unruhig' ? '<span class="mw-reg is-hot" title="Die Tagesbewegungen des Leitindex der letzten zwei Wochen sind deutlich größer als im Schnitt der letzten Monate">Unruhige Phase</span>' : a.regime?.level === 'ruhig' ? '<span class="mw-reg" title="Die Tagesbewegungen des Leitindex der letzten zwei Wochen sind deutlich kleiner als im Schnitt der letzten Monate">Ruhige Phase</span>' : ''}
     ${amp ? ampelHtml(a.ampel.level) : ''}</div>`;
 }

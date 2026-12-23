@@ -19,7 +19,7 @@
 //  – Gespeichert als eigener Meta-Eintrag (kisave.js, nur nach Änderungen) – nicht im Meta-Stand, der bei jedem Speichern
 //    geschrieben wird. Nach dem Neuaufsetzen (prehistory.js) bleiben Geschichten von Firmen mit gleichem Namen erhalten.
 //  – Im Spieltakt nur eine billige Zeitprüfung (tick).
-import { SECTORS, COMPANIES, MINISTRIES } from './world.js';
+import { SECTORS, COMPANIES, MINISTRIES, OLD_DESC } from './world.js';
 import { settings } from './settings.js';
 import { cleanText } from './llmhub.js';
 import { factsCheck, REAL_PLACES as STORY_REAL, REAL_BRANDS as STORY_BRANDS, BASE, numberWord, maskNames } from './kicheck.js';
@@ -502,6 +502,7 @@ export class Story {
     for (const s of g.stocks?.values?.() ?? []) {
       if (s.kind !== 'stock') continue;
       const cur = this.by[s.symbol];
+      if (cur && OLD_DESC[s.symbol] && cur.kind === 'start' && cur.short === cleanText(OLD_DESC[s.symbol], 260)) { cur.short = cleanText(s.desc, 260); n++; }
       if (cur && cur.name === s.name) continue;
       // nachträglich angelegt (alter Spielstand, neue Welt): darf im Hintergrund die KI-Fassung bekommen
       const pf = s.firm ? g.firm?.get?.(s.firm) : null;

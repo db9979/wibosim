@@ -1090,6 +1090,13 @@ weiter einen kleinen Teil des Umsatzes; Preis und Menge der Nachfrage wirken üb
 
 ### Umsatz der Berichte (`firmAccRevLedger`, offener Punkt 1) – bleibt aus
 
+**Seit 2026-12-23 mit Band:** Der Umsatz laut Bericht liegt höchstens 20 % neben den gebuchten Erlösen (`accrules.revBand`,
+`REV_BAND`); liegt die Ableitung aus Gewinn und Marge weiter daneben, gilt die Grenze, der abgeleitete Wert steht in
+`q.revOld`. Der Umsatz aus Lieferungen (`firmnet.quarter`) zählt innerhalb des Bands. Alte Quartale bleiben, wie sie sind;
+erreichte Firmenstufen werden nicht zurückgenommen. accsim (Seed 7, Stufe 5, acht Firmen, zehn Quartale): Ohne Band lag
+Hauptbuch zu Bericht zwischen 0,86 und 2,11, die Berichte waren also meist zu niedrig. Die folgende Begründung, warum der
+Schalter für die volle Umstellung aus bleibt, gilt weiter.
+
 Gemessen mit accsim (Seeds 7 und 11, zwölf Quartale, Stufe 5) liegt das Verhältnis Hauptbuch-Erlöse zu bisherigem
 Umsatz im zweiten und dritten Jahr je Firma zwischen 0,64 und 1,19, in firmsim (16 Seeds, erstes Jahr) im Median bei
 0,72 (Quartile 0,63 / 0,81; Stufe 4b 0,82). Firmenstufen und Börsengang ändern sich mit Stufe 5 nicht (Börsengang im

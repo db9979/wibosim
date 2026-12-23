@@ -9,7 +9,7 @@
 //
 // Die Einträge werden wie alle „Mein Tag“-Einträge bei jeder Abfrage aus dem Spielstand berechnet (todo.js meldet sie an).
 // Gespeichert wird nur die Wahl (p.decide) bzw. der Plan (p.plan) – beide klein und begrenzt.
-import { fmt } from './util.js';
+import { fmt, fmtEps } from './util.js';
 import { tzParts } from './calendar.js';
 
 export const DECIDE_CHOICES = { hold: 'Halten', buy: 'Nachkaufen', hedge: 'Absichern' };
@@ -31,8 +31,8 @@ function causeOf(g, s, ctx) {
   const n = (g.news ?? []).find((x) => x.symbol === s.symbol && !x.real && ADHOC_SRC.has(x.source) && (x.ts ?? 0) >= since && !String(x.id ?? '').startsWith('earn-'));
   if (n) return { kind: 'adhoc', icon: 'news', text: `Meldung: „${clip(n.title, 90)}“.` };
   const last = f.quarters?.at(-1);
-  if (last && last.day === g.day) return { kind: 'earn', icon: 'bars', text: `Quartalszahlen heute: Gewinn je Aktie ${fmt(last.eps)} € (Konsens ${fmt(last.est)} €, ${pctTxt(last.surprise * 100)}).` };
-  if (f.nextEarningsDay - g.day === 1) return { kind: 'earnNext', icon: 'bars', text: `Quartalszahlen zum nächsten Handelstag, Konsens ${fmt(f.consensus)} € je Aktie.` };
+  if (last && last.day === g.day) return { kind: 'earn', icon: 'bars', text: `Quartalszahlen heute: Gewinn je Aktie ${fmtEps(last.eps)} € (Konsens ${fmtEps(last.est)} €, ${pctTxt(last.surprise * 100)}).` };
+  if (f.nextEarningsDay - g.day === 1) return { kind: 'earnNext', icon: 'bars', text: `Quartalszahlen zum nächsten Handelstag, Konsens ${fmtEps(f.consensus)} € je Aktie.` };
   if (f.exDivDay && f.exDivDay - g.day === 1 && f.pendingDividend > 0) return { kind: 'exdiv', icon: 'euro', text: `Ex-Tag zum nächsten Handelstag: ${fmt(f.pendingDividend)} € Dividende je Aktie, der Kurs fällt dann meist um diesen Betrag. Ruhende Orders in ${s.symbol} werden am Ex-Tag gelöscht.` };
   return null;
 }

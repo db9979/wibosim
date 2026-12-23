@@ -27,7 +27,7 @@ import { cleanText } from './llmhub.js';
 import { kiIssue, REAL, LINK_RE } from './kicheck.js';
 import { ROUND_KEY } from './kistyle.js';
 import { hashUnit } from './margins.js';
-import { clamp, r2 } from './util.js';
+import { clamp, fmtEps, r2 } from './util.js';
 import { STYLES as PRESS_STYLES, normStyle } from './firmpress.js';
 import { KINDS as STRAT_KINDS, PHASES as STRAT_PHASES } from './npcstrat.js';
 import { RUDE_RE } from './letters.js';
@@ -101,7 +101,7 @@ export function callFacts(g, s, ev = null) {
   const F = { firma: s.name, kuerzel: s.symbol, branche: SECTORS[s.sector]?.name ?? null };
   const bad = {};
   if (q) {
-    F.quartal = q.label; F.gewinnJeAktie = eur(q.eps); F.erwartung = eur(q.est); F.abweichung = `${q.surprise >= 0 ? '+' : '−'}${pct(q.surprise * 100)}`;
+    F.quartal = q.label; F.gewinnJeAktie = `${fmtEps(q.eps)} €`; F.erwartung = `${fmtEps(q.est)} €`; F.abweichung = `${q.surprise >= 0 ? '+' : '−'}${pct(q.surprise * 100)}`;
     const gu = Number(ev?.guidance ?? 0);
     F.ausblickQuartal = gu >= 0.01 ? 'angehoben' : gu <= -0.01 ? 'gesenkt' : 'bestätigt';
     bad.quartal = q.surprise < -0.02;

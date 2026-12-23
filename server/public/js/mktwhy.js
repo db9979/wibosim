@@ -82,7 +82,7 @@ function stripHtml(a) {
   return `<button type="button" class="mw-strip-b" data-mw-open aria-haspopup="dialog">
     <span class="mw-strip-q">Warum bewegt sich der Markt?</span>
     <span class="mw-strip-i"><b>${esc(i.name)}</b> <span class="num ${i.change > 0 ? 'up' : i.change < 0 ? 'down' : ''}">${pctS(i.change, 2)}</span></span>
-    <span class="mw-strip-w muted">${esc(Math.round(a.explained * 100))} % erklärt · ${esc(why)}</span><span class="mw-strip-go" aria-hidden="true">›</span></button>`;
+    <span class="mw-strip-w muted">${(a.drivers ?? []).length ? `${esc(Math.round(a.explained * 100))} % erklärt · ${esc(why)}` : 'noch keine Bewegung'}</span><span class="mw-strip-go" aria-hidden="true">›</span></button>`;
 }
 
 // ---------------------------------------------------------------- Einbindung

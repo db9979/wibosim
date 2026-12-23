@@ -12,6 +12,18 @@ export const plural = (n, one, many) => (Math.abs(Number(n)) === 1 ? one : many)
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** Auf Cent runden @param {number} x */
 export const r2 = (x) => Math.round(x * 100) / 100;
+export const r4 = (x) => Math.round(x * 1e4) / 1e4;
+/**
+ * Gewinn je Aktie für Texte: unter 1 € mit drei, unter 10 Cent mit vier Nachkommastellen („0,0642“). Gerechnet wird mit
+ * vier Stellen; auf ganze Cent gerundet stünde bei sehr billigen Aktien „0,06 € – Erwartung 0,06 € übertroffen“.
+ */
+export const fmtEps = (x) => { const v = Number(x) || 0, a = Math.abs(v), d = a >= 0.995 || a < 0.00005 ? 2 : a < 0.0995 ? 4 : 3; return v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: d }).replace(/^-(?=\d)/, '\u2212'); };
+/** Gemischte Kopie nach Fisher-Yates: jede Reihenfolge gleich wahrscheinlich (sort(() => Math.random() - 0.5) ist es nicht) */
+export function shuffled(list, rand = Math.random) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
 // Ein Formatierer für alle Aufrufe: toLocaleString mit Optionen baut ihn jedes Mal neu (rund 40-mal langsamer; der
 // Kalender formatiert je Aufruf über hundert Beträge – im Lasttest ein spürbarer Anteil der CPU).
 const FMT2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'negative' });   // auf null gerundet: kein Minus

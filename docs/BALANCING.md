@@ -2596,6 +2596,8 @@ einen Sieg; das ist gewollt (kurzes Duell, binäres Ergebnis).
 
 ### Tippspiel mit Einsatz
 
+(Punkte mit Nachkommastelle, Ausgangslage der Zahlenfrage und Erfahrung seit Abschnitt 67 geändert.)
+
 - Sicherheit je Tipp: vorsichtig, normal, sicher (`CONF`, Anteil 0,2 / 0,5 / 0,8 des Wegs von der Ausgangswahrscheinlichkeit
   b zur Gewissheit). Punkte nach quadratischer (Brier-)Regel `S = (o − b)² − (o − c)²`, normiert auf (1 − 1/Anzahl)² und die
   Grundpunkte der Frage. Ja/Nein mit 10 Grundpunkten: vorsichtig +4/−4, normal +8/−12, sicher +10/−22. Ehrlich: Am besten
@@ -5235,3 +5237,42 @@ Beträgen einige Euro in der Kasse ohne Ursache), und der geschätzte Jahresumsa
 Vierfache des gerundeten Quartalsumsatzes.
 
 Tests: `src/firmpersonal.test.js`, Paket-5-Tests in `src/firmroles.test.js` und `src/firmgov.test.js`.
+
+## 67. Gesamtprüfung, Paket B: Rechnen und Daten (2026-12-23)
+
+**Tippspiel.** Ganze Punkte verschoben den Erwartungswert je Sicherheit; jetzt eine Nachkommastelle (Ja/Nein mit 10
+Grundpunkten: +3,6/−4,4, +7,5/−12,5, +9,6/−22,4). Die Zahlenfrage wurde gegen 50 % gewertet, obwohl mehr Firmen den Konsens
+übertreffen. Gemessen (2 Seeds × 320 Handelstage, 702 Quartalsberichte der Computerfirmen, Stand am Abend vorher):
+
+| | Seed 7 | Seed 8 |
+|---|---|---|
+| alle Firmen | 58,4 ± 2,6 % (358) | 59,6 ± 2,6 % (344) |
+| ohne Gewinnwarnung | 63,3 ± 2,7 % (330) | 67,4 ± 2,7 % (304) |
+| nach Gewinnwarnung | 0 % (28) | 0 % (40) |
+
+Daher `EARN_BASE` 0,65 und `WARN_BASE` 0,05 (nicht 0, damit die Punkte einer Überraschung endlich bleiben), je nach Lage beim Tipp. Erfahrung:
+`TIP_XP` 3 je gewertetem Tipp und 3 je Treffer, vorher so viel wie die Pluspunkte (Zinsfrage gegen die Erwartung bis 27).
+
+**Gewinn je Aktie** wird vierstellig gespeichert (vorher Cent). Bei Aktien um 5 € war ein Cent je Quartal bis zu 15 % des
+Gewinns; kleine Kapitalmaßnahmen verschwanden in der Rundung. Dividenden bleiben Cent-Beträge. Bestehende Stände behalten ihre
+Werte und rechnen ab dem nächsten Quartal genauer. Die Vergleichswerte in `test/fixtures/prt2-before.json` sind dafür neu
+erzeugt (Startquartale höchstens einen halben Cent anders, danach andere Zufallswege durch die genauere Fortschreibung).
+
+**Sharpe** rechnet gegen den Guthabenzins, mit Mindestschwankung 2 % p. a. (`SHARPE_VOL_MIN`) und ab 20 Handelstagen (Zeitraffer 5).
+**Clan-Rangliste** nach mittlerer Wertungsrendite, Rang ab drei gewerteten Mitgliedern (`CLAN_MIN_RANKED`). Beides gilt in einer
+laufenden Saison erst ab der nächsten (`rules2From`). **Elo:** Der Index-Bot hat fest 1.000 Punkte statt der Wertung des Gegners;
+vorher brachte ein Sieg gegen ihn auch bei hoher Wertung +16. **RSI** der Listen nach Wilder wie im Chart.
+
+**Note der Spielerfirmen:** Obergrenze nach Größe (`credit.sizeFloor`): bis 50 Mio. € EBITDA höchstens BBB+, bis 500 Mio. € log-linear
+auf AAA. Bessere Noten in laufenden Spielständen bleiben (`bs.szCap`) und folgen nur nach unten. Bewertung: Noten im
+Investment Grade ändern den inneren Wert nicht (`equityPenalty`), teurer werden nur neue Anleihen und Kredite.
+
+**Fusion:** drei Viertel der abgegebenen Stimmen (`MERGER_MAJ`). Bei Computerfirmen bleibt es bei der Wahrscheinlichkeit aus
+`mergerFailProb`; bei Spielerfirmen als Ziel stimmt der Streubesitz bei 20 % Aufschlag im Mittel zu 80 % zu (vorher 55 % bei
+einfacher Mehrheit), ohne Empfehlung kommt die Fusion damit wie bisher in rund zwei von drei Fällen zustande. Angekündigte
+Fusionen behalten die einfache Mehrheit.
+
+**Computerfirmen:** Beschäftigte von RADL, SOLR, ZLPF, BIOV, NRLN und PLTN sowie Marge und damit Umsatz von RADL
+(`MARGIN_BY_SYMBOL`, 9 % statt rund 3 %) passen jetzt zu Umsatz und Branche. Gewinn, Konsens, innerer Wert und Kurs bleiben gleich.
+
+Tests: `src/rechenregeln.test.js`.

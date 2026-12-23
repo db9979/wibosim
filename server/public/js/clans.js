@@ -61,7 +61,7 @@ function headHtml(d) {
   } else {
     const f = c.fund;
     k.push(kpi('Mein Clan', `${emblem(c.emblem, { size: 22, seed: c.id, cls: 'emb-kpi' })}[${esc(c.tag)}] <small>Rang ${c.rank ? int(c.rank) : '–'}</small>`, `${int(c.members.length)} / ${int(c.maxMembers)} Mitglieder · ${c.open ? 'offen' : 'auf Einladung'}`, 'clClubCard'));
-    k.push(kpi('Saisonrendite Ø', c.returnPct === null ? '–' : chg(c.returnPct), `${int(c.ranked)} von ${int(c.members.length)} gewertet (ab ${int(c.minTrades)} Trades)`, 'clClubCard'));
+    k.push(kpi(c.scorePct != null ? 'Ø Wertungsrendite' : 'Saisonrendite Ø', c.returnPct === null ? '–' : chg(c.scorePct ?? c.returnPct), `${int(c.ranked)} von ${int(c.members.length)} gewertet (ab ${int(c.minTrades)} Trades)${c.minRanked > 1 && c.ranked < c.minRanked ? ` · Rang ab ${int(c.minRanked)}` : ''}`, 'clClubCard'));
     const nOpen = f?.votes?.open?.length ?? 0, pend = pendingVote(f);
     k.push(f ? kpi('Clan-Fonds', `${num(f.nav)} €`, nOpen ? `${int(nOpen)} ${nOpen === 1 ? 'Abstimmung' : 'Abstimmungen'} offen${pend ? ' – deine Stimme fehlt' : ''}` : `${chg(f.returnPct)} seit Auflage · ${eur(f.equity, 0)}`, nOpen ? 'clVotes' : 'clFundCard', !!pend) : kpi('Clan-Fonds', 'keiner', c.isFounder ? 'du kannst ihn auflegen' : 'Gründer legt ihn auf', 'clFundCard', c.isFounder));
     if (f && f.myUnits !== undefined) k.push(kpi('Meine Anteile', eur(f.myValue, 0), `${num(f.myUnits, 2)} Anteile${f.totalUnits ? ` · ${frac(f.myUnits / f.totalUnits, 1)} des Fonds` : ''}`, 'clFundCard'));
@@ -275,9 +275,9 @@ function holdingsHtml(list) {
 function rankingHtml() {
   const r = S.clans?.ranking ?? [];
   const { shown, btn } = capped(r, 'rank');
-  return `<div class="card"><h2 class="card-h"><span class="ch-t">Clan-Rangliste</span>${r.length ? ` <span class="muted small">${int(r.length)} gewertet</span>` : ''}</h2><div class="body flush">${r.length ? `<table class="cl-rank"><thead><tr><th class="num">#</th><th>Clan</th><th class="num">Ø Rendite</th><th class="num">Gewertet</th><th class="num">NAV</th></tr></thead><tbody>
-    ${shown.map((c) => `<tr class="${S.clan?.club?.id === c.id ? 'me' : ''}"><td class="num">${int(c.rank)}</td><td><button type="button" class="plink emb-link" data-act="clanShow" data-id="${esc(c.id)}">${emblem(c.emblem, { size: 24, seed: c.id })}<span>[${esc(c.tag)}] ${esc(c.name)}</span></button></td><td class="num" data-l="Ø">${chg(c.returnPct)}</td><td class="num" data-l="Gewertet">${int(c.ranked)} / ${int(c.members)}</td><td class="num" data-l="NAV">${c.nav ? num(c.nav) : '–'}</td></tr>`).join('')}</tbody></table>${btn}`
-    : emptyArt('clan', `Noch kein Clan in der Wertung – Mitglieder brauchen mind. ${int(S.clans?.minTrades ?? 5)} Trades.`, { size: 'sm', cls: 'pad cl-none' })}</div></div>`;
+  return `<div class="card"><h2 class="card-h"><span class="ch-t">Clan-Rangliste</span>${r.length ? ` <span class="muted small">${int(r.length)} gewertet</span>` : ''}</h2><div class="body flush">${r.length ? `<table class="cl-rank"><thead><tr><th class="num">#</th><th>Clan</th><th class="num">${r[0]?.scorePct != null ? 'Ø Wertung' : 'Ø Rendite'}</th><th class="num">Gewertet</th><th class="num">NAV</th></tr></thead><tbody>
+    ${shown.map((c) => `<tr class="${S.clan?.club?.id === c.id ? 'me' : ''}"><td class="num">${int(c.rank)}</td><td><button type="button" class="plink emb-link" data-act="clanShow" data-id="${esc(c.id)}">${emblem(c.emblem, { size: 24, seed: c.id })}<span>[${esc(c.tag)}] ${esc(c.name)}</span></button></td><td class="num" data-l="Ø">${chg(c.scorePct ?? c.returnPct)}</td><td class="num" data-l="Gewertet">${int(c.ranked)} / ${int(c.members)}</td><td class="num" data-l="NAV">${c.nav ? num(c.nav) : '–'}</td></tr>`).join('')}</tbody></table>${btn}`
+    : emptyArt('clan', `Noch kein Clan in der Wertung – nötig ${(S.clans?.minRanked ?? 1) > 1 ? `sind mind. ${int(S.clans.minRanked)} Mitglieder` : 'ist ein Mitglied'} mit je ${int(S.clans?.minTrades ?? 5)} Trades.`, { size: 'sm', cls: 'pad cl-none' })}</div></div>`;
 }
 
 function resultsHtml() {
@@ -286,7 +286,7 @@ function resultsHtml() {
   if (!list.length) return `<p class="muted cl-none">${query ? 'Kein Clan gefunden.' : 'Noch gibt es keine Clans – gründe den ersten!'}</p>`;
   const { shown, btn } = capped(list, 'res');
   return `<ul class="plain clan-list">${shown.map((c) => `<li><button type="button" class="plink emb-link" data-act="clanShow" data-id="${esc(c.id)}">${emblem(c.emblem, { size: 28, seed: c.id })}<span><b>[${esc(c.tag)}]</b> ${esc(c.name)}</span></button>
-    <span class="muted small">${int(c.members)} / ${int(S.clans.maxMembers)} · ${c.returnPct === null ? 'ohne Wertung' : `Ø ${chg(c.returnPct)}`}${c.nav ? ` · Fonds ${num(c.nav)}` : ''}</span>
+    <span class="muted small">${int(c.members)} / ${int(S.clans.maxMembers)} · ${c.returnPct === null ? 'ohne Wertung' : `Ø ${chg(c.scorePct ?? c.returnPct)}`}${c.nav ? ` · Fonds ${num(c.nav)}` : ''}</span>
     ${loggedIn() && !mine && c.open && c.members < S.clans.maxMembers ? unlBtnHtml('clans', 'Beitreten', 'btn ghost small') || `<button type="button" class="btn ghost small" data-act="clanJoin" data-id="${esc(c.id)}">Beitreten</button>` : `<span class="chip">${c.id === mine ? 'dein Clan' : c.open ? (c.members >= S.clans.maxMembers ? 'voll' : 'offen') : 'nur Einladung'}</span>`}</li>`).join('')}</ul>${btn}`;
 }
 
@@ -416,7 +416,7 @@ async function showClanModal(id) {
     const c = (await request('clan', { clanId: id })).clan.club;
     const mine = S.clan?.club;
     openModal(`<h2 class="emb-head">${emblem(c.emblem, { size: 56, seed: c.id, tag: c.tag })}<span>[${esc(c.tag)}] ${esc(c.name)}</span></h2>
-      <div class="kpis"><div><small>Rang</small><b>${c.rank ? int(c.rank) : '–'}</b></div><div><small>Ø Rendite</small><b>${c.returnPct === null ? '–' : chg(c.returnPct)}</b></div>
+      <div class="kpis"><div><small>Rang</small><b>${c.rank ? int(c.rank) : '–'}</b></div><div><small>${c.scorePct != null ? 'Ø Wertung' : 'Ø Rendite'}</small><b>${c.returnPct === null ? '–' : chg(c.scorePct ?? c.returnPct)}</b></div>
         <div><small>Mitglieder</small><b>${int(c.members.length)} / ${int(c.maxMembers)}</b></div><div><small>Beitritt</small><b class="small">${c.open ? 'offen' : 'auf Einladung'}</b></div>
         ${c.fund ? `<div><small>Fonds-NAV</small><b>${num(c.fund.nav)}</b><small>${chg(c.fund.returnPct)}</small></div>` : ''}</div>
       <p class="muted small">Gegründet ${dateY(c.createdAt)} von ${esc(c.founder)}</p>

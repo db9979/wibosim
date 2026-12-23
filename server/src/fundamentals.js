@@ -4,7 +4,7 @@
 import { SECTORS, NEUTRAL_RATE, NEUTRAL_DISC, TREND_GDP, INFL_TARGET, equityDiscount } from './world.js';
 import { equityPenalty } from './ratings.js';
 import { gauss, clamp, r2, rnd, normCdf } from './util.js';
-import { deriveRevenue, REV_VERSION } from './margins.js';
+import { deriveRevenue, REV_VERSION, MARGIN_BY_SYMBOL } from './margins.js';
 
 const FIRMS = ['Bergmann & Co.', 'Nordbank Research', 'Gipfelkapital', 'Hanse Securities', 'Talgrund Equity', 'Kesselstein Invest', 'Moorland Analytics', 'Uferstedt Capital'];
 // langfristiges nominales Gewinnwachstum, auf das alle Firmen zulaufen. NPC-Firmen mit Strategie (npcstrat.js) laufen auf
@@ -29,6 +29,8 @@ export const STREAK_MIN = 3;
 const STREAK_STEP = 0.008, STREAK_CAP = 0.05, HIT_BASE = 0.01, HIT_STEP = 0.004, HIT_CAP = 0.05, HIT_MAX = 0.07;
 const TAX = 0.25;
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
+/** Untergrenze der Gewinnerwartung je Aktie in €: Spielerfirmen 1 Cent (wie überall in firm*.js), sonst 0,1 Cent */
+export const epsMin = (s) => (s?.firm ? 0.01 : 0.001);
 // Gewicht des Buchwerts als Anker (log.): Banken werden stärker nach Buchwert bewertet
 const BOOK_W = 0.12, BOOK_W_BANK = 0.25;
 
@@ -314,11 +316,11 @@ export function initFundamentals(s, idx, day) {
     const label = `Q-${i}`;
     // Umsatz aus Erwartung und branchentypischer Marge (margins.js, ohne Zufall); Dividende je Aktie wie ausgeschüttet –
     // das letzte Vorlaufquartal trägt genau die zuletzt gezahlte Dividende
-    quarters.push({ label, eps: r2(eps), est: r2(est), surprise: eps / est - 1, revenue: deriveRevenue(s, est, eps, label), dps: i === 1 ? lastDividend : r2(Math.max(0, eps) * payoutOf(s)), day: 0 });
+    quarters.push({ label, eps: r4(eps), est: r4(est), surprise: eps / est - 1, revenue: deriveRevenue(s, est, eps, label), dps: i === 1 ? lastDividend : r2(Math.max(0, eps) * payoutOf(s)), day: 0 });
   }
   return {
-    quarters, g: s.growth, revV: REV_VERSION, valV: VAL_VERSION, kvV: KV_VERSION,
-    consensus: r2(q * (1 + s.growth / 4)),
+    quarters, g: s.growth, revV: REV_VERSION, ...(MARGIN_BY_SYMBOL[s.symbol] ? { revM: MARGIN_BY_SYMBOL[s.symbol] } : {}), valV: VAL_VERSION, kvV: KV_VERSION,
+    consensus: r4(q * (1 + s.growth / 4)),
     nextEarningsDay: day + 2 + (idx % 5),          // Berichtssaison: Firmen gestaffelt über eine Woche
     exDivDay: null, pendingDividend: 0, lastDividend, divAccStart: day,
     cyc: 0,                                          // konjunkturbedingte Abweichung des Gewinns vom Normalniveau (log)
@@ -545,7 +547,7 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD, 
   // Spielerfirmen warnen nicht automatisch: Die Gewinnwarnung ist Pflicht des Vorstands (Ad-hoc-Meldung, firmgov.js)
   if (f.pre && !s.firm && !f.warningIssued && daysLeft > 0 && f.pre.surprise <= WARN_BELOW && Math.random() < WARN_P) {
     const cut = clamp(-f.pre.surprise * rnd(0.7, 1), 0.04, 0.3);
-    f.consensus = r2(f.consensus * (1 - cut));
+    f.consensus = r4(f.consensus * (1 - cut));
     f.pre.cutF = (f.pre.cutF ?? 1) * (1 - cut);
     f.warningIssued = true;
     out.push({ kind: 'warning', cut });
@@ -568,7 +570,7 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD, 
     const chg = f.charge < 0 ? Math.max(-0.9, f.charge) : 0;
     if (f.charge !== undefined) delete f.charge;
     const eps0 = (est / (1 + gb) / (pre.cutF ?? 1)) * (1 + pre.surprise);
-    const eps = r2(eps0 * (1 + chg));
+    const eps = r4(eps0 * (1 + chg));   // vier Stellen: auf Cent gerundet kippten bei Kursen um 1 € ganze Quartale
     const surprise = est > 0 ? eps / (est * (1 + chg)) - 1 : 0;
     // Umsatz: erwarteter Gewinn / Marge (Branche, Firma, Jahreszeit, Konjunktur und Energie). Das Rauschen nutzt den
     // gauss()-Wert, der schon immer an dieser Stelle gezogen wurde – die Zufallsfolge und damit Gewinne und Kurse bleiben gleich.
@@ -590,7 +592,7 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD, 
     const full = (chg ? eps0 : eps) * (1 + f.g / 4 + guidance + outlook);
     const cyc = (f.cyc ?? 0) + (base > 0 && full > 0 ? Math.log(full / base) : 0);
     f.cyc = cyc * (1 - CYC_REVERT);
-    f.consensus = r2(Math.max(0.01, full * Math.exp(-CYC_REVERT * cyc)));
+    f.consensus = r4(Math.max(epsMin(s), full * Math.exp(-CYC_REVERT * cyc)));
     if (gb) f.gbias = 0;   // neuer Konsens aus dem echten Ergebnis; firm.js setzt die Prognose danach wieder auf
     f.nextEarningsDay = day + quarterDays;
     f.warningIssued = false;

@@ -627,10 +627,13 @@ export function mergerVote(F, d) {
   if (!pf || !s) return Math.random() < d.pHv;
   const grp = F.groupShares(pf) / s.shares;
   const rec = pf.offerRec?.id === d.id ? pf.offerRec.rec : null;
-  const floatYes = clamp(0.55 + ((d.premium ?? 0.2) - 0.2) + rnd(-0.15, 0.15), 0, 1);
+  // Streubesitz: bei üblichem Aufschlag (um 20 %) rund vier Fünftel dafür, darunter wird es knapp
+  const floatYes = clamp((d.maj > 0 ? 0.8 : 0.55) + ((d.premium ?? 0.2) - 0.2) + rnd(-0.15, 0.15), 0, 1);
   const yes = (rec === 'annehmen' ? grp : 0) + (1 - grp) * floatYes;
   const total = (rec ? grp : 0) + (1 - grp);
-  return yes / Math.max(1e-9, total) > 0.5;
+  // Fusionen, die vor der Regel angekündigt wurden (ohne d.maj), entscheidet noch die einfache Mehrheit
+  const share = yes / Math.max(1e-9, total);
+  return d.maj > 0 ? share >= d.maj : share > 0.5;
 }
 
 /** Fusion angekündigt (merger.js): Gründer informieren */
@@ -638,7 +641,7 @@ export function onDeal(F, d) {
   const pf = F.bySymbol(d.target);
   if (!pf) return;
   pf.offerRec = null;
-  F.tell(pf, `Fusion angekündigt: ${d.buyerName} will ${pf.name} übernehmen`, `Umtausch ${d.ratio} ${d.buyer}-Aktien je Aktie (Aufschlag ${Math.round((d.premium ?? 0) * 100)} %). Der Vorstand gibt eine Empfehlung ab; die Gründergruppe stimmt in der Hauptversammlung am Handelstag ${d.voteDay} entsprechend ab. Bei Vollzug wird eure Beteiligung zum Umtauschwert ausgezahlt.`);
+  F.tell(pf, `Fusion angekündigt: ${d.buyerName} will ${pf.name} übernehmen`, `Umtausch ${d.ratio} ${d.buyer}-Aktien je Aktie (Aufschlag ${Math.round((d.premium ?? 0) * 100)} %). Der Vorstand gibt eine Empfehlung ab; die Gründergruppe stimmt in der Hauptversammlung am Handelstag ${d.voteDay} entsprechend ab. Nötig ${d.maj > 0 ? `sind ${Math.round(d.maj * 100)} % der abgegebenen Stimmen` : 'ist die einfache Mehrheit'}. Bei Vollzug wird eure Beteiligung zum Umtauschwert ausgezahlt.`);
   F.touch();
 }
 

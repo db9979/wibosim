@@ -18,7 +18,7 @@ const C = await import('./firmops.js');
 const D = await import('./firmdepth.js');
 const TX = await import('./firmtexte.js');
 const { REGISTRY, offRender } = await import('./offtext/index.js');
-const { fmt } = await import('./util.js');
+const { fmtEps } = await import('./util.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0 });
 settings.news.enabled = false;
@@ -272,7 +272,7 @@ test('Notiert: Fragen und Antworten (2 bis 4, echte Zahlen), Rede zur Hauptversa
   const q = s.fund.quarters.at(-1);
   assert.ok(qa[0].qa.length >= 2 && qa[0].qa.length <= 4);
   assert.ok(qa[0].qa.every((x) => /\?$/.test(x.q) && x.a.length > 20));
-  assert.ok(qa[0].qa[0].q.includes(fmt(q.eps ?? 0)) && qa[0].qa[0].q.includes(fmt(q.est ?? 0)), `Gewinn je Aktie und Konsens: ${qa[0].qa[0].q}`);
+  assert.ok(qa[0].qa[0].q.includes(fmtEps(q.eps ?? 0)) && qa[0].qa[0].q.includes(fmtEps(q.est ?? 0)), `Gewinn je Aktie und Konsens: ${qa[0].qa[0].q}`);
   assert.equal(qa[0].area, 'vorstand/kapitalmarkt');
   // Hauptversammlung: Tagesordnung → Rede, zweiter Aufruf in derselben Saison ändert nichts
   const items = [{ key: 'discharge', title: 'Entlastung des Vorstands' }, { key: 'dividend', title: 'Sonderdividende', amount: 0.5 }];

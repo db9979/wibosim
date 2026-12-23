@@ -5,26 +5,23 @@
 // eine kleine Antwort (Kurve als ganze Zahlen in Basispunkten zum Vortagesschluss).
 // Was nur von gespeicherten Tagesbalken abhängt, wird je Handelstag einmal gerechnet; die Kurve höchstens alle 5 s.
 import { WEEK_DAYS, rangeDays } from './chartrange.js';
+import { rsiOf as oscRsi } from '../public/js/chartosc.js';
 
 export const SPARK_PTS = 24;
 export const RSI_N = 14;
+/** Vorlauf des RSI in Tagesschlüssen (wie der Vorlauf im Kurschart, chartrange.js: bis zu 150 Kerzen) */
+export const RSI_WARM = 150;
 
 const r4 = (x) => (Number.isFinite(x) ? Math.round(x * 1e4) / 1e4 : null);
 
 /**
- * RSI nach Cutler (einfache Mittel der letzten n Auf- und Abwärtsbewegungen), 0–100; null bei zu wenig Daten.
+ * RSI nach Wilder (geglättete Mittel) – dieselbe Rechnung wie im Kurschart (public/js/chartosc.js), 0–100; null bei zu
+ * wenig Daten. Wilder glättet über den ganzen Vorlauf: RSI_WARM Schlüsse, danach ändert mehr Vorgeschichte nichts mehr.
  * @param {number[]} closes aufsteigend nach Zeit
  */
 export function rsiOf(closes, n = RSI_N) {
-  const c = (closes ?? []).filter((x) => Number.isFinite(x) && x > 0);
-  if (c.length < n + 1) return null;
-  let up = 0, dn = 0;
-  for (let i = c.length - n; i < c.length; i++) {
-    const d = c[i] - c[i - 1];
-    if (d > 0) up += d; else dn -= d;
-  }
-  if (up + dn === 0) return 50;
-  return Math.round((100 * up) / (up + dn) * 10) / 10;
+  const v = oscRsi((closes ?? []).filter((x) => Number.isFinite(x) && x > 0).map((c) => ({ c })), n).at(-1);
+  return Number.isFinite(v) ? Math.round(v * 10) / 10 : null;
 }
 
 /**
@@ -74,7 +71,7 @@ function daily(g) {
   const M = rangeDays('1M', g.cfg ?? { daysPerYear: 240 });
   const sd = seasonDay(g);
   const dW = g.day - WEEK_DAYS, dM = g.day - M, dS = sd === null ? null : sd - 1;
-  const need = Math.min(400, Math.max(M, RSI_N, sd === null ? 0 : g.day - sd + 1) + 3);
+  const need = Math.min(400, Math.max(M, RSI_WARM, sd === null ? 0 : g.day - sd + 1) + 3);
   const rows = {};
   let first = null;
   for (const s of g.listed()) {
@@ -82,7 +79,7 @@ function daily(g) {
     try { bars = g.store.dailyBars(s.symbol, need); } catch { bars = []; }
     bars = bars.filter((b) => b.day < g.day && Number.isFinite(b.c) && b.c > 0);   // laufender Tag kommt aus dem Kurs
     if (bars.length && (first === null || bars[0].day < first)) first = bars[0].day;
-    rows[s.symbol] = { w: r4(baseAt(bars, dW)), m: r4(baseAt(bars, dM)), s: dS === null ? null : r4(baseAt(bars, dS)), closes: bars.slice(-RSI_N).map((b) => b.c), since: bars.length ? bars[bars.length - 1].ts ?? 0 : 0 };
+    rows[s.symbol] = { w: r4(baseAt(bars, dW)), m: r4(baseAt(bars, dM)), s: dS === null ? null : r4(baseAt(bars, dS)), closes: bars.slice(-RSI_WARM).map((b) => b.c), since: bars.length ? bars[bars.length - 1].ts ?? 0 : 0 };
   }
   // ab welchem Handelstag die Veränderung zählt (junges Spiel: erster vorhandener Tag)
   const from = (d) => (d === null ? null : first === null ? null : Math.max(d, first));

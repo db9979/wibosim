@@ -17,7 +17,7 @@ import * as C from './firmops.js';
 import * as A from './firmai.js';
 import { LINK_RE } from './messages.js';
 import { SECTORS } from './world.js';
-import { clamp, cleanText, fmt, r2, uid } from './util.js';
+import { clamp, cleanText, fmt, fmtEps, r2, uid } from './util.js';
 import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebiet D)
 import { effNd } from './fundamentals.js';   // Nettoschulden mit Überleitung (Hauptbuch, Stufe 2)
 
@@ -47,7 +47,7 @@ export function topics(F, pf, s, q) {
   const g = F.g, qd = Math.max(3, F.cfg.quarterDays ?? 21);
   const out = [];
   const sur = q?.surprise ?? 0;
-  out.push({ topic: 'zahlen', bad: sur < -0.02, facts: { eps: q?.eps, konsens: q?.est }, text: `Ihr Gewinn je Aktie lag mit ${fmt(q?.eps ?? 0)} € ${sur < -0.005 ? 'unter' : sur > 0.005 ? 'über' : 'auf'} dem Konsens von ${fmt(q?.est ?? 0)} €. ${sur < -0.02 ? 'Was ist schiefgelaufen, und ist das einmalig?' : 'Was hat getragen, und ist das wiederholbar?'}` });
+  out.push({ topic: 'zahlen', bad: sur < -0.02, facts: { eps: q?.eps, konsens: q?.est }, text: `Ihr Gewinn je Aktie lag mit ${fmtEps(q?.eps ?? 0)} € ${sur < -0.005 ? 'unter' : sur > 0.005 ? 'über' : 'auf'} dem Konsens von ${fmtEps(q?.est ?? 0)} €. ${sur < -0.02 ? 'Was ist schiefgelaufen, und ist das einmalig?' : 'Was hat getragen, und ist das wiederholbar?'}` });
   const cr = (pf.crises ?? []).find((c) => g.day - c.day <= qd + 3);
   if (cr || pf.crisis) out.push({ topic: 'krise', bad: true, facts: {}, text: `Im Quartal gab es die Krise „${cr?.title ?? 'im Betrieb'}“. Wie viel davon steckt noch im nächsten Quartal?` });
   const cl = pf.clients;
@@ -76,7 +76,7 @@ export function topics(F, pf, s, q) {
 export function offQuestion(F, pf, s, q, t, haus, key, out = null) {
   const g = F.g, qd = Math.max(3, F.cfg.quarterDays ?? 21);
   const sur = q?.surprise ?? 0;
-  const d = { thema: t.topic, firma: pf.name, branche: pf.sector, haus, eps: fmt(q?.eps ?? 0), konsens: fmt(q?.est ?? 0), lage: sur < -0.005 ? 'unter' : sur > 0.005 ? 'ueber' : 'auf' };
+  const d = { thema: t.topic, firma: pf.name, branche: pf.sector, haus, eps: fmtEps(q?.eps ?? 0), konsens: fmtEps(q?.est ?? 0), lage: sur < -0.005 ? 'unter' : sur > 0.005 ? 'ueber' : 'auf' };
   if (t.topic === 'krise') d.krise = (pf.crises ?? []).find((c) => g.day - c.day <= qd + 3)?.title ?? 'im Betrieb';
   if (t.topic === 'kunden') {
     const lost = pf.clients?.lost?.find((l) => g.day - l.day <= qd + 3);

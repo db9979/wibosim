@@ -17,7 +17,7 @@ import { levelOf, TIERS } from '../progress.js';
 import { prefsOf as notifyPrefsOf } from '../notifyprefs.js';
 import { ACHIEVEMENTS } from '../achievements.js';
 import { cryptoView } from '../cryptocap.js';
-import { fmt } from '../util.js';
+import { fmt, fmtEps } from '../util.js';
 import { kaufkraftView } from '../kaufkraft.js';
 import { DAY, OPEN_CALL_MS } from './consts.js';
 
@@ -132,7 +132,7 @@ export function tickers(g) {
         symbol: s.symbol, name: s.name, kind: s.kind, sector: s.kind, last: s.last, prevClose: s.prevClose, open: s.open,
         change: rd((s.last / s.prevClose - 1) * 100, 6), high: s.high, low: s.low, volume: s.volume,
         bid: s.book.bestBid(), ask: s.book.bestAsk(), mcap: null, vol: rd(g.econ.volNow(s), 3), pe: null,
-        divYield: s.kind === 'bond' ? rd(s.coupon / 100 / (s.last / 100), 5) : null, yield: rd(info.yield ?? null, 3), duration: rd(info.duration ?? null, 2),
+        divYield: s.kind === 'bond' ? rd(s.coupon / (info.cleanPrice > 0 ? info.cleanPrice : s.last), 5) : null, yield: rd(info.yield ?? null, 3), duration: rd(info.duration ?? null, 2),
         status: st, volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative ?? null,
         htb: g.ex.lendUtil(s) > 0.9, borrowRate: rd(g.ex.lendRate(s), 4), earningsIn: null, exDivIn: s.kind === 'bond' ? info.nextCouponIn : null,
         allDay: !!s.allDay, noShort: !!s.noShort, close: s.close ?? null, eve: g.ex.eveningQuote(s),
@@ -428,7 +428,7 @@ export function calendar(g, p = null, opt = {}) {
     if (s.kind !== 'stock') continue;
     const k = s.fund.nextEarningsDay - g.day;
     const streak = streakText(s.fund);
-    if (k >= 0 && k <= cfg.quarterDays) items.push({ ts: at(k), dayIn: k, kind: 'earnings', symbol: s.symbol, title: `Quartalszahlen ${s.name}`, detail: `Konsens ${fmt(s.fund.consensus)} € je Aktie${streak ? ` · ${streak}` : ''}` });
+    if (k >= 0 && k <= cfg.quarterDays) items.push({ ts: at(k), dayIn: k, kind: 'earnings', symbol: s.symbol, title: `Quartalszahlen ${s.name}`, detail: `Konsens ${fmtEps(s.fund.consensus)} € je Aktie${streak ? ` · ${streak}` : ''}` });
     if (s.fund.exDivDay) {
       const kd = s.fund.exDivDay - g.day;
       items.push({ ts: at(kd), dayIn: kd, kind: 'exdiv', symbol: s.symbol, title: `${s.symbol} ex Dividende`, detail: `${fmt(s.fund.pendingDividend)} € je Aktie` });

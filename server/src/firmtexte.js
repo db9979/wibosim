@@ -18,7 +18,7 @@
 import * as A from './firmai.js';
 import * as Z from './firmzahl.js';
 import * as R from './firmrules.js';
-import { cleanText, fmt } from './util.js';
+import { cleanText, fmt, fmtEps } from './util.js';
 import { offRender } from './offtext/index.js';
 import { effNd, nextQuarterLabel } from './fundamentals.js';
 
@@ -244,7 +244,7 @@ export function analystenData(F, pf, s, q, prevStaff = null, staff = null) {
   const houses = (s.fund.analysts?.ratings ?? []).map((r) => safe(r.firm, 40)).filter(Boolean);
   const lev = levOf(s);
   const d = {
-    ...base(pf), quartal: q.label, eps: fmt(q.eps ?? 0), konsens: fmt(q.est ?? 0), lage: fmt(q.eps ?? 0) === fmt(q.est ?? 0) ? 'auf' : sur < -0.005 ? 'unter' : sur > 0.005 ? 'ueber' : 'auf',
+    ...base(pf), quartal: q.label, eps: fmtEps(q.eps ?? 0), konsens: fmtEps(q.est ?? 0), lage: fmtEps(q.eps ?? 0) === fmtEps(q.est ?? 0) ? 'auf' : sur < -0.005 ? 'unter' : sur > 0.005 ? 'ueber' : 'auf',
     umsatz: f.rev != null ? mio(f.rev) : null, umsatzVor: f.rev != null && pf0?.rev != null ? mio(pf0.rev) : null, umsatzPlus: f.rev != null && pf0?.rev != null && f.rev > pf0.rev,
     bereinigt: mio(f.adj), ergebnis: mio(f.rep), sonder: spOk(f) ? sMio(f.sp) : null,
     faktor: lev > TX.lev ? pct1(lev) : null,

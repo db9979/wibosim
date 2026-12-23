@@ -320,7 +320,7 @@ function rankModel(g, p, now) {
     if (c) {
       const rk = g.clubs.ranking(g.prog?.rows ?? []);
       const x = rk.find((r) => r.id === c.id);
-      out.clan = { name: String(c.name).slice(0, 40), tag: c.tag ?? '', members: c.members?.length ?? 0, rank: x?.rank ?? null, of: rk.filter((r) => r.rank).length, ret: x && Number.isFinite(x.returnPct) ? r2(x.returnPct) : null };
+      out.clan = { name: String(c.name).slice(0, 40), tag: c.tag ?? '', members: c.members?.length ?? 0, rank: x?.rank ?? null, of: rk.filter((r) => r.rank).length, ret: x && Number.isFinite(x.scorePct ?? x.returnPct) ? r2(x.scorePct ?? x.returnPct) : null };
     }
   } catch { out.clan = null; }
   return out;

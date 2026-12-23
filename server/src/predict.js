@@ -9,9 +9,13 @@
 //  – Bekannte Information zählt nicht: Die Indexfrage misst gegen die vorbörsliche Indikation zum Zeitpunkt des Tipps
 //    (ein später Tipp kennt die Indikation, gewinnt damit aber nichts), WiboCoin gegen den Kurs beim Tipp, die Zinsfrage
 //    gegen die Markterwartung beim Tipp (wer dem Markt folgt, bekommt fast nichts; Punkte bringen nur Abweichungen).
-//  – Kein Geldeinsatz: Punkte (auch negative) für die Saison-Rangliste, Erfahrung nur für Plus-Punkte. Rivalen tippen mit.
+//  – Zahlenfrage: gewertet wird gegen die Ausgangslage EARN_BASE (Firmen übertreffen den Konsens etwas öfter, weil
+//    schwache Quartale oft schon vorab gewarnt werden) bzw. nach einer Gewinnwarnung gegen WARN_BASE, jeweils zum
+//    Zeitpunkt des Tipps – wer immer „Ja“ sagt oder nur die Warnung abliest, gewinnt damit nichts.
+//  – Kein Geldeinsatz: Punkte (auch negative) für die Saison-Rangliste, dazu Erfahrung: TIP_XP je gewertetem Tipp und
+//    noch einmal je Treffer, unabhängig von den Punkten. Rivalen tippen mit.
 import { SECTORS, INDEX_SYMBOLS } from './world.js';
-import { uid, fmt } from './util.js';
+import { uid, fmt, fmtEps } from './util.js';
 import { indexIndication } from './offex.js';
 
 /** Punkte eines sicheren Treffers ohne Vorwissen (Skala je Frageart) */
@@ -22,7 +26,12 @@ export const CONF = [
   { lvl: 2, t: 0.5, label: 'normal' },
   { lvl: 3, t: 0.8, label: 'sicher' },
 ];
+/** Ausgangslage der Zahlenfrage: Anteil „besser als der Konsens“ ohne bzw. nach Gewinnwarnung (gemessen, docs/BALANCING.md) */
+export const EARN_BASE = 0.65, WARN_BASE = 0.05;
+/** Erfahrungspunkte je gewertetem Tipp und zusätzlich je Treffer */
+export const TIP_XP = 3;
 const CONF_BY = new Map(CONF.map((c) => [c.lvl, c]));
+const r1 = (x) => Math.round(x * 10) / 10 || 0;
 const clampP = (x) => Math.min(0.98, Math.max(0.02, x));
 
 /** Wahrscheinlichkeit, die eine Sicherheitsstufe bei Ausgangswahrscheinlichkeit b ausdrückt */
@@ -32,7 +41,7 @@ export const confProb = (b, lvl) => { const c = CONF_BY.get(Number(lvl)) ?? CONF
  * Punkte eines Tipps (rein, testbar): quadratische Regel S = (o − b)² − (o − c)², o = 1 bei Treffer, sonst 0;
  * b = Ausgangswahrscheinlichkeit der gewählten Antwort (ohne Vorwissen 1/Anzahl, Zinsfrage: Markterwartung),
  * c = ausgedrückte Wahrscheinlichkeit. Normiert auf (1 − 1/Anzahl)², damit ein sicherer Treffer ohne Vorwissen etwa die
- * Grundpunkte bringt.
+ * Grundpunkte bringt. Auf eine Nachkommastelle gerundet: Ganze Punkte verschoben den Erwartungswert je Sicherheit.
  * @param {{kind: string, n: number, b?: number, lvl?: number, hit: boolean}} x
  */
 export function tipPoints({ kind, n, b, lvl = 2, hit }) {
@@ -42,7 +51,7 @@ export function tipPoints({ kind, n, b, lvl = 2, hit }) {
   const c = confProb(bb, lvl);
   const o = hit ? 1 : 0;
   const s = (o - bb) ** 2 - (o - c) ** 2;
-  return Math.round((PTS[kind] ?? 10) * s / (1 - b0) ** 2);
+  return r1((PTS[kind] ?? 10) * s / (1 - b0) ** 2);
 }
 
 export class Predict {
@@ -70,9 +79,15 @@ export class Predict {
     for (const [k, v] of Object.entries(pr)) out[Number(k) > 0 ? 'up' : Number(k) < 0 ? 'down' : 'hold'] += Number(v) || 0;
     return out;
   }
-  /** Ausgangswahrscheinlichkeit der Antwort key für Spieler pid (Zinsfrage: Erwartung beim Tipp) */
+  /** Ausgangslage der Zahlenfrage: Hat die Firma für dieses Quartal schon gewarnt, verfehlt sie den Konsens fast immer */
+  earnBase(sym) {
+    const yes = this.g.stocks.get(sym)?.fund?.warningIssued ? WARN_BASE : EARN_BASE;
+    return { yes, no: 1 - yes };
+  }
+  /** Ausgangswahrscheinlichkeit der Antwort key für Spieler pid (Zins- und Zahlenfrage: Stand beim Tipp) */
   #base(q, key, pid = null) {
     if (q.kind === 'cb') { const b = (pid && q.bases?.[pid]) || this.cbBase(); if (b && Number.isFinite(b[key])) return b[key]; }
+    if (q.kind === 'earnings' && q.v >= 2) return (pid && q.bases?.[pid]?.[key]) || this.earnBase(q.symbol)[key];
     return 1 / q.options.length;
   }
 
@@ -81,15 +96,20 @@ export class Predict {
     const g = this.g;
     // dieselbe Frage nicht doppelt (Zahlen und Zinsentscheid gibt es schon ab der Tagesrunde)
     if (this.qs.some((x) => x.kind === q.kind && x.day === q.day && (x.symbol ?? null) === (q.symbol ?? null) && (q.kind !== 'ipo' || x.ref === q.ref))) return null;
-    const full = { id: uid(4), status: 'open', answers: {}, createdAt: g.clock.now(), ...q };
+    const full = { id: uid(4), status: 'open', answers: {}, createdAt: g.clock.now(), v: 2, ...q };
     this.qs.push(full);
     return full;
+  }
+  /** Punkte einer Frage; vor der Umstellung angelegte Fragen (ohne q.v) werden mit ganzen Punkten zu Ende gespielt */
+  #pts(q, b, lvl, hit) {
+    const x = tipPoints({ kind: q.kind, n: q.options.length, b, lvl, hit });
+    return q.v >= 2 ? x : Math.round(x) || 0;
   }
   /** Zahlen und Zinsentscheid des Handelstags day (Tipps bis lockAt) */
   #eventQs(day, lockAt, round = 'evening') {
     const g = this.g;
     const earn = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && s.fund?.nextEarningsDay === day).slice(0, 2);
-    for (const s of earn) this.#add({ kind: 'earnings', day, lockAt, round, symbol: s.symbol, text: `Übertrifft ${s.name} am nächsten Handelstag den Konsens von ${fmt(s.fund.consensus)} € je Aktie?`, options: [['yes', 'Ja, besser'], ['no', 'Nein, schwächer']] });
+    for (const s of earn) this.#add({ kind: 'earnings', day, lockAt, round, symbol: s.symbol, text: `Übertrifft ${s.name} am nächsten Handelstag den Konsens von ${fmtEps(s.fund.consensus)} € je Aktie? Gewertet wird gegen die Ausgangslage: Rund ${Math.round(EARN_BASE * 100)} % der Firmen übertreffen ihn, nach einer Gewinnwarnung fast keine.`, options: [['yes', 'Ja, besser'], ['no', 'Nein, schwächer']] });
     if (g.econ.nextCbDay() === day) {
       this.#add({ kind: 'cb', day, lockAt, round, text: 'Zinsentscheid am nächsten Handelstag: Was macht die Zentralbank? Gewertet wird gegen die Markterwartung zum Zeitpunkt deines Tipps.', options: [['down', 'Senken'], ['hold', 'Halten'], ['up', 'Erhöhen']] });
     }
@@ -162,6 +182,7 @@ export class Predict {
     if (q.kind === 'wibc') { const s = this.g.stocks.get('WIBC'); if (s?.last > 0) (q.refs ??= {})[p.id] = s.last; }
     if (q.kind === 'index_open') { const r = this.indexRef(); if (r > 0) (q.refs ??= {})[p.id] = r; }
     if (q.kind === 'cb') { const b = this.cbBase(); if (b) (q.bases ??= {})[p.id] = b; }
+    if (q.kind === 'earnings' && q.v >= 2) (q.bases ??= {})[p.id] = this.earnBase(q.symbol);
     this.g.metaDirty = true;
     if (first && !p.rival) this.g.prog.event(p, 'tip');
     return this.publicQ(q, p);
@@ -250,9 +271,9 @@ export class Predict {
       const p = g.players.get(pid);
       const hit = c === (per ? per(pid) : correct);
       const lvl = q.conf?.[pid] ?? 2;
-      const pts = tipPoints({ kind: q.kind, n: q.options.length, b: this.#base(q, c, pid), lvl, hit });
+      const pts = this.#pts(q, this.#base(q, c, pid), lvl, hit);
       q.got[pid] = pts;
-      sc.pts += pts;
+      sc.pts = r1(sc.pts + pts);
       if (hit) {
         hits++;
         if (per) q.won.push(pid);   // je Spieler entschieden: wer richtig lag (Anzeige „Richtig getippt!“)
@@ -261,7 +282,7 @@ export class Predict {
         sc.best = Math.max(sc.best, sc.streak);
       } else sc.streak = 0;
       if (p && !p.rival) {
-        if (pts > 0) g.prog.addXp(p, pts);
+        g.prog.addXp(p, TIP_XP * (hit ? 2 : 1));
         if (hit) g.prog.event(p, 'tip_hit');
         g.sendTo(pid, { type: 'predictResult', ok: hit, text: this.#text(q, p), pts, streak: sc.streak, conf: CONF_BY.get(lvl)?.label ?? 'normal' });
       }
@@ -297,6 +318,7 @@ export class Predict {
       const b = (viewer && q.bases?.[viewer.id]) || (q.status === 'open' ? this.cbBase() : null);
       if (b) return `Zinsentscheid am nächsten Handelstag: Was macht die Zentralbank? Markterwartung${viewer && q.bases?.[viewer.id] ? ' bei deinem Tipp' : ''}: senken ${Math.round(b.down * 100)} %, halten ${Math.round(b.hold * 100)} %, erhöhen ${Math.round(b.up * 100)} %.`;
     }
+    if (q.kind === 'earnings' && q.v >= 2 && ((viewer && q.bases?.[viewer.id]) || (q.status === 'open' ? this.earnBase(q.symbol) : null))?.yes === WARN_BASE) return q.text.replace(/ Gewertet wird gegen .*$/, ` Die Firma hat für dieses Quartal schon gewarnt – solche Firmen verfehlen ihn fast immer, gewertet wird deshalb gegen ${Math.round(WARN_BASE * 100)} %.`);
     return q.text;
   }
 
@@ -304,11 +326,10 @@ export class Predict {
     const counts = {};
     for (const c of Object.values(q.answers)) counts[c] = (counts[c] ?? 0) + 1;
     const n = Object.keys(q.answers).length;
-    const k = q.options.length;
     // Einsatz je Antwort und Sicherheit: Punkte bei Treffer und bei Fehltipp (Zinsfrage: gegen die aktuelle Erwartung)
     const pay = (key) => CONF.map((c) => {
       const b = this.#base(q, key, q.status === 'open' ? null : viewer?.id);
-      return { lvl: c.lvl, label: c.label, conf: Math.round(confProb(clampP(b), c.lvl) * 100), win: tipPoints({ kind: q.kind, n: k, b, lvl: c.lvl, hit: true }), lose: tipPoints({ kind: q.kind, n: k, b, lvl: c.lvl, hit: false }) };
+      return { lvl: c.lvl, label: c.label, conf: Math.round(confProb(clampP(b), c.lvl) * 100), win: this.#pts(q, b, c.lvl, true), lose: this.#pts(q, b, c.lvl, false) };
     });
     const mine = viewer ? q.answers[viewer.id] ?? null : null;
     return {

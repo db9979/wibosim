@@ -7,7 +7,7 @@ import { unpackGrid } from './chartdraw.js';   // Kerzenraster der Trendlinien �
 import { cleanInd, bucketBars, RES_MIN, BUNDLE_MAX, bundleLevels, bundleFor, levelNote } from './chartview.js';   // levelNote: Linie und Fläche zeigen Schlusskurse
 import { roundTick, ceilTick, floorTick, onTick, tickError, tickInput, tickOf, tickText, tickDec } from './ticksize.js';   // Kursraster nach Preis
 import { toast, ask, gl, coarse } from './ui.js';
-import { esc, $, $$, num, kurs, int, tdIn, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText, plural } from './util.js';
+import { esc, $, $$, num, epsNum, epsEur, kurs, int, tdIn, eur, compact, pct, frac, chg, dirCls, arrow, countdown, now, time, timeS, date, ago, patch, patchRows, player, meter, safeUrl, store, keepHeight, setText, plural } from './util.js';
 import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { newsCat, NEWS_CATS } from './newscat.js';
@@ -696,6 +696,7 @@ function renderStock() {
   } else if (kind === 'bond') {
     kv = `${common}
       <div><dt>${gl('Rendite')}</dt><dd class="num">${num(t.yield, 2)} %</dd></div>
+      ${Number.isFinite(t.matIn) || !Number.isFinite(t.divYield) ? '' : `<div><dt>${gl('Laufende Rendite', 'Lfd. Rendite')}</dt><dd class="num">${frac(t.divYield, 2)}</dd></div>`}
       <div><dt>${gl('Duration')}</dt><dd class="num">${num(t.duration, 1)} J.</dd></div>
       <div><dt>${gl('Kupon')}</dt><dd class="num">${Number.isFinite(t.exDivIn) ? (t.exDivIn <= 0 ? 'heute' : `in ${int(t.exDivIn)} T`) : '–'}</dd></div>`;
   } else if (kind === 'etf') {
@@ -892,9 +893,9 @@ function companyHtml(c) {
   const old = Math.max(0, qs.length - 6);
   const bars = qs.map((q, i) => {
     const beat = q.eps >= q.est;
-    return `<div class="b${i < old ? ' b-old' : ''}" title="${esc(q.label)}: Gewinn je Aktie ${num(q.eps)} € (Erwartung ${num(q.est)} €, ${pct(q.surprise * 100, 1)})">
-      <span class="v">${num(q.eps)}</span><span class="bh"><i class="${beat ? '' : 'miss'}" style="height:${(Math.abs(q.eps) / maxEps) * 100}%"></i></span><span>${esc(q.label)}</span><span class="${dirCls(q.surprise)}">${arrow(q.surprise)}${num(Math.abs(q.surprise * 100), 1)}%</span></div>`;
-  }).join('') + (c.consensus ? `<div class="b" title="Konsens für das nächste Quartal"><span class="v">${num(c.consensus)}</span><span class="bh"><i class="est" style="height:${(Math.abs(c.consensus) / maxEps) * 100}%"></i></span><span>nächstes</span><span class="muted">Konsens</span></div>` : '');
+    return `<div class="b${i < old ? ' b-old' : ''}" title="${esc(q.label)}: Gewinn je Aktie ${epsNum(q.eps)} € (Erwartung ${epsNum(q.est)} €, ${pct(q.surprise * 100, 1)})">
+      <span class="v">${epsNum(q.eps)}</span><span class="bh"><i class="${beat ? '' : 'miss'}" style="height:${(Math.abs(q.eps) / maxEps) * 100}%"></i></span><span>${esc(q.label)}</span><span class="${dirCls(q.surprise)}">${arrow(q.surprise)}${num(Math.abs(q.surprise * 100), 1)}%</span></div>`;
+  }).join('') + (c.consensus ? `<div class="b" title="Konsens für das nächste Quartal"><span class="v">${epsNum(c.consensus)}</span><span class="bh"><i class="est" style="height:${(Math.abs(c.consensus) / maxEps) * 100}%"></i></span><span>nächstes</span><span class="muted">Konsens</span></div>` : '');
   let range = '';
   if (a) {
     const lo = Math.min(a.low, c.last), hi = Math.max(a.high, c.last);
@@ -950,7 +951,7 @@ function companyHtml(c) {
         <dt>Ausschüttungsquote</dt><dd>${frac(c.payout, 0)}</dd>
         <dt>Letzte ${gl('Dividende')}</dt><dd>${eur(c.lastDividend)} (${frac(c.divYield, 2)} p. a.)</dd>
         ${c.pendingDividend ? `<dt>Nächste Dividende</dt><dd>${eur(c.pendingDividend)} · ${gl('Ex-Tag')} ${c.exDivIn === 0 ? 'heute' : tdIn(c.exDivIn)}</dd>` : ''}
-        <dt>Nächste Zahlen</dt><dd>${c.earningsIn <= 0 ? 'heute' : tdIn(c.earningsIn)} · Konsens ${eur(c.consensus)}</dd>
+        <dt>Nächste Zahlen</dt><dd>${c.earningsIn <= 0 ? 'heute' : tdIn(c.earningsIn)} · Konsens ${epsEur(c.consensus)}</dd>
         ${c.lastAuction?.price ? `<dt>Letzte Auktion</dt><dd>${eur(c.lastAuction.price)} · ${int(c.lastAuction.volume)} St.</dd>` : ''}
       </dl>
       ${exposure}
@@ -1156,7 +1157,8 @@ function instrumentHtml(c) {
         <dl class="kv">
           <dt>Restlaufzeit</dt><dd>${maturityHtml(i)}</dd>
           <dt>${gl('Kupon')}</dt><dd>${num(i.coupon, 2)} % p. a., vierteljährlich</dd>
-          <dt>${gl('Rendite')}</dt><dd><b>${num(i.yield, 2)} %</b></dd>
+          <dt>${gl('Rendite')}</dt><dd><b>${num(i.yield, 2)} %</b>${Number.isFinite(i.current) ? ' <small class="muted">(Marktzins)</small>' : ''}</dd>
+          ${Number.isFinite(i.current) ? `<dt>${gl('Laufende Rendite')}</dt><dd><b>${num(i.current, 2)} %</b> <small class="muted">(das bringt sie bei gleichen Zinsen)</small></dd>` : ''}
           <dt>${gl('Duration')}</dt><dd>${num(i.duration, 2)} Jahre <small class="muted">(Rendite +1 Pp. ≈ Kurs −${num(i.duration, 1)} %)</small></dd>
           <dt>Stückzinsen</dt><dd>${num(i.accrued, 3)} €</dd>
           <dt>Kurs ohne Stückzinsen</dt><dd>${num(i.cleanPrice, 2)} € <small class="muted">(„clean“)</small></dd>

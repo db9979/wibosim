@@ -25,7 +25,7 @@ export function freshAccount(g) {
   const c = g.cfg.startCash;
   return {
     cash: c, positions: {}, realized: 0, fees: 0, trades: 0, peakEquity: c, wasDown20: false, locked: false,
-    recalls: [], borrowAccrued: 0, intAcc: 0, intDebAcc: 0, intEarned: 0, intPaid: 0, derivs: {}, dayStartEquity: c, weekStartEquity: c, eqHist: [], marginWarned: false, dayStats: null,
+    recalls: [], borrowAccrued: 0, intAcc: 0, intDebAcc: 0, intEarned: 0, intPaid: 0, derivs: {}, dayStartEquity: c, weekStartEquity: c, eqHist: [], exHist: [], exPrev: null, marginWarned: false, dayStats: null,
     tax: freshTax(), stakes: {}, seasonOrders: 0, seasonTrack: null, seasonAch: null,   // Steuerjahr = Saison; gemeldete Beteiligungsschwellen
     cpiStart: g.macro?.cpi ?? 1, cashDays: 0,   // Preisindex beim Start (reale Rendite) und Schlüsse in Folge mit viel Bargeld (kaufkraft.js)
   };

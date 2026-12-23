@@ -535,7 +535,7 @@ function quarterRows(s, f, series) {
     return {
       label: q.label, day: q.day ?? 0, revenue: Number.isFinite(q.revenue) ? q.revenue : null, netIncome: fin(ni, 1),
       margin: q.revenue > 0 && Number.isFinite(ni) ? fin(ni / q.revenue, 4) : null,
-      eps: fin(q.eps), est: fin(q.est), surprise: fin(q.surprise, 4),
+      eps: fin(q.eps, 4), est: fin(q.est, 4), surprise: fin(q.surprise, 4),
       pe: ttm > 0 && px > 0 ? fin(px / ttm, 1) : null, div: fin(divEst ? Math.max(0, q.eps ?? 0) * payout : q.dps, 2), divEst,
       debt: bs?.debt ?? null, netDebt: bs?.nd ?? null, lev: bs?.lev ?? null, eqRatio: bs?.eqRatio ?? null, rating: bs?.rating ?? null,
     };
@@ -551,7 +551,7 @@ function yearRows(quarters) {
     const ni = part.reduce((a, q) => a + (q.netIncome ?? 0), 0);
     out.push({
       label: `${part[0].label} – ${part[3].label}`, revenue, netIncome: fin(ni, 1), margin: revenue > 0 ? fin(ni / revenue, 4) : null,
-      eps: fin(part.reduce((a, q) => a + (q.eps ?? 0), 0)), div: fin(part.reduce((a, q) => a + (q.div ?? 0), 0)), divEst: part.some((q) => q.divEst),
+      eps: fin(part.reduce((a, q) => a + (q.eps ?? 0), 0), 4), div: fin(part.reduce((a, q) => a + (q.div ?? 0), 0)), divEst: part.some((q) => q.divEst),
       netDebt: part[3].netDebt ?? null, lev: part[3].lev ?? null,
     });
   }

@@ -1,6 +1,6 @@
 // Clans & Fonds: Spieler gründen einen Clan (Name, Kürzel), treten bei (offen oder per Einladung), verlassen ihn
 // oder werden vom Gründer entfernt. Jeder Clan hat eine Pinnwand (Kommentare mit Ziel `clan:<id>`, nur für Mitglieder)
-// und erscheint in der Clan-Rangliste (Ø Saisonrendite der gewerteten Mitglieder).
+// und erscheint in der Clan-Rangliste (Ø Wertungsrendite, ab drei gewerteten Mitgliedern).
 // Der Gründer kann einen Clan-Fonds auflegen: ein eigenes Konto (wie ein Battle-Depot, kind 'fund', owner = Manager),
 // in das Mitglieder Geld aus dem Hauptdepot zum aktuellen Anteilswert (NAV, Start 100) einzahlen. Anteile zählen zum
 // Depotwert der Anleger (Ranglisten, Saisonrendite) – Margin und Kaufkraft bleiben beim Hauptdepot.
@@ -79,6 +79,9 @@ export const VOTE_TYPES = {
 const VOTES_KEEP = 12;   // beendete Abstimmungen je Clan
 /** Prozent ohne überflüssige Nachkommastellen: 10 statt 10,00 */
 const pc = (x) => fmt(x).replace(/,00$/, '');
+
+/** So viele gewertete Mitglieder braucht ein Clan für einen Platz in der Clan-Rangliste */
+export const CLAN_MIN_RANKED = 3;
 
 export class Clubs {
   constructor(g, saved) {
@@ -984,22 +987,30 @@ export class Clubs {
   }
 
   // ================================================================ Ansichten
-  /** Clan-Rangliste: Ø Saisonrendite der Mitglieder mit mind. minTradesRanked Trades */
+  /**
+   * Clan-Rangliste: Mittel der gewerteten Mitglieder (mind. minTradesRanked Trades). Gereiht wird wie Spieler und Ligen nach
+   * der Wertungsrendite, und erst ab CLAN_MIN_RANKED gewerteten Mitgliedern – sonst führt ein Ein-Personen-Clan mit Hebel.
+   * Laufende Spielstände: ab der nächsten Saison (progress.rules2On), bis dahin die Rendite ab einem Mitglied.
+   */
   ranking(rows = this.g.prog.rows ?? []) {
     const byId = new Map(rows.map((r) => [r.id, r]));
     const out = [];
+    const neu = this.g.prog.rules2On(), score = neu && this.g.prog.riskOn();
+    const avg = (list, k) => (list.length ? list.reduce((a, r) => a + r[k], 0) / list.length : null);
     for (const c of this.clubs.values()) {
       const ranked = c.members.map((m) => byId.get(m.id)).filter((r) => r?.ranked);
       const acc = this.fundAcc(c);
       out.push({
         id: c.id, name: c.name, tag: c.tag, emblem: clanEmblem(c), members: c.members.length, ranked: ranked.length, open: c.open,
-        returnPct: ranked.length ? ranked.reduce((a, r) => a + r.returnPct, 0) / ranked.length : null,
+        returnPct: avg(ranked, 'returnPct'), scorePct: score ? avg(ranked, 'scorePct') : null,
         nav: acc ? this.nav(acc) : null,
       });
     }
-    const withRet = out.filter((x) => x.returnPct !== null).sort((a, b) => b.returnPct - a.returnPct);
+    const rated = (x) => x.ranked >= (neu ? CLAN_MIN_RANKED : 1);
+    const val = (x) => x.scorePct ?? x.returnPct;
+    const withRet = out.filter(rated).sort((a, b) => val(b) - val(a) || b.returnPct - a.returnPct);
     withRet.forEach((x, i) => { x.rank = i + 1; });
-    return [...withRet, ...out.filter((x) => x.returnPct === null).sort((a, b) => b.members - a.members)];
+    return [...withRet, ...out.filter((x) => !rated(x)).sort((a, b) => b.members - a.members)];
   }
 
   /** Suche + Rangliste für die Clan-Ansicht */
@@ -1009,7 +1020,7 @@ export class Clubs {
     return {
       ranking: all.filter((x) => x.rank).slice(0, 50),
       results: all.filter((x) => !s || x.name.toLowerCase().includes(s) || x.tag.toLowerCase().includes(s)).slice(0, 30),
-      maxMembers: this.cfg.clanMaxMembers, minTrades: this.cfg.minTradesRanked,
+      maxMembers: this.cfg.clanMaxMembers, minTrades: this.cfg.minTradesRanked, minRanked: this.g.prog.rules2On() ? CLAN_MIN_RANKED : 1,
     };
   }
 
@@ -1056,7 +1067,7 @@ export class Clubs {
     const acc = this.fundAcc(c);
     return {
       id: c.id, name: c.name, tag: c.tag, emblem: clanEmblem(c), emblemCustom: !!c.emblem, open: c.open, founder: this.#name(c.founder), isFounder: !!p && c.founder === p.id,
-      createdAt: c.createdAt, member, rank: rank?.rank ?? null, returnPct: rank?.returnPct ?? null, ranked: rank?.ranked ?? 0,
+      createdAt: c.createdAt, member, rank: rank?.rank ?? null, returnPct: rank?.returnPct ?? null, scorePct: rank?.scorePct ?? null, ranked: rank?.ranked ?? 0, minRanked: g.prog.rules2On() ? CLAN_MIN_RANKED : 1,
       maxMembers: this.cfg.clanMaxMembers, minTrades: this.cfg.minTradesRanked,
       members: c.members.map((m) => {
         const r = rows.get(m.id);

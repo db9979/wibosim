@@ -9,6 +9,7 @@
 // Zeitraffer: jedes Fenster gehört zum übernächsten bzw. nächsten Turbo-Tag. Zeiten hier: Spieluhr (g.clock).
 import { isTradingDate, zonedTs } from './calendar.js';
 import { pickThree } from './indices.js';
+import { shuffled } from './util.js';
 
 const DAY = 86_400_000;
 export const TIP_MISS = 10;        // Abweichung (Prozentpunkte) für einen fehlenden Tipp
@@ -157,7 +158,7 @@ export class WeekendSlots {
       const order = style === 'momentum' ? listed.sort((a, b) => chg(b) - chg(a))
         : style === 'contra' ? listed.sort((a, b) => chg(a) - chg(b))
           : style === 'index' || style === 'income' ? listed.sort((a, b) => b.last * b.shares - a.last * a.shares)
-            : listed.sort(() => Math.random() - 0.5);
+            : shuffled(listed);
       const pick = order.slice(0, 3 + Math.floor(Math.random() * 3));
       const w = Math.floor((style === 'income' ? 80 : 100) / Math.max(1, pick.length));
       e.pf = Object.fromEntries(pick.map((s) => [s.symbol, w]));

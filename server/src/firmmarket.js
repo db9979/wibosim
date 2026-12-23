@@ -18,7 +18,7 @@ import { RATINGS, spreadPp } from './ratings.js';
 import { fixedDirty } from './mktbonds.js';
 /** Einmalbetrag (W$) an den Staatshaushalt, in Mrd. W$ (government.applyOneOff) */
 function govOneOff(g, real) { g.gov?.applyOneOff?.(real / 1e9, 'subs'); }
-import { clamp, fmt, gauss, r2, rnd, uid, plural } from './util.js';
+import { clamp, fmt, gauss, r2, rnd, shuffled, uid, plural } from './util.js';
 import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating → Förderung
 import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Anleihen mit Erlös und Rückzahlung
 import { effCash } from './fundamentals.js';
@@ -116,7 +116,7 @@ export function openTender(F, sector = null) {
   const E = peers.length ? peers.reduce((a, x) => a + x, 0) / peers.length : 1e6;
   const volume = Math.round(E * rnd(8, 16));
   // KI-Bieter: bis zu drei Firmen der Branche an der Börse (keine Spielerfirmen)
-  const ai = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && !s.firm && s.sector === sec).sort(() => Math.random() - 0.5).slice(0, 3)
+  const ai = shuffled([...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && !s.firm && s.sector === sec)).slice(0, 3)
     .map((s) => { const m = r2(rnd(0.04, 0.1) * 100) / 100; return { firm: null, name: s.name, symbol: s.symbol, m, score: R.bidScore(m, { brand: rnd(35, 70), notch: s.fund?.cr?.n ?? 9, mood: rnd(45, 75) }) }; });
   const t = { id: uid(3), sector, title: R.TENDERS[sec] ?? 'Öffentlicher Auftrag', sector: sec, volume, day: g.day, due: g.day + Math.max(1, Math.round(F.cfg.firmCrisisDays ?? 3)), bids: ai, status: 'open' };
   T.open.push(t);
@@ -455,7 +455,7 @@ export function topUp(F, p, o = {}) {
   const n = Math.round(real / bps);
   // wie beim Einstieg eines Mitgründers: Kapital und Gewinnkraft wachsen, die anderen werden nicht verwässert
   const k = real / Math.max(1, s.fund.bs.eq);
-  s.fund.consensus = r2(s.fund.consensus * (1 + k) * (s.shares / (s.shares + n)));
+  s.fund.consensus = r4(s.fund.consensus * (1 + k) * (s.shares / (s.shares + n)));
   F.freezeQuarters?.(s);
   s.shares += n;
   g.credit.onCapitalIncrease(s, real);

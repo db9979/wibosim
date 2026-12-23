@@ -30,6 +30,11 @@ export const MARGIN_BY_PROFILE = {
   retail: 0.03, brewery: 0.11, steel: 0.045, construction: 0.045, machinery: 0.08, defense: 0.1, space: 0.07,
   telecom: 0.1, reit: 0.3, logistics: 0.04, chemicals: 0.07, media: 0.1,
 };
+/**
+ * Grundmarge einzelner Firmen, wo die des Geschäftsmodells nicht zum Gewinn passt: Radler Mobility verdient mit Marke und
+ * Flotten deutlich mehr als ein reiner Ladenetz-Betreiber – sonst stünden über 10 Mrd. € Umsatz bei einem E-Bike-Hersteller.
+ */
+export const MARGIN_BY_SYMBOL = { RADL: 0.09 };
 /** Rückfall je Branche (unbekanntes Profil) */
 const MARGIN_BY_SECTOR = {
   tech: 0.17, energy: 0.08, auto: 0.06, banks: 0.24, pharma: 0.18, consumer: 0.05, industry: 0.08, defense: 0.1,
@@ -65,9 +70,9 @@ export function revenueKind(s) {
 export const REVENUE_LABEL = { umsatz: 'Umsatz', ertraege: 'Erträge', beitraege: 'Beitragseinnahmen' };
 
 /** Grundmarge der Firma: Geschäftsmodell × feste Abweichung je Firma */
-export function baseMargin(s) {
+export function baseMargin(s, opt = {}) {
   const k = profileKey(s);
-  const m = MARGIN_BY_PROFILE[k] ?? MARGIN_BY_SECTOR[s.sector] ?? 0.08;
+  const m = (opt.model ? null : MARGIN_BY_SYMBOL[s.symbol]) ?? MARGIN_BY_PROFILE[k] ?? MARGIN_BY_SECTOR[s.sector] ?? 0.08;
   return m * Math.exp(FIRM_SD * (2 * hashUnit(`marge|${s.symbol}`) - 1));
 }
 
@@ -117,7 +122,8 @@ export function deriveRevenue(s, ref, eps, label, opt = {}) {
  */
 export function upgradeRevenue(s) {
   const f = s?.fund;
-  if (!f || f.revV >= REV_VERSION) return false;
+  if (!f) return false;
+  if (f.revV >= REV_VERSION) return ownMargin(s);
   const byDay = new Map();
   for (const q of f.quarters ?? []) {
     const r = deriveRevenue(s, q.est, q.eps, q.label);
@@ -127,5 +133,16 @@ export function upgradeRevenue(s) {
   }
   for (const h of f.bsHist ?? []) if (byDay.has(h.day) && Number.isFinite(h.revenue)) h.revenue = byDay.get(h.day);
   f.revV = REV_VERSION;
+  if (MARGIN_BY_SYMBOL[s.symbol]) f.revM = MARGIN_BY_SYMBOL[s.symbol];
+  return true;
+}
+
+/** eigene Marge einer Firma nachträglich eingeführt: gespeicherte Umsätze einmal im Verhältnis der Margen umrechnen */
+function ownMargin(s) {
+  const f = s.fund, m = MARGIN_BY_SYMBOL[s.symbol];
+  if (!m || f.revM === m) return false;
+  const k = baseMargin(s, { model: true }) / baseMargin(s);
+  for (const x of [...(f.quarters ?? []), ...(f.bsHist ?? [])]) if (Number.isFinite(x.revenue)) x.revenue = Math.round(x.revenue * k * 10) / 10;
+  f.revM = m;
   return true;
 }

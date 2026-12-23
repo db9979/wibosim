@@ -258,6 +258,7 @@ test('Liefervertrag entlang der Lieferkette: wirkt auf Gewinnniveau und Umsatz u
   const q = A.s.fund.quarters.at(-1);
   assert.ok(q.netRev > 0, 'Umsatz aus Lieferungen gebucht');
   assert.ok(q.netRev <= q.revenue * settings.game.netSupplyRevPct / 100 + 0.1, 'gedeckelt');
+  assert.ok(!(q.revLed > 0) || q.revenue <= q.revLed * 1.2 + 1e-9, 'auch mit Lieferungen höchstens 20 % über den gebuchten Erlösen');
   const qd = D.s.fund.quarters.at(-1);
   assert.ok(!qd?.netRev, 'ohne Kette kein Zusatzumsatz');
   // Saisonwechsel: Vertrag und Aufschlag bleiben

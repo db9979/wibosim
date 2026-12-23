@@ -444,7 +444,9 @@ async function loadPlan() {
 /** gewählte Sicherheit je offener Frage (1 vorsichtig, 2 normal, 3 sicher); ohne Wahl die des eigenen Tipps */
 const tipLvl = new Map();
 const lvlOf = (q) => tipLvl.get(q.id) ?? q.mineLvl ?? 2;
-const sgnPts = (x) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${int(Math.abs(x))}`;
+/** Tipp-Punkte: eine Nachkommastelle nur, wenn nötig („+7,5“, „+10“) */
+const pts1 = (x) => num(x, Math.abs(Math.round(x * 10) % 10) ? 1 : 0);
+const sgnPts = (x) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${pts1(Math.abs(x))}`;
 function predictHtml(v) {
   if (!v) return skelHtml('cards', { n: 3, label: 'Tippspiel wird geladen …' });
   const opt = (q, o) => {
@@ -461,9 +463,9 @@ function predictHtml(v) {
   const qHtml = (q) => `<li class="tip-q"><div>${q.round === 'day' ? '<span class="badge-s">Tagesrunde</span> ' : ''}${esc(q.text)} <span class="muted small">${q.status === 'open' ? `· Tipps bis ${when(q.lockAt)}` : ''}${q.tips ? ` · ${int(q.tips)} Tipps` : ''}${q.mine && q.status !== 'done' ? ` · dein Tipp: ${esc(['vorsichtig', 'normal', 'sicher'][(q.mineLvl ?? 2) - 1] ?? 'normal')}` : ''}</span></div>
     <div class="tip-act">${conf(q)}<div class="chips">${q.options.map((o) => opt(q, o)).join('')}</div></div>
     ${q.status === 'done' ? `<div class="small">${res(q)}${q.detail ? ` <span class="muted">${esc(q.detail)}</span>` : ''}</div>` : ''}</li>`;
-  const me = v.me ? `<p class="small">Deine Saison: <b>${int(v.me.pts)}\u00a0Punkte</b> · ${int(v.me.hits)} von ${int(v.me.n)} richtig (${frac(v.me.rate, 0)}) · Serie ${int(v.me.streak)} (beste ${int(v.me.best)})</p>` : '';
+  const me = v.me ? `<p class="small">Deine Saison: <b>${pts1(v.me.pts)}\u00a0Punkte</b> · ${int(v.me.hits)} von ${int(v.me.n)} richtig (${frac(v.me.rate, 0)}) · Serie ${int(v.me.streak)} (beste ${int(v.me.best)})</p>` : '';
   const board = v.board.length ? `<details class="tip-board"><summary>Rangliste „Prognose-Profis“ (Saison ${int(v.season)})</summary><table><thead><tr><th>#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">Treffer</th><th class="num">Serie</th></tr></thead><tbody>
-    ${v.board.map((r, i) => `<tr><td>${i + 1}</td><td>${player(r.name)}${r.bot ? ' <span class="badge-s" title="Rivale">KI</span>' : ''}</td><td class="num">${int(r.pts)}</td><td class="num">${frac(r.rate, 0)}</td><td class="num">${int(r.best)}</td></tr>`).join('')}</tbody></table></details>` : '';
+    ${v.board.map((r, i) => `<tr><td>${i + 1}</td><td>${player(r.name)}${r.bot ? ' <span class="badge-s" title="Rivale">KI</span>' : ''}</td><td class="num">${pts1(r.pts)}</td><td class="num">${frac(r.rate, 0)}</td><td class="num">${int(r.best)}</td></tr>`).join('')}</tbody></table></details>` : '';
   return `${me}
     ${v.open.length ? `<h3 class="h4">Jetzt tippen</h3><p class="muted small">Erst die Sicherheit wählen, dann die Antwort. Treffer bringen Punkte, Fehltipps kosten Punkte – je sicherer, desto mehr. Wer rät, verliert im Mittel.</p><ul class="plain tip-list">${v.open.map(qHtml).join('')}</ul>` : `<p class="muted">Neue Fragen gibt es ${v.dayRound ? 'ab der Eröffnung (Tagesrunde) und ' : ''}nach Handelsschluss – getippt wird für den nächsten Handelstag.</p>`}
     ${v.waiting.length ? `<h3 class="h4">Wird aufgelöst</h3><ul class="plain tip-list">${v.waiting.map(qHtml).join('')}</ul>` : ''}
@@ -672,7 +674,7 @@ export function initInfo() {
     }
     else if (a.dataset.act === 'tip') {
       const label = a.textContent.trim();
-      try { await request('predictTip', { id: a.dataset.id, choice: a.dataset.c, conf: Number(a.dataset.lvl) || 2 }); toast(`Tipp abgegeben: „${label.replace(/\s*[+−±]\d+\/[+−±]\d+$/, '')}“ – bis zum Stichtag änderbar.`, 'ok', { title: 'Tippspiel' }); } catch (err) { toast(err.message, 'err'); }
+      try { await request('predictTip', { id: a.dataset.id, choice: a.dataset.c, conf: Number(a.dataset.lvl) || 2 }); toast(`Tipp abgegeben: „${label.replace(/\s*[+−±][\d.,]+\/[+−±][\d.,]+$/, '')}“ – bis zum Stichtag änderbar.`, 'ok', { title: 'Tippspiel' }); } catch (err) { toast(err.message, 'err'); }
       loadPredict();
     }
     else if (a.dataset.act === 'tipLvl') {

@@ -31,6 +31,7 @@ import * as C from './firmops.js';
 import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebiet D)
 import { PRICE, INVEST, FOCUS, DEBT } from './firmmodel.js';
 import { clamp, r2, uid } from './util.js';
+import { revBand } from './accrules.js';
 
 export const PURPOSE = 'wirtschaftsrat';
 const SOURCE = 'Wirtschaftsrat von Wiborien';
@@ -418,7 +419,8 @@ export function quarter(F, pf, s, q) {
   add = Math.min(add, Math.max(0, q.revenue) * o.revPct / 100);
   if (!(add > 0)) return 0;
   q.netRev = Math.round(add * 10) / 10;
-  q.revenue = Math.round((q.revenue + add) * 10) / 10;
+  // auch mit den Lieferungen höchstens 20 % über den gebuchten Erlösen (accrules.revBand): sie zählen dann zum Umsatz dazu
+  q.revenue = revBand(Math.round((q.revenue + add) * 10) / 10, q.revLed);
   return q.netRev;
 }
 

@@ -6,6 +6,8 @@ import { tzParts, isTradingDate, zonedTs } from './calendar.js';
 import { UNL_BY_ID, UNL_FINAL, UNL_MAX_LEVEL, unlXpFor, unlMissText } from '../public/js/unlocks.js';
 import { riskScore, riskParams, seriesOf } from './riskscore.js';
 import { realReturnPct, priceChangePct } from './kaufkraft.js';
+import { shuffled } from './util.js';
+import { CLAN_MIN_RANKED } from './clubs.js';
 
 export const TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
 
@@ -163,6 +165,17 @@ function pick(list, n, seed) {
   return arr.slice(0, n);
 }
 
+/** Mindestschwankung der Sharpe-Rechnung (p. a.): Wer fast nur Bargeld hält, teilt sonst durch fast null */
+export const SHARPE_VOL_MIN = 0.02;
+/** Sharpe aus täglichen Überrenditen (rein, testbar); null bei weniger als min Werten */
+export function sharpeOf(ex, { min = 20, perYear = 252 } = {}) {
+  const r = ex.filter(Number.isFinite);
+  if (r.length < Math.max(2, min)) return null;
+  const mean = r.reduce((a, b) => a + b, 0) / r.length;
+  const sd = Math.sqrt(r.reduce((a, b) => a + (b - mean) ** 2, 0) / (r.length - 1));
+  return (mean * Math.sqrt(perYear)) / Math.max(sd, SHARPE_VOL_MIN / Math.sqrt(perYear));
+}
+
 export class Progress {
   constructor(g, saved) {
     this.g = g;
@@ -174,8 +187,11 @@ export class Progress {
     // nächsten Saison um (eine laufende Saison wechselt nicht mittendrin die Regeln); neue Spielwelten sofort.
     this.riskFrom = Number.isFinite(saved?.riskFrom) ? saved.riskFrom : null;
     this.legacySave = !!saved && !Number.isFinite(saved?.riskFrom);
+    // Ebenso: neue Sharpe-Rechnung (gegen den Guthabenzins) und Clan-Rangliste nach Wertungsrendite ab drei Mitgliedern
+    this.rules2From = Number.isFinite(saved?.rules2From) ? saved.rules2From : null;
+    this.legacySave2 = !!saved && !Number.isFinite(saved?.rules2From);
   }
-  snapshot() { return { hallOfFame: this.hallOfFame.slice(0, 30), ...(Number.isFinite(this.riskFrom) ? { riskFrom: this.riskFrom } : {}) }; }
+  snapshot() { return { hallOfFame: this.hallOfFame.slice(0, 30), ...(Number.isFinite(this.riskFrom) ? { riskFrom: this.riskFrom } : {}), ...(Number.isFinite(this.rules2From) ? { rules2From: this.rules2From } : {}) }; }
 
   /** Zählt in dieser Saison die Wertungsrendite (sonst noch die Rendite)? */
   riskOn() {
@@ -187,6 +203,18 @@ export class Progress {
     }
     return n >= this.riskFrom;
   }
+  /** Gelten Sharpe gegen den Guthabenzins und die neue Clan-Rangliste schon? (laufende Spielstände: ab der nächsten Saison) */
+  rules2On() {
+    const n = this.g.season?.n ?? 1;
+    if (!Number.isFinite(this.rules2From)) {
+      const traded = this.legacySave2 && [...this.g.players.values()].some((p) => !p.rival && (p.trades ?? 0) > 0);
+      this.rules2From = traded ? n + 1 : n;
+      this.g.metaDirty = true;
+    }
+    return n >= this.rules2From;
+  }
+  /** Mindestzahl an Tageswerten für die Sharpe-Rangliste (Echtzeit: 20 Handelstage, ein Drittel des Quartals) */
+  sharpeMin() { return this.rules2On() ? Math.max(5, Math.min(20, Math.round((this.g.cfg.quarterDays ?? 63) / 3))) : 5; }
   /** Aufschlüsselung der Wertungsrendite eines Spielers (aus der letzten Ranglisten-Berechnung) */
   scoreOf(pid) { if (!this.rows) this.refresh(); return this.scores.get(pid) ?? null; }
   /**
@@ -464,13 +492,32 @@ export class Progress {
       p.eqHist ??= [];
       p.eqHist.push(Math.round(this.g.equity(p) * 100) / 100);
       if (p.eqHist.length > 400) p.eqHist.shift();
+      this.#excess(p);
       this.g.markDirty(p);
     }
     this.refresh();
   }
 
   // ================================================================ Ranglisten
+  /**
+   * Tägliche Überrendite gegen den Guthabenzins (p.exHist): Depotwert samt abgegrenzter, noch nicht gebuchter Zinsen –
+   * gebucht wird nur alle paar Tage, die Sprünge sähen sonst wie Schwankung aus – minus Zins für dieselbe Kalenderzeit.
+   */
+  #excess(p) {
+    const g = this.g, now = g.clock.now();
+    const v = g.equity(p) + (p.intAcc ?? 0) - (p.intDebAcc ?? 0);
+    const a = p.exPrev;
+    if (a?.v > 0 && now > a.t) {
+      const rf = g.interest?.on() ? g.interest.rates().credit * g.clock.calendarYears(now - a.t) : 0;
+      (p.exHist ??= []).push(Math.round((v / a.v - 1 - rf) * 1e8) / 1e8);
+      if (p.exHist.length > 400) p.exHist.shift();
+    }
+    p.exPrev = { v: Math.round(v * 100) / 100, t: now };
+  }
+  /** Sharpe: mittlere Überrendite je Tag ÷ Schwankung (mindestens SHARPE_VOL_MIN p. a.), auf das Jahr gerechnet */
   #sharpe(p) {
+    if (this.rules2On()) return sharpeOf(p.exHist ?? [], { min: this.sharpeMin(), perYear: this.g.cfg.daysPerYear });
+    // laufende Saison bei der Umstellung: noch die frühere Rechnung (Rendite ÷ Schwankung, ab fünf Schlüssen)
     const h = p.eqHist ?? [];
     if (h.length < 5) return null;
     const r = [];
@@ -522,7 +569,8 @@ export class Progress {
       season: { ...g.season },
       // Bezug der Ranglisten „Tag“ und „Woche“ (Client: Hinweis unter den Reitern)
       basis: { day: this.sinceClose() ? 'close' : 'open', lastCloseAt: g.market?.lastCloseAt || null, week: this.seasonStartedThisWeek() ? 'season' : 'week' },
-      minTrades: cfg.minTradesRanked,
+      minTrades: cfg.minTradesRanked, sharpeMin: this.sharpeMin(),
+      clanRule: { on: this.rules2On(), from: this.rules2From, min: CLAN_MIN_RANKED },
       risk: { on, from: this.riskFrom, k: riskParams(cfg).k, free: riskParams(cfg).freeDaily * 100 },
       equity: ranked.slice(0, 50).map(strip),
       unranked: rows.filter((r) => !r.ranked).length,
@@ -624,8 +672,7 @@ export class Progress {
     const byTier = new Map();
     for (const [pid, t] of newTier) { if (!byTier.has(t)) byTier.set(t, []); byTier.get(t).push(pid); }
     for (const [t, ids] of byTier) {
-      ids.sort(() => Math.random() - 0.5);
-      ids.forEach((pid, i) => {
+      shuffled(ids).forEach((pid, i) => {
         const p = this.g.players.get(pid);
         p.league = { tier: t, group: Math.floor(i / this.g.cfg.leagueSize) + 1 };
         this.g.markDirty(p);
