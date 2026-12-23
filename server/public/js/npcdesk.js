@@ -1,5 +1,5 @@
 // Telefonkonferenz zu den Quartalszahlen, Directors' Dealings und Leerverkäufer-Studien der Computerfirmen
-// (Server: src/npccall.js, src/npcdeals.js, src/npcshort.js; Ansicht c.desk bzw. d.desk im Firmenporträt).
+// (Server: src/npccall.js, src/npcdeals.js, src/npcshort.js; Ansicht c.desk bzw. d.desk im Firmenporträt, dort drei Klappen).
 // Die Konferenz ist reiner Text: der Vorstand antwortet nur mit Spielfakten, der Ton verrät höchstens die Lage, Kurse
 // bewegt sie nicht. Aktionäre können vorab eine Frage einreichen (Thema oder freier, geprüfter Text). Die Geschäfte des
 // Vorstands und die Studien stehen als Tabelle bzw. Liste mit Trefferquote der Häuser. Keine Anlageberatung.
@@ -26,7 +26,7 @@ export function callDocHtml(c, { h = 'h4' } = {}) {
     <${h} class="nc-title">${esc(c.title)}${kiMark(c.by)}</${h}>
     <p class="nc-line small muted">${esc(dayLbl(c.day))} · Vorstand: ${esc(c.ceo ?? '–')}${c.askedBy ? ` · mit einer Frage von ${esc(c.askedBy)}` : ''}</p>
     <dl class="nc-parts">${(c.parts ?? []).map((p) => `<div class="nc-${p.role === 'q' ? 'q' : p.role === 'a' ? 'a' : 'x'}${p.player ? ' nc-pl' : ''}">
-      <dt>${!p.player && p.who ? pplPic(String(p.who).split(' (')[0], { size: 28, role: p.role === 'q' ? 'finanzen' : 'ceo', mood: p.role === 'q' ? 'serious' : 'neutral', cls: 'ppl-inl' }) : ''}${esc(p.who ?? '')}${p.role === 'q' && p.topicLabel ? ` <small class="muted">· ${esc(p.topicLabel)}</small>` : ''}${p.player ? ' <span class="badge-s">Frage eines Aktionärs</span>' : ''}${p.role === 'a' && p.tone ? ` <small class="muted nc-tone">Ton: ${esc(p.tone)}</small>` : ''}</dt>
+      <dt>${!p.player && p.who ? pplPic(String(p.who).split(' (')[0], { size: 28, role: p.role === 'q' ? 'finanzen' : 'ceo', mood: p.role === 'q' ? 'serious' : 'neutral', cls: 'ppl-inl', plain: true }) : ''}${esc(p.who ?? '')}${p.role === 'q' && p.topicLabel ? ` <small class="muted">· ${esc(p.topicLabel)}</small>` : ''}${p.player ? ' <span class="badge-s">Frage eines Aktionärs</span>' : ''}${p.role === 'a' && p.tone ? ` <small class="muted nc-tone">Ton: ${esc(p.tone)}</small>` : ''}</dt>
       <dd>${esc(p.text ?? '')}</dd></div>`).join('')}</dl>
     <p class="small muted nc-foot">Abschrift der Telefonkonferenz. Die Antworten stützen sich nur auf veröffentlichte Zahlen; der Ton ist eine Einschätzung der Redaktion. Die Konferenz bewegt keine Kurse.</p>
   </article>`;
@@ -57,16 +57,16 @@ function askHtml(sym, a) {
   </form>`;
 }
 
-function callsHtml(sym, c, { portrait = false } = {}) {
+export function callsHtml(sym, c, { portrait = false } = {}) {
   if (!c || (!c.list?.length && !c.ask)) return '';
   const list = c.list?.length
-    ? `<ul class="nc-list">${c.list.map((x, i) => { cache.set(x.id, x); return `<li><details${i === 0 && portrait ? ' open' : ''}><summary><time>${esc(dayLbl(x.day))}</time> Zahlen ${esc(x.quarter ?? '')}${kiMark(x.by)}</summary>${callDocHtml(x, { h: portrait ? 'h3' : 'h4' })}</details></li>`; }).join('')}</ul>`
+    ? `<ul class="nc-list">${c.list.map((x, i) => { cache.set(x.id, x); return `<li><details data-k="nc-${esc(x.id)}"><summary><time>${esc(dayLbl(x.day))}</time> Zahlen ${esc(x.quarter ?? '')}${kiMark(x.by)}</summary>${callDocHtml(x, { h: portrait ? 'h3' : 'h4' })}</details></li>`; }).join('')}</ul>`
     : '<p class="small muted">Noch keine Telefonkonferenz – sie folgt auf die nächsten Quartalszahlen.</p>';
   return `<div class="nc-calls">${portrait ? '' : `<h3 class="h4">${gl('Telefonkonferenz')} zu den Zahlen</h3>`}${list}${portrait ? '' : askHtml(sym, c.ask)}</div>`;
 }
 
 // ================================================================ Directors' Dealings
-function dealsHtml(d, { portrait = false } = {}) {
+export function dealsHtml(d, { portrait = false } = {}) {
   if (!d || (!d.on && !d.rows?.length)) return '';
   const blk = d.on ? `<p class="small muted">${gl('Handelssperre vor den Zahlen')}: ${int(d.blackoutDays)} Handelstage vor jedem Bericht${d.inBlackout ? ' – <b>derzeit gesperrt</b>' : Number.isFinite(d.blackoutFrom) ? ` (nächste ab ${esc(dayLbl(d.blackoutFrom))})` : ''}. Vorstand und Aufsicht: ${(d.board ?? []).map((b) => `${esc(b.name)} <small>(${esc(b.role)})</small>`).join(', ')}.</p>` : '';
   const rows = d.rows?.length
@@ -83,7 +83,7 @@ function dealsHtml(d, { portrait = false } = {}) {
 const SR_STATUS = { offen: ['offen', ''], bestaetigt: ['bestätigt', 'down'], widerlegt: ['widerlegt', 'up'], eingestellt: ['eingestellt', 'muted'] };
 const rate = (r) => (r?.n ? `${int(r.hits)} von ${int(r.n)} bestätigt (${pc(r.rate)})` : 'noch keine aufgelöste Studie');
 
-function shortsHtml(list, houses, { portrait = false } = {}) {
+export function shortsHtml(list, houses, { portrait = false } = {}) {
   if (!list?.length) return '';
   const items = list.map((r) => {
     const [st, cls] = SR_STATUS[r.status] ?? [r.status, ''];
@@ -103,14 +103,6 @@ export function deskHtml(desk) {
   if (!desk) return '';
   const sym = S.company?.symbol ?? '';
   return `<div class="npc-desk">${callsHtml(sym, desk.calls)}${dealsHtml(desk.deals)}${shortsHtml(desk.shorts, desk.houses)}</div>`;
-}
-
-/** Firmenporträt: drei Abschnitte (sec = Abschnittsbauer des Porträts) */
-export function deskSecHtml(d, sec) {
-  const x = d?.desk;
-  if (!x) return '';
-  const c = callsHtml(d.symbol, x.calls, { portrait: true }), dd = dealsHtml(x.deals, { portrait: true }), sr = shortsHtml(x.shorts, x.houses, { portrait: true });
-  return `${c ? sec('call', 'Telefonkonferenz zu den Zahlen', c) : ''}${dd ? sec('dealings', "Directors' Dealings", dd) : ''}${sr ? sec('short', 'Leerverkäufer-Studien', sr) : ''}`;
 }
 
 // ================================================================ Aktionen

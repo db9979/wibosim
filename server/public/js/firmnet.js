@@ -62,7 +62,7 @@ export function netPubHtml(f, sec) {
   if (x.mentees.length) parts.push(`<p class="small">Begleitet als Mentor: ${x.mentees.map((m) => player(m)).join(', ')}</p>`);
   if (x.supply.length) parts.push(`<ul class="plain small">${x.supply.map((c) => `<li>${esc(ROLE[c.role] ?? c.role)} ${c.symbol ? `<button type="button" class="linkish" data-act="firmPub" data-sym="${esc(c.symbol)}">${esc(c.partner)}</button>` : esc(c.partner)}${c.chain ? ' <span class="badge-s earn">Lieferkette</span>' : ''} · noch ${int(c.left)} ${plural(c.left, 'Quartal', 'Quartale')}</li>`).join('')}</ul>`);
   if (!parts.length) return '';
-  return typeof sec === 'function' ? sec('netz', 'Netzwerk', parts.join('')) : `<div class="fd-pub">${parts.join('')}</div>`;
+  return sec('netz', 'Netzwerk', parts.join(''));
 }
 
 // ================================================================ Unternehmer-Rangliste → Wirtschaftsrat

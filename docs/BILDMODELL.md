@@ -140,8 +140,9 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
      Rohbau und Bauzaun neben dem Gebäude (beim kleinen Betrieb ein kleiner Mobilkran).
    - Fester Anhang (`SUFFIX`) und Prüfung auf Namen der echten Welt (`realHit`); bei einem Treffer eine neutrale Beschreibung.
 7. **Im Spiel** (`karte.js` `hqFigHtml`, Firmenporträt, öffentliche Firmenansicht, Meine Firma): Hat die Firma in den
-   Kartendaten ein Foto zum gezeigten Zustand und sind „Fotos vom Bildmodell“ an (`ill.js` `genUsable`), steht das Foto statt
-   der Zeichnung da – zu jeder Uhrzeit das Tagfoto, ohne Abdunkeln (die Zeichnung ohne Foto folgt weiter `hqTod`). Gleiche
+   Kartendaten ein Foto zum gezeigten Zustand und sind „Fotos vom Bildmodell“ an (`ill.js` `genUsable`), steht das Foto über
+   einer ruhigen Fläche in Firmenfarbe mit Logo da; ohne Foto bleibt in öffentlichen Ansichten (`pub`) die Fläche, eine
+   Zeichnung gibt es nur im Cockpit von „Meine Firma“ bei ausgeschaltetem Bildmodell – zu jeder Uhrzeit das Tagfoto, ohne Abdunkeln (die Zeichnung ohne Foto folgt weiter `hqTod`). Gleiche
    Darstellung wie bei Meldungen (`photoHtml`: ohne Wetterebene, `data-wfx-w`); lädt es nicht, zeichnet der Platzhalter den
    Firmensitz wie bisher. Bildunterschrift mit „KI-Bild“. `hqImg` aktualisiert Kartendaten und Bild ohne Neuladen.
 8. **Galerie:** Art „Firmensitz“ mit Firmenname, Stufe und Zustand; Filter „Firmensitze“, Zählerzeile
@@ -187,9 +188,8 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
      ohne eigene Wahl die des Spieltags (`day % 3`, wechselt täglich), darunter „<Ansicht> · KI-Bild“ und kleine Knöpfe
      „Landschaft“, „Ort“, „Wirtschaft“ (`aria-pressed`, nur vorhandene Ansichten) zum Umschalten. Die Wahl gilt je Karte und
      Region, solange die Seite offen ist.
-   - Firmensitz (`hqFigHtml`, Firmenporträt, öffentliche Firmenansicht, Meine Firma): im Textkasten neben dem Lageplan ein
-     kleines Bild der Stadt mit der Unterschrift „<Stadt> · KI-Bild“ (breit höchstens 300 px, am Handy in der Spalte neben dem
-     Lageplan, im Porträt mit Kopfbild über die ganze Zeile).
+   - Standort (`karte.js` `siteHtml`; Klappe „Standort“ in Firmenporträt, Aktienseite und öffentlicher Firmenansicht): ein
+     Bild der Stadt mit der Unterschrift „<Stadt> · KI-Bild“ (breit höchstens 420 px) neben dem Satz zur Lage.
    - Darstellung wie bei Meldungen (`ill.js` `genImgHtml`: lazy, `/img/gen/<sha256>.jpg`, `data-wfx-w`, keine Wetterebene).
      Fehlt das Foto, ist es verworfen, lädt es nicht, ist der Schalter aus oder hat der Spieler „Fotos vom Bildmodell“
      abgeschaltet, steht dort nichts (kein Ersatzbild, die Karte bleibt unverändert gezeichnet). `placeImg` aktualisiert offene
@@ -582,7 +582,7 @@ Beschränkung nach (`ImageGen.nightActive`, `tick`):
   gelöscht ist.
 - Kommt dieselbe Meldung mehrfach (gleiche Überschrift, z. B. aus mehreren Feeds oder nach einem Neustart), übernimmt die
   Kopie das vorhandene Foto ohne neue Anfrage (`#twin`); „Verwerfen“ nimmt es allen Kopien.
-- Auch die Meldungen auf der Firmenseite (Porträt, `portrait.js`) tragen `gimg`/`gtod`.
+- Auch die Meldungen des Firmenporträts tragen `gimg`/`gtod`; das Foto erscheint im Lesemodus, die Liste zeigt nur Text.
 - Die Galerie im Admin-Bereich zeigt zuerst die 12 neuesten Bilder, weitere mit „… weitere zeigen“.
 - `newsImg` aktualisiert Nachrichtenliste, „Mein Tag“, Briefing, Firmenseite (`press.js`) und den offenen Lesemodus
   (`newsread.js`) ohne Neuladen.

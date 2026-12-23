@@ -238,7 +238,7 @@ function cockpitHtml(f) {
   // Reihenfolge: Firma auf einen Blick, was zu entscheiden ist, wie es läuft, wo das Quartal steht, was war und was kommt.
   // Budget, Note, Coach und Zwischenstand stehen in ihren Bereichen, der Weg zur Börse als Karte „Börsengang“ unter
   // Vorstand & Aufsicht (hier als „Jetzt entscheiden“, sobald er möglich ist).
-  const pic = hqFigHtml({ sym: f.symbol, name: f.name, sector: f.sector, hq: f.hq, mark: f.mark ?? null, tier: f.growth?.shown ?? 0, status: f.status, employees: f.employees ?? 0, w10: !!f.growth?.index?.member, player: true, hero: true,
+  const pic = hqFigHtml({ sym: f.symbol, name: f.name, sector: f.sector, hq: f.hq, mark: f.mark ?? null, tier: f.growth?.shown ?? 0, status: f.status, employees: f.employees ?? 0, w10: !!f.growth?.index?.member, player: true,
     sites: (f.ctl?.sites ?? []).slice().sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0)).map((x) => x.region), crisis: !!f.ctl?.crisis, build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long?.list ?? []).some((x) => x.status === 'laeuft'), cls: 'hq-own' });
   return `<div class="ck">${heroHtml(f, { pic, logo: firmMark(f, 56), status: statusOf(f), badges: legacyBadge(f), px: px.list })}
     ${decideHtml(f, decOpen)}

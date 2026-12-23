@@ -5,7 +5,6 @@ import { request } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, int, num, eur, frac, plural } from './util.js';
 import { depthTilesHtml } from './firmdepth.js';   // Kachel Produkte, Zukäufe
-import { publicInfoHtml } from './firminfo.js';
 import { icon } from './icons.js';
 import { AREAS, SUBS, resolveArea, canonArea, visibleAreas, visibleSubs } from './firmareas.js';   // Paket 2: sechs Bereiche, Aliase
 import { dayLbl } from './days.js';
@@ -393,7 +392,7 @@ export function idayHtml(f, cat) {
 
 // ================================================================ Öffentlicher Teil (Unternehmensansicht)
 /** Kasten für die Unternehmensansicht: Projekte, Krisen, Aufsichtsrat (Abstimmen), Anleihen (Zeichnen), Investorentag */
-export function publicCtlHtml(f, sym, o = {}) {
+export function publicCtlHtml(f, sym) {
   const c = f?.ctl;
   if (!c) return '';
   const parts = [];
@@ -411,7 +410,6 @@ export function publicCtlHtml(f, sym, o = {}) {
   if (d) parts.push(`<details${d.report ? '' : ' open'}><summary>Investorentag (Handelstag ${int(d.day)})</summary><p class="small"><b>Aktionärsbrief</b> (${esc(d.tone)}): ${esc(d.letter)}</p>
     ${d.questions.length ? `<ul class="small plain">${d.questions.map((q) => `<li><b>${esc(q.name)}</b>: ${esc(q.text)}${q.answer ? ` – <i>${esc(q.answer)}</i>` : q.auto ? ` – <i>${esc(q.auto.text)}</i> <small class="muted">(Vorstandsbüro)</small>` : ''}</li>`).join('')}</ul>` : ''}
     ${d.report ? `<p class="small"><b>Börsenzeitung:</b> ${esc(d.report.text)}</p>` : `<form class="inline-form firm-q-f" data-sym="${esc(sym)}"><label class="sr" for="fqQ-${esc(sym)}">Frage an den Vorstand</label><input id="fqQ-${esc(sym)}" maxlength="200" placeholder="Deine Frage an den Vorstand"><button type="submit" class="btn small">Fragen</button></form>`}</details>`);
-  if (o.info !== false) parts.push(publicInfoHtml(f, sym));   // grobe Gewinnbrücke, Pressemitteilungen (firmpub.js zeigt sie selbst)
   return `<div class="firm-ctl-pub">${parts.join('')}</div>`;
 }
 

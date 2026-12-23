@@ -1030,12 +1030,14 @@ try {
         }
         // Firmensitz im Firmenporträt
         await page.evaluate(() => { const b = document.createElement('button'); b.dataset.prt = 'NVLT'; document.body.append(b); b.click(); b.remove(); });
-        const okHq = await page.waitForSelector('#prtPage .hq-fig .hq-svg', { timeout: 12_000 }).then(() => true).catch(() => false);
-        if (!okHq) errors.push(`[${where}] Firmensitz im Firmenporträt fehlt`);
+        const okHq = await page.waitForSelector('#prtPage .pub-hero .hq-hero-pic', { timeout: 12_000 }).then(() => true).catch(() => false);
+        if (!okHq) errors.push(`[${where}] Kopf mit Firmensitz im Firmenporträt fehlt`);
         else {
-          const h = await page.evaluate(() => { const s = document.querySelector('#prtPage .hq-fig .hq-svg'); const r = s.getBoundingClientRect(); return { w: r.width, right: r.right, W: document.documentElement.clientWidth, len: s.outerHTML.length, loc: !!document.querySelector('#prtPage .hq-loc .map-svg') }; });
-          if (h.right > h.W + 1 || h.w < 120) errors.push(`[${where}] Firmensitz-Bild falsch bemessen (${Math.round(h.w)} px)`);
-          if (h.len > 30_000) errors.push(`[${where}] Firmensitz-Bild zu groß (${h.len} Bytes)`);
+          const h = await page.evaluate(() => { const s = document.querySelector('#prtPage .pub-hero'); const r = s.getBoundingClientRect(); return { w: r.width, right: r.right, W: document.documentElement.clientWidth, len: s.outerHTML.length, pic: !!s.querySelector('.hq-hero-pic img, .fcalm'), drawn: !!s.querySelector('.hq-svg'), loc: !!s.querySelector('.hq-hero-map .map-svg'), heroes: document.querySelectorAll('#prtPage .hq-hero-pic').length }; });
+          if (h.right > h.W + 1 || h.w < 280) errors.push(`[${where}] Kopf im Firmenporträt falsch bemessen (${Math.round(h.w)} px)`);
+          if (h.len > 60_000) errors.push(`[${where}] Kopf im Firmenporträt zu groß (${h.len} Bytes)`);
+          if (!h.pic || h.drawn) errors.push(`[${where}] Kopf im Firmenporträt: weder Foto noch ruhige Fläche`);
+          if (h.heroes !== 1) errors.push(`[${where}] Kopfbild im Firmenporträt ${h.heroes}-mal`);
           if (!h.loc) errors.push(`[${where}] Lageplan im Firmenporträt fehlt`);
         }
         await page.evaluate(() => document.querySelector('[data-prt-act="close"]')?.click());
@@ -1226,12 +1228,13 @@ try {
       if (!sp.sparks?.closes || 'GIBTSNICHT' in sp.sparks.closes) errors.push(`[${where}] Aktion „sparks“ antwortet falsch: ${JSON.stringify(sp).slice(0, 120)}`);
       // Firmenporträt: Kursverlauf mit Fadenkreuz
       await page.evaluate(() => { const b = document.createElement('button'); b.dataset.prt = 'NVLT'; document.body.append(b); b.click(); b.remove(); });
+      await page.waitForSelector('#prt-t-aktie', { timeout: 12_000 }).then((t) => t.click()).catch(() => {});
       if (await page.waitForSelector('#prtPage [data-chart="price"] svg', { timeout: 12_000 }).then(() => true).catch(() => false)) {
         const pc = await page.evaluate(() => { const s = document.querySelector('#prtPage [data-chart="price"] svg'); return { cross: !!s.querySelector('.prt-cross') || !s.dataset.geo, right: s.getBoundingClientRect().right, W: document.documentElement.clientWidth }; });
         if (!pc.cross) errors.push(`[${where}] Fadenkreuz im Kursverlauf des Porträts fehlt`);
         if (pc.right > pc.W + 1) errors.push(`[${where}] Kursverlauf im Porträt ragt über den Bildschirm`);
-        await page.evaluate(() => document.querySelector('[data-prt-act="close"]')?.click());
-      }
+      } else errors.push(`[${where}] Kursverlauf im Reiter „Aktie“ des Porträts fehlt`);
+      await page.evaluate(() => document.querySelector('[data-prt-act="close"]')?.click());
       log(`${dk}: Grafik 1 – Kurschart mit ${evN} Ereignismarker${evN === 1 ? '' : 'n'} und Hinweis, Depot mit ${d.sl} Sparklines${d.movers ? ', Gewinner/Verlierer' : ''}${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       await shot('grafik1');
     } catch (e) { errors.push(`[${where}] ${e.message}`); }
@@ -1392,13 +1395,18 @@ try {
       if (bad === 'angenommen') errors.push(`[${where}] Server nimmt gesperrte Krone an`);
       if (!await page.evaluate(async () => (await import('/js/avatar.js')).avatar('Smoketest', { size: 32 }).includes('av-look'))) errors.push(`[${where}] Figur erscheint nicht als Avatar`);
       await clean();
-      // Firmenporträt: Großansicht mit Firmensitz und Logo
+      // Firmenporträt über die teilbare Adresse: Kopf mit Logo und Kennzahlen, fünf Reiter ohne Querscrollen
       await page.goto(`${BASE}/firma/NVLT`);
-      if (!await page.waitForSelector('.prt-doc .lk-hero .lk-hero-art svg, .prt-doc .lk-hero .lk-hero-art .ill', { timeout: 15_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Firmenporträt ohne Großansicht`);
-      const ph = await page.evaluate(() => ({ big: !!document.querySelector('.lk-hero svg.lg-big'), sw: document.documentElement.scrollWidth, W: document.documentElement.clientWidth }));
-      if (!ph.big) errors.push(`[${where}] Großansicht ohne Logo`);
+      if (!await page.waitForSelector('.prt-doc .pub-hero', { timeout: 15_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Firmenporträt ohne Kopf`);
+      const ph = await page.evaluate(() => {
+        const D = document.documentElement, q = (x) => document.querySelectorAll(x), out = { logo: !!document.querySelector('.pub-hero .tlogo'), kpi: q('.pub-hero .ck-kpi').length, tabs: q('.prt-doc [role="tab"]').length, bad: [], sw: 0, W: D.clientWidth };
+        for (const t of q('.prt-doc [role="tab"]')) { t.click(); out.sw = Math.max(out.sw, D.scrollWidth); if ([...q('.prt-panel')].filter((p) => p.getClientRects().length).length !== 1) out.bad.push(t.textContent.trim()); }
+        return out;
+      });
+      if (!ph.logo || ph.kpi < 3) errors.push(`[${where}] Kopf im Firmenporträt ohne Logo oder Kennzahlen (${ph.kpi})`);
+      if (ph.tabs !== 5 || ph.bad.length) errors.push(`[${where}] Reiter im Firmenporträt: ${ph.tabs} von 5, fehlerhaft: ${ph.bad.join(', ') || 'keiner'}`);
       if (ph.sw > ph.W + 1) errors.push(`[${where}] Firmenporträt breiter als der Bildschirm (${ph.sw} > ${ph.W})`);
-      log(`${dk}: Logos (${lg.lgx} in der Marktliste, Kleinfassung für 16 px), Profil mit Banner und Vitrine, Figur-Editor (${opts} Teile, ${locked} gesperrt) gespeichert, Firmen-Großansicht`);
+      log(`${dk}: Logos (${lg.lgx} in der Marktliste, Kleinfassung für 16 px), Profil mit Banner und Vitrine, Figur-Editor (${opts} Teile, ${locked} gesperrt) gespeichert, Firmenporträt mit 5 Reitern`);
     } catch (e) { errors.push(`[${where}] ${e.message}`); }
     // ---------------------------------------------------------------- Symbole, Seitenwechsel, Gewinn/Verlust, Kontrast, Infomonitor-Vollbild (Grafik 8 und 12)
     // Navigation zeigt Symbole aus dem eigenen Satz (keine bunten Bilder), Seitenwechsel blendet nur über die Deckkraft

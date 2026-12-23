@@ -49,17 +49,14 @@ function bodyHtml(st, hx) {
     </div>`;
 }
 
-/** Abschnitt „Geschichte & Geschäftsmodell“ im Firmenporträt (nach dem Kopf, auch im Druck) */
-export function storySectionHtml(st) {
-  if (!st) return '<div id="prtStory" hidden></div>';
-  return `<section class="prt-sec sty-sec" id="prtStory" aria-labelledby="prtStoryH" aria-live="polite">
-    <h2 id="prtStoryH">Geschichte &amp; Geschäftsmodell ${st.by === 'ki' ? kiBadge() : tplBadge()}</h2>
-    <p class="sty-lead">${esc(st.short)}</p>
-    ${bodyHtml(st, 'h3')}
+/** Herkunft des Textes: „KI“ oder „Vorlage“ */
+export const storyBadge = (st) => (st.by === 'ki' ? kiBadge() : tplBadge());
+/** Klappe „Geschichte und Geschäftsmodell“ im Firmenporträt (portrait.js, auch im Druck) */
+export function storyBodyHtml(st) {
+  return `<div class="sty-sec" aria-live="polite">${bodyHtml(st, 'h3')}
     ${st.prospectus ? prospectusHtml(st.prospectus, { title: 'Beim Börsengang: Mittelverwendung laut Kurzprospekt' }) : ''}
-    ${st.pending ? '<p class="muted small prt-wait">Eine ausführlichere Fassung wird gerade geschrieben …</p>' : ''}
-    <p class="muted small sty-note">Firmengeschichte, Produkte und Marken sind Teil des Spiels und frei erfunden.</p>
-  </section>`;
+    ${st.pending ? '<p class="muted prt-wait">Eine ausführlichere Fassung wird gerade geschrieben …</p>' : ''}
+    <p class="muted sty-note">Firmengeschichte, Produkte und Marken sind Teil des Spiels und frei erfunden.</p></div>`;
 }
 
 /** Aufklappbare Geschichte in der Zeichnungs-Ansicht eines Börsengangs */

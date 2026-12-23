@@ -147,7 +147,12 @@ test('Startup-Takt, Vorstand, Börsengang, Lock-up, Eigengeschäfte, Neustart', 
   assert.equal(info.founder, 'Vorstand');
   assert.ok(info.dd.length >= 1);
   assert.equal(g.tickers().find((t) => t.symbol === pf.symbol).founder, 'Vorstand');
-  assert.equal(g.portrait.get?.(pf.symbol)?.head?.founder ?? 'Vorstand', 'Vorstand');
+  // Porträt: Gründer und Beschäftigte wie in der öffentlichen Firmenansicht, nicht der Stand der Aktie vom Börsengang
+  const info0 = g.firm.publicInfo.bind(g.firm);
+  g.firm.publicInfo = (...x) => { const r = info0(...x); return { ...r, head: { ...r.head, employees: 777 } }; };
+  const prt = g.portrait.view(pf.symbol).head;
+  delete g.firm.publicInfo;
+  assert.deepEqual([prt.founder, prt.employees], ['Vorstand', 777]);
   // Neustart
   const shares = pf.holders[p.id].shares;
   g.flush(true);

@@ -355,26 +355,6 @@ export function glossSvg(sym, name = '', u = 'g', o = {}) {
     + `<rect ${plateR(` fill="none" stroke="#fff" stroke-width=".9" stroke-opacity="${light ? '.5' : '.28'}"`, 1.1)}/>`
     + `<rect ${plateR(` fill="none" stroke="${ring}" stroke-width="1" stroke-opacity="${light ? '.45' : '.6'}"`, 0.5)}/>`;
 }
-
-/**
- * Großansicht eines Logos als eigenständiges SVG (eigene Kennungen, kein Sprite) – Firmenporträt und Übersicht:
- * Platte mit Tiefe (Unterkante), weicher Schatten und Spiegelung des Lichts.
- * @param {string} sym @param {{size?: number, name?: string, mark?: string|null, sector?: string, label?: string, cls?: string, uid?: string}} [o]
- */
-export function logoBig(sym, o = {}) {
-  if (!sym) return '';
-  const size = o.size ?? 112;
-  const ro = o.mark !== undefined || o.sector !== undefined ? { mark: o.mark ?? null, sector: o.sector ?? '' } : {};
-  const c = markColor(sym, o.name ?? '', ro);
-  const rx = FAMILY_RX[logoFamily(sym, ro)];
-  const u = `lgb-${safe(o.uid ?? sym)}`;
-  const a11y = o.label ? ` role="img" aria-label="${String(o.label).replace(/[&<>"]/g, '')}"` : ' aria-hidden="true"';
-  return `<svg class="tlogo lgx lg-big${o.cls ? ` ${o.cls}` : ''}" width="${size}" height="${Math.round(size * 46 / 40)}" viewBox="-1 -1 42 46"${a11y} focusable="false">`
-    + `<defs><radialGradient id="${u}-sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>`
-    + `<ellipse cx="20" cy="43" rx="17" ry="2.2" fill="url(#${u}-sh)"/>`
-    + `<rect y="2.6" width="40" height="40" rx="${rx}" fill="${DRK(c, 0.55)}"/>`
-    + glossSvg(sym, o.name ?? '', u, ro) + '</svg>';
-}
 /** Markenfarbe (z. B. für Akzente) */
 export const markColor = (sym, name = '', o = {}) => resolve(sym, name, o)[0];
 

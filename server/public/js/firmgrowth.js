@@ -88,8 +88,7 @@ export function growthPubHtml(f, sec) {
   if (!x) return '';
   const parts = [`<p class="small">Stufe: <b>${esc(x.tier)}</b>${x.w10 ? ' · <b>im WIBO-10</b>' : ''}${x.theme ? ` · Saisonthema ${esc(x.theme)}: ${x.fit >= 1 ? '<span class="badge-s up">passt zum Saisonthema</span>' : x.fit > 0 ? '<span class="badge-s up">passt über den Schwerpunkt</span>' : 'nicht begünstigt'}` : ''}${x.focus ? ` · Schwerpunkt ${esc(x.focus)}` : ''}</p>`];
   if (x.long?.length) parts.push(`<p class="small">Langzeitprojekte: ${x.long.map((y) => `${esc(y.name)} (${y.status === 'fertig' ? 'fertig' : `${int(y.prog)} von ${int(y.need)} Quartalen`})`).join(', ')}</p>`);
-  const body = parts.join('');
-  return typeof sec === 'function' ? sec('growth', 'Wachstum und Saisonthema', body) : `<div class="fd-pub">${body}</div>`;
+  return sec('growth', 'Wachstum und Saisonthema', parts.join(''));
 }
 
 // ================================================================ Aktionen

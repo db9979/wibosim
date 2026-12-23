@@ -252,6 +252,7 @@ export function patch(el, html, { morph: soft = false } = {}) {
   imgAborted(el);
   const a = document.activeElement;
   const key = a && el.contains(a) ? (a.dataset?.k ?? (a.id ? `#${a.id}` : null)) : null;
+  const fold = !key && a && el.contains(a) && a.tagName === 'SUMMARY' ? a.parentElement?.dataset?.k : null;   // Zeile einer Klappe
   if (soft && el._html) {
     const t = document.createElement('template');
     t.innerHTML = html;
@@ -263,7 +264,7 @@ export function patch(el, html, { morph: soft = false } = {}) {
   if (key) {
     const t = key.startsWith('#') ? el.querySelector(key) : el.querySelector(`[data-k="${CSS.escape(key)}"]`);
     t?.focus({ preventScroll: true });
-  }
+  } else if (fold) el.querySelector(`[data-k="${CSS.escape(fold)}"] > summary`)?.focus({ preventScroll: true });
   return true;
 }
 

@@ -106,10 +106,9 @@ export function actCardHtml(f) {
 }
 
 // ================================================================ Öffentlich (Unternehmensansicht)
-const sec = (id, title, body) => (body ? `<section class="fpb-sec" id="fpb-${esc(id)}" aria-labelledby="fpb-${esc(id)}-h"><h3 class="fpb-h" id="fpb-${esc(id)}-h">${title}</h3>${body}</section>` : '');
 export function publicP1Html(f, sym) {
   const x = f?.p1;
-  if (!x) return '';
+  if (!x) return {};
   const ip = x.ip, cl = x.clients, act = x.act, call = x.call;
   const pat = ip ? `${ip.list.length ? `<ul class="fpb-list plain">${ip.list.map((p) => `<li><b>${esc(p.name)}</b> <span class="muted small">Stärke ${pc(p.str)} · noch ${int(p.left)} Q.${p.lic ? ` · ${int(p.lic)} ${plural(p.lic, 'Lizenz', 'Lizenzen')}` : ''}${p.suit ? ' · Streit' : ''}</span></li>`).join('')}</ul>` : ''}
     ${ip.inLic.length ? `<p class="small muted">Lizenziert: ${ip.inLic.map((l) => `${esc(l.name)} (von ${esc(l.fromName)})`).join(', ')}</p>` : ''}
@@ -131,7 +130,7 @@ export function publicP1Html(f, sym) {
     ak = `${act.restrict ? `<p class="note small down" role="note">${esc(act.restrict)}</p>` : ''}${list}${form}${act.hist.length ? `<ul class="small firm-dec">${act.hist.map((h) => `<li><span class="muted">${esc(dayLbl(h.day, { year: false }))}</span> ${esc(h.kind)} (${esc(h.name)}): ${esc(h.how)}</li>`).join('')}</ul>` : ''}`;
   }
   const tel = call?.last ? `<p class="small muted">Zu den Zahlen ${esc(call.last.label)} · Streuung der Schätzungen ${esc(call.dispLabel)}</p><dl class="p1-proto">${call.last.qs.map((q) => `<dt>${esc(q.who)}</dt><dd>${esc(q.text)}</dd><dt>Vorstand <span class="badge-s">${esc(TONE[q.tone] ?? q.tone ?? '')}</span></dt><dd>${esc(q.answer)}</dd>`).join('')}</dl>` : '';
-  return `${sec('pat', 'Patente und Lizenzen', pat.trim())}${sec('cli', 'Großkunden', cli.trim())}${f.status === 'listed' ? sec('akt', 'Aktionärsanträge', ak) : ''}${sec('tel', 'Telefonkonferenz', tel)}`;
+  return { pat: pat.trim(), cli: cli.trim(), akt: f.status === 'listed' ? ak : '', tel };
 }
 
 // ================================================================ Ereignisse

@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.262.0', date: '2026-12-23', title: 'Firmenporträts übersichtlicher', items: [
+    { type: 'besser', text: 'Firmenporträts neu geordnet: oben ein Bild mit Logo und vier Kennzahlen, darunter fünf Reiter (Überblick, Zahlen, Aktie, Firma, Nachrichten). Jeder beginnt mit einem Satz und meist einem Diagramm, Einzelheiten klappst du auf.' },
+    { type: 'besser', text: 'Der Reiter „Unternehmen“ einer Aktie und die Ansicht fremder Spielerfirmen sehen genauso aus. Das doppelte Kopfbild und leere Flächen sind weg.' },
+    { type: 'besser', text: 'Kein Wechsel mehr zwischen Foto, Zeichnung und Comic-Kopf: Fehlt ein Foto, steht dort eine ruhige Farbfläche mit Logo.' },
+    { type: 'fix', text: 'Das Porträt von Spielerfirmen nennt die heutige Zahl der Mitarbeitenden statt der vom Börsengang.' },
+    { type: 'fix', text: 'Am Handy ragt im Porträt nichts mehr seitlich aus der Seite.' },
+    { type: 'fix', text: 'Wer mit der Tastatur bedient, bleibt bei neuen Kursen auf dem gewählten Abschnitt.' },
+  ] },
   { version: '0.261.0', date: '2026-12-23', title: 'Meine Firma: weniger Seiten, weniger Text', items: [
     { type: 'besser', text: '„Meine Firma“ hat jetzt 13 statt 23 Seiten. Jede beginnt mit dem Wichtigsten: ein Satz mit Zahl, meist ein Diagramm und die nächste Aktion. Alles Weitere klappst du bei Bedarf auf.' },
     { type: 'besser', text: 'Deutlich weniger Text auf einen Blick. „Kunden“ ist am Handy nicht einmal mehr halb so lang wie bisher.' },

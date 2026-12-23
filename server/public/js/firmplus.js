@@ -163,8 +163,7 @@ export function plusPubHtml(f, sec) {
   if (x.abroad) parts.push(`<p class="small">Ausland: ${esc(x.abroad.countries.join(', '))} · Auslandsanteil ${pc(x.abroad.foreignShare, 1)}</p>`);
   if (x.subs) parts.push(`<p class="small">Töchter: ${x.subs.subs.map((s) => `${esc(s.name)} (${pc(s.share)}${s.symbol ? `, ${esc(s.symbol)}` : ''})`).join(', ')}</p>`);
   if (!parts.length) return '';
-  const body = parts.join('');
-  return typeof sec === 'function' ? sec('plus', 'Verantwortung und Strategie', body) : `<div class="fd-pub">${body}</div>`;
+  return sec('plus', 'Verantwortung, Tarif und Töchter', parts.join(''));
 }
 
 // ================================================================ Aktionen
