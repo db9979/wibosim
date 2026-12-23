@@ -326,7 +326,7 @@ export function day(F, pf) {
   for (const d of [...x.dec]) if (F.g.day > d.due) resolve(F, pf, s, d, d.rec, 'auto');
 }
 /** wo das Protokoll der automatisch getroffenen Entscheidungen steht (Reiter je Bereich; ohne eigenen Reiter: Produkte) */
-const AREA_TAB = { einkauf: 'Geschäft → Einkauf', logistik: 'Geschäft → Lager & Logistik', vertrieb: 'Geschäft → Vertrieb' };
+const AREA_TAB = { einkauf: 'Geschäft → Einkauf & Lager', logistik: 'Geschäft → Einkauf & Lager', vertrieb: 'Geschäft → Kunden' };
 function quietWhere(q) {
   const tabs = [...new Set(Object.keys(q.a ?? { einkauf: 1 }).map((a) => AREA_TAB[a] ?? 'Geschäft → Produkte'))];
   return tabs.map((t) => `„${t}“`).join(' und ');

@@ -391,7 +391,7 @@ function transfer(F, pf, n, facts = null) {
   if (pf.status === 'listed') g.chronicle?.add?.(pf.symbol, { kind: 'founder', title: `Übernommen von ${buyer.name}`, text: `${sellerName} hat die Firma zum Ende von Saison ${n} übergeben.` });
   g.addNews?.({ id: `firm-sale-${pf.id}-${n}`, title: `Nachfolge bei der ${pf.name}: ${buyer.name} übernimmt von ${sellerName}`, source: 'Handelsregister', real: false, sentiment: 0, sectors: [pf.sector], ts: Date.now() }, false);
   if (seller) g.notify(seller.id, { kind: 'firm', title: `${pf.name} übergeben`, text: `${buyer.name} führt die Firma ab jetzt weiter. Dein Erlös: ${x.pts ?? 0} Karrierepunkte (Baustein „Firmenverkauf“).${(c?.firmSales?.length ?? 0) >= 2 ? ' Titel „Serienunternehmer“ freigeschaltet.' : ''} Du kannst sofort in einer anderen Branche neu gründen.`, action: { view: 'gruender' } });
-  if (!buyer.rival) g.notify(buyer.id, { kind: 'firm', title: `Du führst jetzt die ${pf.name}`, text: `${sellerName} hat dir die Firma übergeben. Die Chronik geht weiter – unter „Wachstum & Berichte“, Reiter „Chronik“, steht alles, was bisher geschah.`, action: { view: 'gruender', area: 'chronik' } });
+  if (!buyer.rival) g.notify(buyer.id, { kind: 'firm', title: `Du führst jetzt die ${pf.name}`, text: `${sellerName} hat dir die Firma übergeben. Die Chronik geht weiter – unter „Wachstum & Berichte“, Reiter „Berichte & Chronik“, steht alles, was bisher geschah.`, action: { view: 'gruender', area: 'chronik' } });
   for (const pid of Object.keys(pf.holders)) if (pid !== buyer.id) g.notify(pid, { kind: 'firm', title: `Neuer Vorstand bei der ${pf.name}`, text: `${buyer.name} übernimmt die Führung von ${sellerName}.`, action: { view: 'gruender' } });
   return sale;
 }
@@ -563,7 +563,7 @@ export function act(F, p, o = {}) {
     if (why.length) throw new Error(why[0]);
     if (L.bids.some((b) => b.pid === p.id)) throw new Error('Du hast schon ein Angebot abgegeben');
     L.bids.push({ pid: p.id, name: p.name, day: g.day, season: g.season.n });
-    g.notify(pf.owner, { kind: 'firm', title: `Übernahmeangebot für die ${pf.name}`, text: `${p.name} möchte die Firma zum Saisonende übernehmen. Annehmen unter „Wachstum & Berichte“, Reiter „Chronik“ – bis zum Saisonende.`, action: { view: 'gruender', area: 'chronik' } });
+    g.notify(pf.owner, { kind: 'firm', title: `Übernahmeangebot für die ${pf.name}`, text: `${p.name} möchte die Firma zum Saisonende übernehmen. Annehmen unter „Wachstum & Berichte“, Reiter „Berichte & Chronik“ – bis zum Saisonende.`, action: { view: 'gruender', area: 'chronik' } });
     F.touch();
     return F.view(p);
   }

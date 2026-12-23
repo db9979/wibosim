@@ -1,4 +1,4 @@
-// Meine Firma: Tageszahlen (Finanzen → Ergebnis) und die Zeile „Heute“ im Cockpit. Die Zahlen rechnet der Server
+// Meine Firma: Tageszahlen (Seite „Finanzen, Ergebnis & Bilanz“) und die Zeile „Heute“ im Cockpit. Die Zahlen rechnet der Server
 // (src/firmdaily.js) aus demselben Modell wie die Quartalszahlen; hier nur Darstellung.
 import { esc, int, num } from './util.js';
 import { icon } from './icons.js';
@@ -10,7 +10,7 @@ const LV = { warn: ['warn', 'Warnung'], hint: ['bulb', 'Hinweis'], idea: ['bulb'
 const costOf = (x) => x.u - x.o + Math.max(0, -x.b);
 const incomeOf = (x) => x.u + Math.max(0, x.b);
 
-/** Zeile „Heute“ im Cockpit (Klick öffnet die Tageszahlen unter Finanzen → Ergebnis) */
+/** Zeile „Heute“ im Cockpit (Klick öffnet die Tageszahlen unter Finanzen) */
 export function dailyLineHtml(f) {
   const d = f.daily;
   if (!d?.today) return '';
@@ -120,25 +120,23 @@ function projHtml(d) {
     <p class="small muted">Bisher plus ${int(q.left)} weitere${q.left === 1 ? 'r Tag' : ' Tage'} wie heute${Number.isFinite(p.known) ? `; die Abweichung des Quartals steht schon fest (${sPct(p.known, 0)} ggü. der Erwartung)` : ''}${p.energy ? (d.ledger ? '; Energie und Dollar der restlichen Tage, wenn die Preise bleiben' : '; Energie und Dollar: Abrechnung mit dem Bericht, wenn die Preise bleiben') : ''}. Weitere Buchungen und die Überraschung der Zahlen können das Ergebnis noch verschieben.${d.ledger ? ` Das ${LBL.rep} steht erst mit dem Abschluss fest: In der GuV zählen nur Buchungen, die Kosten oder Erträge sind – Investitionen stehen in der Bilanz –, dazu Abschreibungen und Steuern${pv?.rep != null ? ` (${esc(pv.label)}: berichtet ${mio(pv.rep)})` : ''}.` : ''}</p>`;
 }
 
-/** Karte „Tageszahlen“ (Finanzen → Ergebnis) */
-export function dailyHtml(f) {
+/** Tageszahlen (Seite „Ergebnis & Bilanz“): Karten je Thema und der Verlauf als Diagramm; ohne Aufzeichnung nur {none} */
+export function dailyParts(f) {
   const d = f.daily;
   if (!d?.today) {
-    if (f.status === 'closed') return '';
-    return card('firmDayCard', 'Tageszahlen', `<p class="small muted">Die Tageszahlen beginnen mit dem nächsten Handelstag (zur Vorbörse). Ab dann siehst du hier Umsatz, Kosten und Ergebnis je Tag, den Verlauf, den Vergleich mit Plan und Branche, Hinweise zum Gegensteuern und die Hochrechnung fürs Quartal.</p>`);
+    if (f.status === 'closed') return {};
+    return { none: card('firmDayCard', 'Tageszahlen', `<p class="small muted">Die Tageszahlen beginnen mit dem nächsten Handelstag (zur Vorbörse). Ab dann siehst du hier Umsatz, Kosten und Ergebnis je Tag, den Verlauf, den Vergleich mit Plan und Branche, Hinweise zum Gegensteuern und die Hochrechnung fürs Quartal.</p>`) };
   }
   const closed = (d.closes ?? [])[0];
   const closeNote = closed ? (closed.full
     ? `Quartal ${esc(closed.label)} ist festgestellt: Die Tage ergeben zusammen genau die berichteten Zahlen (${esc(d.kindLabel)}${closed.led ? ' gebucht' : ''} ${mio(closed.u)}, bereinigt ${mio(closed.o)}, ${LBL.book} ${sMio(closed.sp ?? 0)}); die Abschlussdifferenz von ${sMio(closed.dop ?? 0)} beim bereinigten Ergebnis wurde gleichmäßig auf die ${int(closed.n)} Tage verteilt.`
     : `Quartal ${esc(closed.label)} wurde nur teilweise aufgezeichnet (${int(closed.n)} von ${int(closed.days ?? closed.n)} Tagen) – seine Tageswerte bleiben vorläufig.`) : '';
-  const sec = (title, body, id = '') => `<section class="fd-sec"${id ? ` id="${id}"` : ''}><h3 class="small fd-h">${title}</h3>${body}</section>`;
-  return card('firmDayCard', `Tageszahlen <span class="muted small">${d.today.fresh ? 'heute' : esc(dayLbl(d.today.d, { year: false }))} · Quartal ${esc(d.quarter.label)}, Tag ${int(d.quarter.n)} von ${int(d.quarter.per)}</span>`, `
-    ${sec('Heute in Zahlen', todayHtml(d))}
-    ${sec(`Verlauf der letzten ${int(d.hist.length)} Handelstage`, chartHtml(d))}
-    ${sec('Vergleich', compareHtml(d))}
-    ${sec('Wo gegensteuern?', hintsHtml(d), 'firmDayHints')}
-    ${sec('Hochrechnung fürs Quartal', projHtml(d))}
+  return { chart: chartHtml(d),
+    today: card('firmDayCard', `Tageszahlen <span class="muted small">${d.today.fresh ? 'heute' : esc(dayLbl(d.today.d, { year: false }))} · Quartal ${esc(d.quarter.label)}, Tag ${int(d.quarter.n)} von ${int(d.quarter.per)}</span>`, `${todayHtml(d)}
     ${closeNote ? `<p class="small muted">${closeNote}</p>` : ''}
     ${d.insider ? `<p class="note small">${icon('lock', { size: 14 })} Vertraulich: Die Tageszahlen sieht nur die Gründergruppe. Für eine notierte Firma ist das Insiderwissen – öffentlich sind nur die berichteten Quartale.</p>` : '<p class="small muted">Nur die Gründergruppe sieht die Tageszahlen; öffentlich sind nur die berichteten Quartale.</p>'}
-    ${d.ledger ? help('Umsatz und Kosten kommen aus dem Hauptbuch: Jeder Handelstag bucht seinen Anteil an der Plan-GuV in Euro – Umsatz je Linie (Stammgeschäft und Produkte mit Absatz und Stückpreis), Material nach Stückliste, Personal je Einheit und Führungskräfte, Energie, Fracht, Werbung, Standorte, Forschung und Verwaltung. Laufende Abweichungen (Energie zum Tagespreis, Einkauf, Logistik, Vertrieb) stehen als Buchungen an ihrem Tag. Mit dem Bericht wird das Quartal festgestellt: Die Abweichung der berichteten Zahlen wird gleichmäßig auf die Tage verteilt, danach ergeben die Tage zusammen auf den Euro das berichtete Quartal. „Wo gegensteuern?“ nennt nur Hebel, die es gibt, und ihre Wirkung nach den Regeln.') : help('Jeder Handelstag bekommt seinen Anteil am erwarteten Quartal, wie ihn der Vorstand an diesem Tag kennt – also genau die Größen, aus denen das Spiel die Quartalszahlen macht. Buchungen der Steuerung (Projekte, Absicherungen, Standorte, Krisen …) stehen an dem Tag, an dem sie gebucht werden. Bis zum Bericht sind die Werte vorläufig. Mit dem Bericht wird das Quartal festgestellt: Die Abweichung der berichteten Zahlen (Überraschung, Konjunktur, Rundung des Umsatzes auf volle Mio. €) wird gleichmäßig auf die Tage verteilt, danach ergeben die Tage zusammen auf den Euro das berichtete Quartal. Die Kosten teilen sich wie in der Bilanz: Steuern, Zinsen und Abschreibungen aus dem Bilanzmodell, darin die Posten, die das Spiel kennt (Energie, Forschung, Werbung, Standorte, Führungskräfte und Lohn gegenüber Tarif); Material, Belegschaft und Verwaltung sind im Spiel nicht weiter aufgeteilt. „Wo gegensteuern?“ nennt nur Hebel, die es gibt, und ihre Wirkung nach den Regeln.')}`);
+    ${d.ledger ? help('Umsatz und Kosten kommen aus dem Hauptbuch: Jeder Handelstag bucht seinen Anteil an der Plan-GuV in Euro – Umsatz je Linie (Stammgeschäft und Produkte mit Absatz und Stückpreis), Material nach Stückliste, Personal je Einheit und Führungskräfte, Energie, Fracht, Werbung, Standorte, Forschung und Verwaltung. Laufende Abweichungen (Energie zum Tagespreis, Einkauf, Logistik, Vertrieb) stehen als Buchungen an ihrem Tag. Mit dem Bericht wird das Quartal festgestellt: Die Abweichung der berichteten Zahlen wird gleichmäßig auf die Tage verteilt, danach ergeben die Tage zusammen auf den Euro das berichtete Quartal. „Wo gegensteuern?“ nennt nur Hebel, die es gibt, und ihre Wirkung nach den Regeln.') : help('Jeder Handelstag bekommt seinen Anteil am erwarteten Quartal, wie ihn der Vorstand an diesem Tag kennt – also genau die Größen, aus denen das Spiel die Quartalszahlen macht. Buchungen der Steuerung (Projekte, Absicherungen, Standorte, Krisen …) stehen an dem Tag, an dem sie gebucht werden. Bis zum Bericht sind die Werte vorläufig. Mit dem Bericht wird das Quartal festgestellt: Die Abweichung der berichteten Zahlen (Überraschung, Konjunktur, Rundung des Umsatzes auf volle Mio. €) wird gleichmäßig auf die Tage verteilt, danach ergeben die Tage zusammen auf den Euro das berichtete Quartal. Die Kosten teilen sich wie in der Bilanz: Steuern, Zinsen und Abschreibungen aus dem Bilanzmodell, darin die Posten, die das Spiel kennt (Energie, Forschung, Werbung, Standorte, Führungskräfte und Lohn gegenüber Tarif); Material, Belegschaft und Verwaltung sind im Spiel nicht weiter aufgeteilt. „Wo gegensteuern?“ nennt nur Hebel, die es gibt, und ihre Wirkung nach den Regeln.')}`),
+    compare: card('firmDayCompare', 'Vergleich mit Plan, Vorquartal und Branche', compareHtml(d)),
+    hints: card('firmDayHints', 'Wo gegensteuern?', hintsHtml(d)),
+    proj: card('firmDayProj', 'Hochrechnung fürs Quartal', projHtml(d)) };
 }

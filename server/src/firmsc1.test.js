@@ -278,7 +278,7 @@ test('Wochenzusammenfassung zeigt auf den Reiter Einkauf', async () => {
     g.firm.tell = (f, title, text) => told.push(text);
     try { g.day += 6; SC.dayAll(g.firm); } finally { g.firm.tell = tell; }
     assert.equal(told.length, 1);
-    assert.match(told[0], /„Geschäft → Einkauf“/);
+    assert.match(told[0], /„Geschäft → Einkauf & Lager“/);
     assert.doesNotMatch(told[0], /Produkte/);
   });
 });

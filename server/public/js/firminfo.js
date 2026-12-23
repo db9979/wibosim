@@ -1,4 +1,4 @@
-// Meine Firma: Überblick und Kommunikation – Gründer-Coach und Zwischenstand unter „Note & Verlauf“, Gewinnbrücke als Wasserfall unter „Berichte“, „Kasse im Quartal“ unter Finanzen, Pressemitteilungen
+// Meine Firma: Überblick und Kommunikation – Gründer-Coach, Zwischenstand und Gewinnbrücke als Wasserfall unter „Berichte & Chronik“, „Kasse im Quartal“ unter Finanzen, Pressemitteilungen
 // bei „Marke“ (Kunden & Vertrieb) und der öffentliche
 // Teil (grobe Gewinnbrücke, Pressemitteilungen mit Meldeknopf) in der Unternehmensansicht. Die Zahlen rechnet der Server
 // (src/firminfo.js); hier nur Darstellung und Formulare.
@@ -99,30 +99,29 @@ export function waterfallHtml(b, { coarse = false } = {}) {
 }
 
 /** Unterreiter „Berichte“ (Wachstum & Berichte): Gewinnbrücke, Vorstandsbrief, Buchungen, Veränderung */
-export function reportsHtml(f) {
+export function reportParts(f) {
   const list = f.info?.bridge ?? [];
-  if (!list.length) return `<div class="grid2">${card('Gewinnbrücke', emptyArt('chart', 'Die erste Gewinnbrücke entsteht mit den nächsten Quartalszahlen: Ergebnis des Vorquartals, dann jede Ursache als Balken, am Ende das neue Ergebnis.', { size: 'sm' }), ' id="firmBridgeCard"')}</div>`;
+  if (!list.length) return { bridge: card('Gewinnbrücke', emptyArt('chart', 'Die erste Gewinnbrücke entsteht mit den nächsten Quartalszahlen: Ergebnis des Vorquartals, dann jede Ursache als Balken, am Ende das neue Ergebnis.', { size: 'sm' }), ' id="firmBridgeCard"') };
   if (bridgeIdx >= list.length) bridgeIdx = 0;
   const b = list[bridgeIdx];
   const pick = list.length > 1 ? `<div class="fi-bq" role="group" aria-label="Quartal wählen">${list.map((x, i) => `<button type="button" class="${i === bridgeIdx ? 'on' : ''}" aria-pressed="${i === bridgeIdx}" data-act="firmBridgeQ" data-i="${i}">${esc(x.label)}</button>`).join('')}</div>` : '';
   const big = [...b.rows].sort((x, y) => Math.abs(y.v) - Math.abs(x.v));
-  return `<div class="grid2 fi-reports">${card(`Gewinnbrücke <span class="muted small">${esc(b.prevLabel)} → ${esc(b.label)}</span>`, `
+  return { bridge: card(`Gewinnbrücke <span class="muted small">${esc(b.prevLabel)} → ${esc(b.label)}</span>`, `
     ${pick}
     ${waterfallHtml(b)}
     <div class="kpis fi-kpis"><div><small>${LBL.adj}</small><b>${mio(b.op)}</b><small>Vorquartal ${mio(b.prevOp)}</small></div><div><small>${LBL.sp}</small><b class="${b.special >= 0 ? 'up' : 'down'}">${sMio(b.special)}</b><small>Vorquartal ${sMio(b.prevSpecial)}</small></div><div><small>Veränderung</small><b class="${b.to >= b.from ? 'up' : 'down'}">${sMio(b.to - b.from)}</b></div></div>
     <p class="muted small">${b.ledger
     ? `${LBL.rep} = bereinigtes Ergebnis plus Sondereffekte – dieselben Zahlen wie im Kopf und in der GuV. Je Ursache steht, wie viel sie das bereinigte Ergebnis gegenüber dem Vorquartal verändert hat; „Grundgeschäft und Markt“ sind Wachstum, Konjunktur, Strategie und die Überraschung in den Zahlen. Die letzte Zeile ist die Veränderung der Sondereffekte laut GuV (nach Steuern). Die Teile ergeben zusammen genau die Veränderung.`
-    : 'Quartalsergebnis = bereinigtes Ergebnis plus Buchungen der Steuerung (Projektkosten, Energie, Absicherungen, Förderung …). Je Ursache steht, wie viel sie gegenüber dem Vorquartal verändert hat; „Grundgeschäft und Markt“ sind Wachstum, Konjunktur, Strategie und die Überraschung in den Zahlen. Die Teile ergeben zusammen genau die Veränderung.'}</p>`, ' id="firmBridgeCard"')}
-    ${letterHtml(b)}
-    ${b.bk ? card(`${LBL.book} <span class="muted small">${esc(b.label)}, Kasse</span>`, `<ol class="fi-big">${(b.bookRows ?? []).map((r) => `<li><span>${esc(r.label ?? BR_LBL[r.k] ?? 'Sonstiges')}</span><b class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</b></li>`).join('') || '<li class="muted">Keine Buchungen der Steuerung in diesem Quartal.</li>'}</ol>
+    : 'Quartalsergebnis = bereinigtes Ergebnis plus Buchungen der Steuerung (Projektkosten, Energie, Absicherungen, Förderung …). Je Ursache steht, wie viel sie gegenüber dem Vorquartal verändert hat; „Grundgeschäft und Markt“ sind Wachstum, Konjunktur, Strategie und die Überraschung in den Zahlen. Die Teile ergeben zusammen genau die Veränderung.'}</p>`, ' id="firmBridgeCard"'),
+    letter: letterHtml(b),
+    book: b.bk ? card(`${LBL.book} <span class="muted small">${esc(b.label)}, Kasse</span>`, `<ol class="fi-big">${(b.bookRows ?? []).map((r) => `<li><span>${esc(r.label ?? BR_LBL[r.k] ?? 'Sonstiges')}</span><b class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</b></li>`).join('') || '<li class="muted">Keine Buchungen der Steuerung in diesem Quartal.</li>'}</ol>
       ${b.ledger && Number.isFinite(b.book) ? `<p class="small" id="firmBookNote">Zusammen ${sMio(b.book)} aus der Kasse – im Ergebnis stehen davon ${LBL.sp} von ${sMio(b.special)} (nach Steuern).</p>
       <p class="muted small">Buchungen der Steuerung sind Geld aus Entscheidungen zwischen zwei Berichten (absolut, sie wiederholen sich nicht von selbst). Sie sind nicht dasselbe wie die Sondereffekte: Investitionen (Projekte, Standorte) stehen als Anlagen in der Bilanz und mindern das Ergebnis erst über die Abschreibungen, Steuern mindern die Wirkung, und was am Tag des Berichts gebucht wird, zählt in der GuV schon zum nächsten Quartal.</p>`
-    : '<p class="muted small">Buchungen der Steuerung in diesem Quartal (absolut) – sie wiederholen sich nicht von selbst.</p>'}`, ' id="firmSpecialCard"') : ''}
-    ${card(`Veränderung gegenüber ${esc(b.prevLabel)}`, `<ol class="fi-big">${big.slice(0, 6).map((r) => `<li><span>${esc(r.label)}</span><b class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</b></li>`).join('') || '<li class="muted">Keine Veränderung.</li>'}</ol>
-      <p class="muted small">Ein Plus kann auch heißen, dass eine Belastung des Vorquartals weggefallen ist. Öffentlich sehen Mitspieler nur Grundgeschäft und Sondereffekte.</p>`, ' id="firmChangeCard"')}
-    ${b.cash ? `<p class="small muted fi-cashlink" id="firmCashLink">Woher die Kasse im Quartal ${esc(b.label)} kommt und wohin sie ging: <button type="button" class="linkish" data-act="firmGo" data-area="finanzen/kasse">Finanzen, Kasse im Quartal</button></p>` : ''}</div>`;
+    : '<p class="muted small">Buchungen der Steuerung in diesem Quartal (absolut) – sie wiederholen sich nicht von selbst.</p>'}`, ' id="firmSpecialCard"') : '',
+    change: card(`Veränderung gegenüber ${esc(b.prevLabel)}`, `<ol class="fi-big">${big.slice(0, 6).map((r) => `<li><span>${esc(r.label)}</span><b class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</b></li>`).join('') || '<li class="muted">Keine Veränderung.</li>'}</ol>
+      <p class="muted small">Ein Plus kann auch heißen, dass eine Belastung des Vorquartals weggefallen ist. Öffentlich sehen Mitspieler nur Grundgeschäft und Sondereffekte.</p>`, ' id="firmChangeCard"') };
 }
-/** „Kasse im Quartal“ für Finanzen → Kasse & Liquidität: dasselbe Quartal wie die Gewinnbrücke (Auswahl gemeinsam) */
+/** „Kasse im Quartal“ (Seite „Kasse & Finanzierung“): dasselbe Quartal wie die Gewinnbrücke (Auswahl gemeinsam) */
 export function cashQuarterHtml(f) {
   const list = (f.info?.bridge ?? []).filter((x) => x.cash);
   if (!list.length) return '';

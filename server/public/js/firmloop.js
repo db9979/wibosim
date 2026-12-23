@@ -17,7 +17,7 @@ export function loopHtml(f) {
   const cur = c.phases.findIndex((p) => p.id === c.phase);
   const go = c.phase === 'vorstand' && f.isFounder ? ['vorstand', 'Zur Vorstandssitzung'] : c.phase === 'bilanz' ? ['berichte', 'Bilanz ansehen'] : null;
   return `<section class="ck-loop" id="firmLoop" aria-label="Ablauf des Quartals">
-    <div class="ck-loop-t"><h2>${cur >= 0 ? `Schritt ${int(cur + 1)} von ${int(c.phases.length)}: ${esc(c.phases[cur].label)}` : 'Quartal'}</h2><p>${esc(NEXT[c.phase] ?? '')} Quartalszahlen ${inT(c.end - c.day)}.</p></div>
+    <div class="ck-loop-t"><h2>${cur >= 0 ? `Schritt ${int(cur + 1)} von ${int(c.phases.length)}: ${esc(c.phases[cur].label)}` : 'Quartal'}</h2><p><span class="ck-why">${esc(NEXT[c.phase] ?? '')}</span> Quartalszahlen ${inT(c.end - c.day)}.</p></div>
     <ol class="ck-steps">${c.phases.map((p, i) => `<li class="${i === cur ? 'now' : p.done || i < cur ? 'done' : ''}"${i === cur ? ' aria-current="step"' : ''}><i aria-hidden="true"></i><span>${esc(p.label)}${p.grade ? ` <b class="fq-grade sm ${GRADE_CLS(p.grade)}">${esc(p.grade)}</b>` : ''}</span></li>`).join('')}</ol>
     ${go ? `<button type="button" class="btn small ghost" data-act="firmGo" data-area="${go[0]}">${go[1]}</button>` : ''}</section>`;
 }

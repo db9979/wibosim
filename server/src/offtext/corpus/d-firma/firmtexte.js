@@ -494,7 +494,7 @@ export const FIRMTEXTE = {
       ],
       schluss: [
         '[Wie sich {produkt} schlägt|Was {produkt} bringt|Ob {produkt} überzeugt], [zeigen die nächsten Quartalsberichte|entscheiden {kunden}|wird sich im Absatz zeigen][ – eine Prognose geben wir nicht|].',
-        '[Den Lebenszyklus|Anlauf, Reife und Pflege] [von {produkt}|des neuen Produkts] [verfolgt der Vorstand unter „Produkte & Projekte“|zeigt die Firma im Bereich Produkte][ – im Anlauf wirkt es erst teilweise|].',
+        '[Den Lebenszyklus|Anlauf, Reife und Pflege] [von {produkt}|des neuen Produkts] [verfolgt der Vorstand unter „Produkte“|zeigt die Firma im Bereich Produkte][ – im Anlauf wirkt es erst teilweise|].',
         '[Die Teams {ort}|Das Projektteam|Die Entwicklung] [freuen sich auf die ersten Rückmeldungen|haben lange darauf hingearbeitet|sind stolz auf den Start][ – jetzt sind {kunden} am Zug|].',
       ],
     },

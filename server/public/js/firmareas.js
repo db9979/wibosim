@@ -1,6 +1,6 @@
-// Meine Firma: Aufteilung in sechs Bereiche mit Unterreitern (Paket 2 „Sechs Bereiche“). Rein und ohne DOM, damit
-// die Tests sie laden können. Alte Adressen (Posteingang, Lesezeichen, Kalender, Hilfe, Server-Meldungen) bleiben über
-// ALIAS gültig; ein Alias kann auf einen Abschnitt in einem zusammengelegten Unterreiter zeigen („…#abschnitt“).
+// Meine Firma: Aufteilung in sechs Bereiche mit zusammen 13 Seiten. Rein und ohne DOM, damit die Tests sie laden können.
+// Alte Adressen (Posteingang, Lesezeichen, Kalender, Hilfe, Server-Meldungen) bleiben über ALIAS gültig; ein Alias kann auf
+// einen Abschnitt einer Seite zeigen („…#abschnitt“), der beim Ansprung aufgeklappt wird.
 
 /** Bereiche: [Schlüssel, Beschriftung] */
 export const AREAS = [
@@ -12,41 +12,48 @@ export const AREAS = [
   ['berichte', 'Wachstum & Berichte'],
 ];
 
-/** Unterreiter je Bereich; der erste ist der Einstieg (immer sichtbar) */
+/** Unterreiter je Bereich; der erste ist der Einstieg (immer sichtbar). Mit dem Cockpit höchstens 13 Seiten. */
 export const SUBS = {
-  vorstand: [['sitzung', 'Sitzung'], ['aufsicht', 'Aufsicht & Inhaber'], ['verantwortung', 'Verantwortung'], ['hv', 'Hauptversammlung'], ['kapitalmarkt', 'Kapitalmarkt']],
-  geschaeft: [['produkte', 'Produkte & Projekte'], ['kunden', 'Kunden & Vertrieb'], ['einkauf', 'Einkauf & Lager'], ['lage', 'Lage & Krisen'], ['partner', 'Partner & Rechte']],
-  personal: [['belegschaft', 'Belegschaft'], ['fuehrung', 'Führung'], ['tarif', 'Tarif & Betriebsrat']],
-  finanzen: [['kasse', 'Kasse & Liquidität'], ['ergebnis', 'Ergebnis'], ['bilanz', 'Bilanz & Kapitalfluss'], ['finanzierung', 'Finanzierung']],
-  berichte: [['quartale', 'Berichte'], ['verlauf', 'Note & Verlauf'], ['wachstum', 'Wachstum'], ['ausland', 'Ausland & Töchter'], ['chronik', 'Chronik']],
+  vorstand: [['sitzung', 'Sitzung & Hauptversammlung'], ['aufsicht', 'Aufsicht & Kapitalmarkt']],
+  geschaeft: [['produkte', 'Produkte'], ['kunden', 'Kunden'], ['einkauf', 'Einkauf & Lager'], ['lage', 'Lage & Partner']],
+  personal: [['belegschaft', 'Team'], ['fuehrung', 'Führung']],
+  finanzen: [['kasse', 'Kasse & Finanzierung'], ['ergebnis', 'Ergebnis & Bilanz']],
+  berichte: [['quartale', 'Berichte & Chronik'], ['wachstum', 'Wachstum & Ausland']],
 };
 
-/** Alte Schlüssel (9 Bereiche, Reiter vor Paket 2) und Kurzformen: Ziel „bereich[/unterreiter][#abschnitt]“ */
+/** Alte Schlüssel und Pfade (9 Bereiche vor Paket 2, 23 Unterseiten bis 0.260.0) und Kurzformen: Ziel
+ *  „bereich[/unterreiter][#abschnitt]“; der Abschnitt ist eine Klappe oder Überschrift der Seite (id fsec-…) */
 export const ALIAS = {
+  // Unterseiten bis 0.260.0, die in eine andere Seite gezogen sind
+  'vorstand/hv': 'vorstand/sitzung#hv', 'vorstand/kapitalmarkt': 'vorstand/aufsicht#kapitalmarkt', 'vorstand/verantwortung': 'vorstand/aufsicht#verantwortung',
+  'geschaeft/partner': 'geschaeft/lage#partner', 'personal/tarif': 'personal/belegschaft#tarif',
+  'finanzen/bilanz': 'finanzen/ergebnis#bilanz', 'finanzen/finanzierung': 'finanzen/kasse#finanzierung',
+  'berichte/verlauf': 'berichte/quartale#note', 'berichte/chronik': 'berichte/quartale#chronik', 'berichte/ausland': 'berichte/wachstum#ausland',
   // frühere Bereiche
-  kapitalmarkt: 'vorstand/kapitalmarkt', boerse: 'vorstand/kapitalmarkt', adhoc: 'vorstand/kapitalmarkt', analysten: 'vorstand/kapitalmarkt',
-  hv: 'vorstand/hv', hauptversammlung: 'vorstand/hv', aufsichtsrat: 'vorstand/aufsicht', steckbrief: 'vorstand/aufsicht', inhaber: 'vorstand/aufsicht',
-  team: 'personal', fuehrung: 'personal/fuehrung', gehaelter: 'personal/fuehrung', bewerbungen: 'personal/fuehrung', standorte: 'personal/belegschaft',
-  geld: 'finanzen', finanz: 'finanzen', kasse: 'finanzen/kasse', liquiditaet: 'finanzen/kasse', kapitalbindung: 'finanzen/kasse#kapitalbindung',
-  tageszahlen: 'finanzen/ergebnis', guv: 'finanzen/ergebnis', bilanz: 'finanzen/bilanz', kapitalfluss: 'finanzen/bilanz',
-  zukaeufe: 'finanzen/finanzierung#zukaeufe', absicherung: 'finanzen/finanzierung', anleihen: 'finanzen/finanzierung', foerderung: 'finanzen/finanzierung',
+  kapitalmarkt: 'vorstand/kapitalmarkt', boerse: 'vorstand/kapitalmarkt', adhoc: 'vorstand/aufsicht#adhoc', analysten: 'vorstand/aufsicht#analysten',
+  hv: 'vorstand/hv', hauptversammlung: 'vorstand/hv', aufsichtsrat: 'vorstand/aufsicht#aufsichtsrat', steckbrief: 'vorstand/aufsicht#steckbrief', inhaber: 'vorstand/aufsicht#steckbrief',
+  boersengang: 'vorstand/sitzung#boersengang', lobby: 'vorstand/sitzung#lobby', telefonkonferenz: 'vorstand/aufsicht#telefonkonferenz', eigengeschaefte: 'vorstand/aufsicht#eigengeschaefte',
+  team: 'personal', fuehrung: 'personal/fuehrung', gehaelter: 'personal/fuehrung#gehaelter', bewerbungen: 'personal/fuehrung#bewerbungen', standorte: 'personal/belegschaft#standorte',
+  geld: 'finanzen', finanz: 'finanzen', kasse: 'finanzen/kasse', liquiditaet: 'finanzen/kasse#liquiditaet', kapitalbindung: 'finanzen/kasse#kapitalbindung',
+  tageszahlen: 'finanzen/ergebnis#tageszahlen', guv: 'finanzen/ergebnis#guv', bilanz: 'finanzen/bilanz', kapitalfluss: 'finanzen/ergebnis#kapitalfluss',
+  zukaeufe: 'finanzen/kasse#zukaeufe', absicherung: 'finanzen/kasse#absicherung', anleihen: 'finanzen/kasse#anleihen', foerderung: 'finanzen/kasse#foerderung', bank: 'finanzen/kasse#bank',
   strategie: 'berichte/wachstum', chronik: 'berichte/chronik', note: 'berichte/verlauf',
-  // frühere Unterreiter von „Geschäft“ (10 → 5)
+  // frühere Unterreiter von „Geschäft“
   projekte: 'geschaeft/produkte#projekte', 'geschaeft/projekte': 'geschaeft/produkte#projekte', produkte: 'geschaeft/produkte',
-  marke: 'geschaeft/kunden#marke', 'geschaeft/marke': 'geschaeft/kunden#marke', investorentag: 'geschaeft/kunden#marke',
-  vertrieb: 'geschaeft/kunden#vertrieb', 'geschaeft/vertrieb': 'geschaeft/kunden#vertrieb', forderungen: 'geschaeft/kunden#vertrieb', kunden: 'geschaeft/kunden',
+  marke: 'geschaeft/kunden#marke', 'geschaeft/marke': 'geschaeft/kunden#marke', investorentag: 'geschaeft/kunden#investorentag', presse: 'geschaeft/kunden#presse',
+  vertrieb: 'geschaeft/kunden#vertrieb', 'geschaeft/vertrieb': 'geschaeft/kunden#vertrieb', forderungen: 'geschaeft/kunden#forderungen', kunden: 'geschaeft/kunden', grosskunden: 'geschaeft/kunden#grosskunden',
   einkauf: 'geschaeft/einkauf', lieferkette: 'geschaeft/einkauf',
   logistik: 'geschaeft/einkauf#logistik', 'geschaeft/logistik': 'geschaeft/einkauf#logistik', lager: 'geschaeft/einkauf#logistik',
-  lage: 'geschaeft/lage', krise: 'geschaeft/lage', partner: 'geschaeft/partner',
-  patente: 'geschaeft/partner#patente', 'geschaeft/patente': 'geschaeft/partner#patente',
+  lage: 'geschaeft/lage', krise: 'geschaeft/lage', energie: 'geschaeft/lage#energie', staatsauftraege: 'geschaeft/lage#staatsauftraege', partner: 'geschaeft/partner', mentoring: 'geschaeft/lage#mentoring',
+  patente: 'geschaeft/produkte#patente', 'geschaeft/patente': 'geschaeft/produkte#patente',
   // frühere Unterreiter von „Strategie“
   verantwortung: 'vorstand/verantwortung', 'strategie/verantwortung': 'vorstand/verantwortung',
-  tarif: 'personal/tarif', 'strategie/tarif': 'personal/tarif', tarifrunde: 'personal/tarif', betriebsrat: 'personal/tarif',
+  tarif: 'personal/tarif', 'strategie/tarif': 'personal/tarif', tarifrunde: 'personal/tarif', betriebsrat: 'personal/belegschaft#betriebsrat',
   ausland: 'berichte/ausland', 'strategie/ausland': 'berichte/ausland',
-  toechter: 'berichte/ausland#toechter', 'strategie/toechter': 'berichte/ausland#toechter',
+  toechter: 'berichte/wachstum#toechter', 'strategie/toechter': 'berichte/wachstum#toechter',
   wachstum: 'berichte/wachstum', 'strategie/wachstum': 'berichte/wachstum',
   // Kurzformen der neuen Pfade
-  cockpit: 'uebersicht', uebersicht: 'uebersicht', sitzung: 'vorstand/sitzung', belegschaft: 'personal/belegschaft', ergebnis: 'finanzen/ergebnis',
+  cockpit: 'uebersicht', uebersicht: 'uebersicht', sitzung: 'vorstand/sitzung', aufsicht: 'vorstand/aufsicht', belegschaft: 'personal/belegschaft', ergebnis: 'finanzen/ergebnis',
   finanzierung: 'finanzen/finanzierung', quartale: 'berichte/quartale', verlauf: 'berichte/verlauf',
 };
 
@@ -97,18 +104,7 @@ export function areaPath(t) {
 export function visibleAreas(f) {
   return AREAS.filter(([k]) => (f?.ctl ? true : ['uebersicht', 'vorstand', 'finanzen', 'berichte'].includes(k)));
 }
-/** Welche Unterreiter ein Bereich für diese Firma zeigt */
+/** Welche Unterreiter ein Bereich für diese Firma zeigt (Wachstum erst mit der Steuerung) */
 export function visibleSubs(f, area) {
-  const listed = f?.status === 'listed', ctl = !!f?.ctl;
-  const ok = {
-    'vorstand/verantwortung': ctl && !!f?.plus,
-    'vorstand/hv': listed,
-    'vorstand/kapitalmarkt': listed,
-    'personal/tarif': ctl && !!f?.plus,
-    'finanzen/bilanz': !!f?.acc,
-    'berichte/wachstum': ctl,
-    'berichte/ausland': ctl && !!f?.plus,
-    'berichte/chronik': ctl,
-  };
-  return (SUBS[area] ?? []).filter(([k]) => ok[`${area}/${k}`] ?? true);
+  return (SUBS[area] ?? []).filter(([k]) => `${area}/${k}` !== 'berichte/wachstum' || !!f?.ctl);
 }

@@ -18,7 +18,7 @@ export function legacyBadge(f) {
 }
 
 // ================================================================ Bereich „Chronik“
-function tradHtml(f, x) {
+export function tradHtml(f, x) {
   const t = x.trad, e = t.effects;
   const eff = e ? [
     e.kdPp > 0 ? `Zinsvorteil für neue Kredite: <b class="up">−${num(e.kdPp, 2)} Pp.</b>` : 'Zinsvorteil: noch keiner',
@@ -31,7 +31,7 @@ function tradHtml(f, x) {
     <ul class="small">${eff}</ul>
     ${help('Jede überstandene Saison zählt. Ränge: im ersten Jahr, Etabliert (2), Traditionshaus (ab 3), Institution (ab 6). Die Wirkung ist klein und gedeckelt: ein Abschlag auf den Zins neuer Schulden, etwas treuere Großkunden und etwas günstigere Bewerber; eine Institution zieht zusätzlich stärkere Bewerber an. Gekaufte Firmen behalten ihr Alter.')}`);
 }
-function divHtml(f, x) {
+export function divHtml(f, x) {
   const r = x.rules;
   if (!r.divOn) return '';
   const list = x.divs.length ? `<ul class="small plain">${x.divs.map((d) => `<li>Saison ${int(d.season)}: ${dep(d.total, 2)} – ${d.void ? `<span class="down">entfallen (${esc(d.void === 'insolvenz' ? 'Insolvenz' : 'Firma beendet')})</span>, gezahlt ${dep(d.paid, 2)}` : d.next == null ? 'vollständig gezahlt' : `Rate ${int(d.k)} von ${int(d.n)} gezahlt, nächste ${esc(dayLbl(d.next, { year: false }))}`}</li>`).join('')}</ul>` : '<p class="muted small">Noch keine Gründerdividende – sie kommt mit dem nächsten Saisonwechsel.</p>';
@@ -39,7 +39,7 @@ function divHtml(f, x) {
   return card('flgDiv', 'Gründerdividende', `${est}${list}
     ${help(`Wer zum Saisonende Gründer- oder Vorstandsanteile hält, bekommt in der neuen Saison einen Betrag ins Depot: Standard ${num(r.divPct, 1)} % der eingezahlten Einlage der Gründergruppe (bei euch ${dep(r.paid ?? 0, 0)}), je nach Gewinn, Wertentwicklung und Platz in der Unternehmer-Rangliste das 0,6- bis 1,8-Fache, höchstens ${num(r.divMax, 1)} % des Startkapitals je Firma; aufgeteilt nach Einlage. Wer Anteile ohne Einlage übernommen hat (Nachfolge), bekommt keinen Anteil. Ausgezahlt in ${int(r.rates)} Raten im Abstand von ${int(r.every)} Handelstagen, gebucht als Dividende (Abgeltungsteuer wie im Depot). Insolvente oder verkaufte Firmen zahlen nichts.`)}`);
 }
-function saleHtml(f, x) {
+export function saleHtml(f, x) {
   const r = x.rules, w = x.window;
   if (!r.saleOn) return '';
   const founder = f.isFounder;
@@ -76,14 +76,13 @@ function seasonCard(e, cur = false) {
     ${e.review?.text && !cur ? `<blockquote class="small flg-review">${esc(e.review.text)}${e.review.by === 'vorlage' ? '' : ' <small class="muted">(formuliert)</small>'}</blockquote>` : ''}
   </div></article>`;
 }
-/** Bereich „Chronik“: Tradition, Gründerdividende, Nachfolge, Saisonkarten */
-export function legacyAreaHtml(f) {
+/** Saisonchronik (Seite „Berichte & Chronik“): laufende Saison und je Saisonwechsel eine Karte */
+export function chronHtml(f) {
   const x = f.legacy;
-  if (!x) return '<p class="muted">Die Chronik ist derzeit abgeschaltet.</p>';
+  if (!x) return '';
   const cur = x.cur ? seasonCard({ n: x.cur.n, from: x.cur.from, to: { value: f.listedInfo?.mcap ?? f.balance?.equity ?? null, px: f.listedInfo?.last ?? f.valuation?.bps ?? null }, listed: f.status === 'listed', rank: x.est?.rank ?? null, of: f.rank?.of ?? 0, trad: 'laufende Saison' }, true) : '';
   const list = x.chron.length ? x.chron.map((e) => seasonCard(e)).join('') : '<p class="muted small">Der erste Eintrag entsteht beim nächsten Saisonwechsel: Wert zu Beginn und am Ende, Rang, bestes und schwächstes Quartal, Meilensteine, Krisen – und ein Rückblick „Was aus deiner Firma wurde“.</p>';
-  return `<div class="grid2">${tradHtml(f, x)}${saleHtml(f, x)}${divHtml(f, x)}</div>
-    <section class="flg-chron" id="flgChron" aria-labelledby="flgChronH"><h2 class="card-h" id="flgChronH">Saisonchronik</h2>${cur}${list}</section>`;
+  return `<section class="flg-chron" id="flgChron"><h2 class="card-h">Saisonchronik</h2>${cur}${list}</section>`;
 }
 
 // ================================================================ öffentliches Firmenporträt

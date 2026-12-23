@@ -27,10 +27,11 @@ export function p1TilesHtml(f) {
     ${cl ? t('geschaeft/kunden', 'Großkunden', int(cl.list.length), renew ? `${int(renew)} zu verlängern` : cl.cluster ? `Klumpenrisiko ${pc(cl.top)}` : `größter ${pc(cl.top)} des Umsatzes`, renew || cl.cluster ? 'alert' : '') : ''}`;
 }
 
-// ================================================================ Geschäft → Patente
-export function patentsTabHtml(f) {
+// ================================================================ Geschäft → Produkte: Patente
+/** Patente (list) und was dazu ansteht (deals: Angebote, Streit, Lizenzen) */
+export function patentParts(f) {
   const x = f.p1?.ip;
-  if (!x) return card('firmPatents', 'Patente &amp; Lizenzen', '<p class="muted small">Patente sind derzeit abgeschaltet.</p>');
+  if (!x) return { list: card('firmPatents', 'Patente &amp; Lizenzen', '<p class="muted small">Patente sind derzeit abgeschaltet.</p>') };
   const partners = x.partners ?? [];
   const pOpts = partners.map((q) => [q.symbol, `${q.name} (${q.symbol})`]);
   const list = x.list.length ? `<ul class="p1-list plain">${x.list.map((p) => `<li class="p1-item" id="p1pat-${esc(p.id)}">
@@ -52,14 +53,15 @@ export function patentsTabHtml(f) {
         <p class="row-actions"><button type="button" class="btn" data-act="p1Ip" data-op="settle" data-suit="${esc(c.id)}"${dis(f)}>Vergleich zahlen</button><button type="button" class="btn ghost" data-act="p1Ip" data-op="court" data-suit="${esc(c.id)}"${dis(f)}>Vor Gericht</button></p>` : ''}</li>`).join('')}</ul>` : '';
   const inLic = x.inLic.length ? `<h3 class="small">Lizenzen, die ihr nutzt</h3><ul class="p1-list plain">${x.inLic.map((l) => `<li class="p1-item"><div class="p1-row"><b>${esc(l.name)}</b><span class="muted small">von ${esc(l.fromName)}</span></div><p class="small">Gebühr etwa ${kEur(l.fee, { sign: false, d: 2 })}, noch ${int(l.left)} Q. · Nutzen ${kEur(l.gain)} · bisher bezahlt ${mio(l.paid)} <button type="button" class="btn ghost small" data-act="p1Ip" data-op="lic-end" data-lic="${esc(l.id)}"${dis(f)}>Kündigen</button></p></li>`).join('')}</ul>` : '';
   const hist = x.hist.length ? `<h3 class="small">Verlauf</h3><ul class="small firm-dec">${x.hist.map((h) => `<li><span class="muted">${esc(dayLbl(h.day, { year: false }))}</span> ${esc(h.name)}: ${esc(h.how)}</li>`).join('')}</ul>` : '';
-  return `<div class="grid2">${card('firmPatents', `Patente &amp; Lizenzen <small class="muted">${int(x.list.length)} / ${int(x.maxPat)}</small>`, `${list}${help(`Ein Patent bringt bei Eigennutzung etwa ${levelE() ? `${mio(x.own * levelE())} je Quartal` : `${num(x.own * 100, 1)} % des Gewinns`} × Stärke (${num(x.own * 100, 1)} % des Quartalsgewinns). Lizenznehmer bekommen etwa ${num(x.licGain * 100, 0)} % ihres Quartalsgewinns × Stärke und zahlen je Quartal einen Anteil ihres Quartalsgewinns – höchstens ${int(x.feeMax)} % und höchstens 80 % ihres Nutzens. Keine Lizenzen, Verkäufe oder Klagen zwischen Firmen mit gemeinsamen Inhabern, Freunden oder Clan-Mitgliedern; keine Unterlizenzen; ein gekauftes Patent erst nach zwei Quartalen weiterverkaufen.`)}`)}
-    ${offers || suits || inLic || hist ? card('firmPatentDeals', 'Angebote, Streit und Lizenzen', `${offers}${suits}${inLic}${hist}`) : ''}</div>`;
+  return { list: card('firmPatents', `Patente &amp; Lizenzen <small class="muted">${int(x.list.length)} / ${int(x.maxPat)}</small>`, `${list}${help(`Ein Patent bringt bei Eigennutzung etwa ${levelE() ? `${mio(x.own * levelE())} je Quartal` : `${num(x.own * 100, 1)} % des Gewinns`} × Stärke (${num(x.own * 100, 1)} % des Quartalsgewinns). Lizenznehmer bekommen etwa ${num(x.licGain * 100, 0)} % ihres Quartalsgewinns × Stärke und zahlen je Quartal einen Anteil ihres Quartalsgewinns – höchstens ${int(x.feeMax)} % und höchstens 80 % ihres Nutzens. Keine Lizenzen, Verkäufe oder Klagen zwischen Firmen mit gemeinsamen Inhabern, Freunden oder Clan-Mitgliedern; keine Unterlizenzen; ein gekauftes Patent erst nach zwei Quartalen weiterverkaufen.`)}`),
+    deals: offers || suits || inLic || hist ? card('firmPatentDeals', 'Angebote, Streit und Lizenzen', `${offers}${suits}${inLic}${hist}`) : '' };
 }
 
-// ================================================================ Geschäft → Großkunden
-export function clientsTabHtml(f) {
+// ================================================================ Geschäft → Kunden: Großkunden
+/** Großkunden (list, mit offenen Verlängerungen) und zuletzt gewonnene und verlorene Kunden (moves) */
+export function clientParts(f) {
   const x = f.p1?.clients;
-  if (!x) return card('firmClients', 'Großkunden', '<p class="muted small">Großkunden sind derzeit abgeschaltet.</p>');
+  if (!x) return { list: card('firmClients', 'Großkunden', '<p class="muted small">Großkunden sind derzeit abgeschaltet.</p>') };
   const rows = x.list.map((c) => {
     const [st, cls] = SAT(c.sat);
     const r = c.renew;
@@ -70,8 +72,8 @@ export function clientsTabHtml(f) {
   }).join('');
   const cluster = x.cluster ? `<p class="note small down" role="note"><b>Klumpenrisiko:</b> Der größte Kunde steht für ${pc(x.top)} des Umsatzes (über ${pc(x.limit)}). Analysten rechnen einen Abschlag von etwa ${num(x.risk * 100, 1)} % ein, bis die Abhängigkeit sinkt.</p>` : '';
   const moves = [...x.won.map((w) => ({ ...w, t: `gewonnen: ${w.name} (${pc(w.share)}, ${w.why})`, up: true })), ...x.lost.map((l) => ({ ...l, t: `verloren: ${l.name} (${pc(l.share)}) – ${l.how}`, up: false }))].sort((a, b) => b.day - a.day).slice(0, 6);
-  return `<div class="${x.list.some((c) => c.renew) ? 'fo-wide' : 'grid2'}">${card('firmClients', `Großkunden <small class="muted">${x.revQ ? `${mio(x.total * x.revQ)} je Quartal, ` : ''}${pc(x.total)} des Umsatzes</small>`, `${cluster}<ul class="p1-list plain">${rows}</ul>${help(`Zufriedenheit folgt Marke, Stimmung der Belegschaft, Preisstrategie, Krisen, Preissenkungen und neuen Produkten. Läuft ein Vertrag aus, entscheidest du binnen weniger Handelstage (sonst „halten“). Ein verlorener Kunde kostet etwa ${num(x.lossK * 100, 0)} % seines Umsatzanteils als Gewinn (bei jedem Kunden oben in € genannt) – bei notierten Firmen ist das bis zur Ad-hoc-Meldung Insiderinformation. Neukunden kommen über gewonnene Ausschreibungen, Marke und Vertrieb.`)}`)}
-    ${moves.length ? card('firmClientMoves', 'Kunden gewonnen und verloren', `<ul class="small firm-dec">${moves.map((m) => `<li><span class="muted">${esc(dayLbl(m.day, { year: false }))}</span> <span class="${m.up ? 'up' : 'down'}">${esc(m.t)}</span></li>`).join('')}</ul>`) : ''}</div>`;
+  return { list: card('firmClients', `Großkunden <small class="muted">${x.revQ ? `${mio(x.total * x.revQ)} je Quartal, ` : ''}${pc(x.total)} des Umsatzes</small>`, `${cluster}<ul class="p1-list plain">${rows}</ul>${help(`Zufriedenheit folgt Marke, Stimmung der Belegschaft, Preisstrategie, Krisen, Preissenkungen und neuen Produkten. Läuft ein Vertrag aus, entscheidest du binnen weniger Handelstage (sonst „halten“). Ein verlorener Kunde kostet etwa ${num(x.lossK * 100, 0)} % seines Umsatzanteils als Gewinn (bei jedem Kunden oben in € genannt) – bei notierten Firmen ist das bis zur Ad-hoc-Meldung Insiderinformation. Neukunden kommen über gewonnene Ausschreibungen, Marke und Vertrieb.`)}`),
+    moves: moves.length ? card('firmClientMoves', 'Kunden gewonnen und verloren', `<ul class="small firm-dec">${moves.map((m) => `<li><span class="muted">${esc(dayLbl(m.day, { year: false }))}</span> <span class="${m.up ? 'up' : 'down'}">${esc(m.t)}</span></li>`).join('')}</ul>`) : '' };
 }
 
 // ================================================================ Kapitalmarkt → Telefonkonferenz, Aktionärsanträge

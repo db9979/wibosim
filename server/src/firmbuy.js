@@ -148,7 +148,7 @@ export function buy(F, p, o = {}) {
   if (x.kind === 'startup') {
     pf.buy = { ...base, status: 'angebot', due: g.day + R.BUY.days };
     x.q.buyIn = { id: base.id, from: pf.id, fromName: pf.name, symbol: pf.symbol, prem, price, total: base.total, fair: base.fair, due: pf.buy.due, day: g.day };
-    F.tell(x.q, `Kaufangebot von ${pf.name}`, `${pf.name} bietet ${mio(total)} für die ganze Firma (${fmt(price)} € je Aktie, ${pctS(prem)} über dem fairen Wert). Antwort bis Handelstag ${pf.buy.due} unter „Meine Firma“ → Zukäufe.`);
+    F.tell(x.q, `Kaufangebot von ${pf.name}`, `${pf.name} bietet ${mio(total)} für die ganze Firma (${fmt(price)} € je Aktie, ${pctS(prem)} über dem fairen Wert). Antwort bis Handelstag ${pf.buy.due} unter „Finanzen → Kasse & Finanzierung“, Abschnitt „Zukäufe“.`);
   } else {
     const days = Math.max(2, Math.round((F.cfg.quarterDays ?? 21) * 0.4));
     const t = x.stock;
@@ -333,7 +333,7 @@ function integrate(F, pf, s, x) {
   // Börsenzeitung: das Sprachmodell formuliert den Artikel aus den veröffentlichten Fakten nach (Wirkung wie bisher)
   try { A.paper(F, pf, 'zukauf', { headline: t, ziel: x.name, preis: mio(x.total), fairerWert: mio(x.fair), integration: mio(integ) }, bn); } catch (e) { console.warn('[firma/ki]', e.message); }
   if (pf.status === 'listed') g.chronicle?.add?.(pf.symbol, { kind: 'takeover', title: `Zukauf: ${x.name}`, text: `Kaufpreis ${mio(x.total)}` });
-  F.tell(pf, `Zukauf vollzogen: ${x.name}`, asSub ? `Kaufpreis ${mio(x.total)} aus Kasse und Kredit. ${x.name} bleibt als Tochter eigenständig (Wachstum & Berichte, Reiter „Ausland & Töchter“); Einbindungskosten ${mio(integ)}.` : `Kaufpreis ${mio(x.total)} aus Kasse und Kredit. Integrationskosten ${mio(integ)}; die Synergien wirken über die nächsten ${R.BUY.synQ} Quartale.`);
+  F.tell(pf, `Zukauf vollzogen: ${x.name}`, asSub ? `Kaufpreis ${mio(x.total)} aus Kasse und Kredit. ${x.name} bleibt als Tochter eigenständig (Wachstum & Berichte, Reiter „Wachstum & Ausland“); Einbindungskosten ${mio(integ)}.` : `Kaufpreis ${mio(x.total)} aus Kasse und Kredit. Integrationskosten ${mio(integ)}; die Synergien wirken über die nächsten ${R.BUY.synQ} Quartale.`);
   F.logDecision(pf, { kind: 'buy', text: `Zukauf vollzogen: ${x.name} (${mio(x.total)})` });
   F.adminNote(`Zukauf vollzogen: ${pf.name} → ${x.name} (${mio(x.total)})`, pf.id);
   try { g.credit?.review?.(s, `Übernahme von ${x.name}`); } catch { /* ohne Bewertung */ }

@@ -1,11 +1,10 @@
-// Meine Firma, Lieferkette Stufe 3 (docs/LIEFERKETTE.md Abschnitt 6): Reiter „Geschäft → Vertrieb“ mit Trichter des
+// Meine Firma, Lieferkette Stufe 3 (docs/LIEFERKETTE.md Abschnitt 6): Seite „Geschäft, Kunden“ mit Trichter des
 // Quartals (Anfragen, Angebote, Abschlüsse), Abweichung gegenüber Plan, Autopilot, offenen Anfragen samt Angeboten und
 // Gegenangeboten (Kundenbrief), Vertriebswegen und Forderungen (offen, Bonität, Absicherung). Die Regeln stehen auf dem
 // Server (firmsales.js, salesrules.js).
 import { esc, int, num, plural } from './util.js';
 import { mio, sMio, ofRev } from './firmfmt.js';
 import { areaDis, areaNote } from './firmroles.js';   // Stufe 4: Zuständigkeiten im Gründerteam
-import { choiceHtml, scChoice } from './firmchoice.js';   // Entscheidung zum Vergleichen
 
 const POSTEN = { menge: 'Menge', rabatt: 'Rabatte', forderungen: 'Zahlungsziele und Ausfälle', ausfall: 'Ausfälle im Stammgeschäft' };
 const LV = ['aus', 'wenig', 'mittel', 'viel'];
@@ -30,14 +29,6 @@ function headHtml(f, sl, sc) {
         <button type="button" class="chip${mode === 'vorschlag' ? ' on' : ''}" data-act="firmScAutoSet" data-area="vertrieb" data-mode="vorschlag" aria-pressed="${mode === 'vorschlag'}"${dis}>Vorschläge</button>
         <button type="button" class="chip${mode === 'ruhe' ? ' on' : ''}" data-act="firmScAutoSet" data-area="vertrieb" data-mode="ruhe" aria-pressed="${mode === 'ruhe'}"${dis}>Ruhe</button></div>
     </div>`;
-}
-/** offene Angebote und Gegenangebote: Empfehlung vorausgewählt, Frist */
-function decHtml(f, sl, sc) {
-  const list = decOf(sc);
-  if (!list.length) return `<p class="small muted">Keine offene Anfrage. Im Mittel kommen ${num(sl.leadsQ, 1)} Anfragen je Quartal herein; höchstens ${int(sl.dealMax)} stehen gleichzeitig zur Entscheidung, die übrigen nimmt der Autopilot.</p>`;
-  return `<ul class="sc-decs">${list.map((d, i) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)}</span>
-      ${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}
-      ${choiceHtml(scChoice(f, d), { lead: i === 0 })}</li>`).join('')}</ul>`;
 }
 /** Pipeline: offene Anfragen und die letzten Ergebnisse */
 function pipeHtml(sl) {
@@ -70,35 +61,30 @@ function arHtml(f, sl) {
   };
   const items = (ar.items ?? []).map((it) => `<li><span><b>${esc(it.name)}</b> <small class="muted">${int(it.t)} T.${it.rating ? ` · Bonität ${esc(it.rating)}` : ''} · fällig Tag ${int(it.due)}</small></span><span>${mio(it.amt)}</span></li>`).join('');
   return `<p class="small">Offene Forderungen aus einzelnen Abschlüssen: <b>${mio(ar.open)}</b> (${int(ar.n)})${ar.late ? ` · <b class="down">${int(ar.late)} überfällig</b>` : ''} · Forderungen aus dem Stammgeschäft (Ausfallrisiko) ${mio(ar.pool)}</p>
-    <p class="small muted">Das ist der Teil der Forderungen, den der Vertrieb einzeln führt. Alle Forderungen der Firma zusammen (Stammgeschäft eingerechnet) stehen unter „Logistik → Kapitalbindung“.</p>
+    <p class="small muted">Das ist der Teil der Forderungen, den der Vertrieb einzeln führt. Alle Forderungen der Firma zusammen (Stammgeschäft eingerechnet) stehen unter <button type="button" class="link-btn" data-act="firmGo" data-area="kapitalbindung">Finanzen, Kapitalbindung</button>.</p>
     ${items ? `<details class="sc-offers"><summary class="small">Größte offene Posten</summary><ul>${items}</ul></details>` : ''}
     <div class="sc-chips" role="group" aria-label="Absicherung der Forderungen">${Object.entries(ar.modes).map(([k, l]) => `<button type="button" class="chip${k === sel ? ' on' : ''}" data-act="firmScSales" data-op="ar" data-mode="${esc(k)}" data-label="${esc(l)}" data-note="${esc(NOTE[k] ?? '')}" aria-pressed="${k === sel}"${dis}>${esc(l)}</button>`).join('')}</div>
     <p class="small muted">${esc(NOTE[sel] ?? '')}${ar.next ? ' Gilt ab dem nächsten Quartalsbericht.' : ''}</p>`;
 }
-/** Reiter „Vertrieb“ (Stufe 3) */
-export function vertriebTabHtml(f) {
+/** Seite „Kunden“, Teil Vertrieb (Stufe 3): Karten für das Quartal, Wege, Forderungen und die Erklärung */
+export function vertriebParts(f) {
   const sc = f.depth?.sc;
   const sl = sc?.sl;
-  if (!sl) return '<div class="card"><h2 class="card-h">Vertrieb</h2><div class="body"><p class="small muted">Der Vertrieb der Lieferkette ist derzeit nicht aktiv.</p></div></div>';
-  const open = decOf(sc).length;
+  if (!sl) return null;
   const cyc = sl.cyc >= 0.15 ? 'Die Branche läuft besser als üblich – Abschlüsse fallen größer aus.' : sl.cyc <= -0.15 ? 'Die Branche läuft schwächer als üblich – Abschlüsse fallen kleiner aus.' : '';
   const war = sl.war < 0 ? 'Euer Preiskampf läuft: Kunden brauchen weniger Rabatt.' : sl.war > 0 ? 'Ein Wettbewerber führt einen Preiskampf: Kunden verlangen mehr Rabatt.' : '';
-  return `<div class="card sc-buy" id="firmScSales"><h2 class="card-h">Vertrieb <span class="muted small">${open ? `${int(open)} ${plural(open, 'Anfrage', 'Anfragen')} offen` : `${int(sl.pipe.length)} in Arbeit`}</span></h2><div class="body">
-      ${headHtml(f, sl, sc)}
-      ${cyc || war ? `<p class="small">${esc([cyc, war].filter(Boolean).join(' '))}</p>` : ''}
-      ${decHtml(f, sl, sc)}
-      ${pipeHtml(sl)}
-      <h3 class="h4">Vertriebswege</h3>
-      ${chanHtml(f, sl)}
-      <h3 class="h4">Forderungen</h3>
-      ${arHtml(f, sl)}
-      ${logHtml((sc.log ?? []).filter((l) => l.area === 'vertrieb').slice(0, 10))}
-      ${areaNote(f, 'vertrieb')}
-      <details class="small"><summary>So wirkt der Vertrieb</summary>
+  const open = decOf(sc).length;
+  const c = (id, title, body) => `<div class="card sc-buy" id="${id}"><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
+  return { mode: sc.auto?.vertrieb ?? 'vorschlag',
+    quarter: c('firmScSales', 'Vertrieb im Quartal', `${headHtml(f, sl, sc)}${cyc || war ? `<p class="small">${esc([cyc, war].filter(Boolean).join(' '))}</p>` : ''}
+      ${open ? '' : `<p class="small muted">Keine offene Anfrage. Im Mittel kommen ${num(sl.leadsQ, 1)} Anfragen je Quartal herein; höchstens ${int(sl.dealMax)} stehen gleichzeitig zur Entscheidung, die übrigen nimmt der Autopilot.</p>`}
+      ${pipeHtml(sl)}${logHtml((sc.log ?? []).filter((l) => l.area === 'vertrieb').slice(0, 10))}${areaNote(f, 'vertrieb')}`),
+    ways: c('firmScChan', 'Vertriebswege', chanHtml(f, sl)),
+    ar: c('firmScAr', 'Forderungen', arHtml(f, sl)),
+    help: `<h3 class="h4">So wirkt der Vertrieb</h3>
         <p><b>Anfragen</b> kommen über das Quartal herein – von Großkunden, Neukunden, Händlern und aus dem Ausland. Was der Kunde an Rabatt und Zahlungsziel braucht, bleibt verdeckt; die Chance je Angebot ist über alle möglichen Bedarfe geschätzt${sl.vp ? ', der Vertriebsvorstand schätzt den Bedarf genauer' : ''}. Passt ein Angebot fast, macht der Kunde ein <b>Gegenangebot</b>.</p>
         <p><b>Plan:</b> Das Gewinnniveau enthält die erwarteten Abschlüsse unter der Empfehlung. Mehr Rabatt gewinnt öfter, kostet aber Marge; ein hartes Angebot verliert mehr Anfragen und verstimmt Großkunden. Die Abweichung geht mit dem Bericht in die Kasse. Ein gewonnener möglicher Großkunde wird Großkunde.</p>
-        <p><b>Wege und Forderungen:</b> Händler zahlen schneller, nehmen aber Marge; online gibt es keine Zwischenhändler, dafür Retouren und teuren Versand. Längere Zahlungsziele binden Kapital und fallen öfter aus. Umstellungen gelten ab dem nächsten Bericht – ein Stichtag lässt sich nicht schönen.</p></details>
-    </div></div>`;
+        <p><b>Wege und Forderungen:</b> Händler zahlen schneller, nehmen aber Marge; online gibt es keine Zwischenhändler, dafür Retouren und teuren Versand. Längere Zahlungsziele binden Kapital und fallen öfter aus. Umstellungen gelten ab dem nächsten Bericht – ein Stichtag lässt sich nicht schönen.</p>` };
 }
 function logHtml(list) {
   return list.length ? `<details><summary class="small">Protokoll des Vertriebs (${int(list.length)})</summary><ul class="small firm-dec">${list.map((l) => `<li>Tag ${int(l.day)}: ${esc(l.text)}</li>`).join('')}</ul></details>` : '';

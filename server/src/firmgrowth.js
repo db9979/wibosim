@@ -412,7 +412,7 @@ function announce(F) {
   for (const pf of F.active()) {
     if (!live(pf) || F.g.players.get(pf.owner)?.rival) continue;
     const f = fit(pf, t);
-    F.tell(pf, `Nächstes Saisonthema: ${t.title}`, `${t.text} ${f >= 1 ? 'Eure Branche passt – Rückenwind ab der neuen Saison.' : f > 0 ? 'Euer Branchenschwerpunkt passt – etwas Rückenwind ab der neuen Saison.' : 'Eure Branche gehört nicht dazu. Den Branchenschwerpunkt (Strategie → Wachstum) könnt ihr einmal je Saison umstellen.'}`);
+    F.tell(pf, `Nächstes Saisonthema: ${t.title}`, `${t.text} ${f >= 1 ? 'Eure Branche passt – Rückenwind ab der neuen Saison.' : f > 0 ? 'Euer Branchenschwerpunkt passt – etwas Rückenwind ab der neuen Saison.' : 'Eure Branche gehört nicht dazu. Den Branchenschwerpunkt (Wachstum & Berichte → Wachstum & Ausland) könnt ihr einmal je Saison umstellen.'}`);
   }
   F.touch();
 }
@@ -625,7 +625,7 @@ export function longView(F, pf, s) {
   });
   return { list, max: longMax(F, pf), done: x.done.slice(0, 6).map((y) => ({ name: y.name, status: y.status, eff: y.eff ?? null, endDay: y.endDay ?? null, spent: y.spent })), k: x.k, g: x.g, capK: capK(F) };
 }
-/** vertrauliche Ansicht „Strategie → Wachstum“ */
+/** vertrauliche Ansicht „Wachstum & Berichte → Wachstum & Ausland“ */
 export function view(F, pf, p) {
   if (!C.on(F) || !live(pf)) return null;
   const s = F.stockOf(pf);

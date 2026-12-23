@@ -122,7 +122,7 @@ export function openTender(F, sector = null) {
   const t = { id: uid(3), sector, title: R.TENDERS[sec] ?? 'Öffentlicher Auftrag', sector: sec, volume, day: g.day, due: g.day + Math.max(1, Math.round(F.cfg.firmCrisisDays ?? 3)), bids: ai, status: 'open' };
   T.open.push(t);
   news(F, `${BUY} schreibt aus: „${t.title}“ (${SECTORS[sec]?.name ?? sec}, ${mio(volume)} über ${R.TENDER_Q} Quartale) – Angebote bis Handelstag ${t.due}`, 0.05, null, BUY);
-  for (const pf of mine.filter((x) => x.sector === sec)) F.tell(pf, `Ausschreibung: ${t.title}`, `${mio(volume)} über ${R.TENDER_Q} Quartale. Angebote bis Handelstag ${t.due} unter „Meine Firma“ → Lage & Krisen.`);
+  for (const pf of mine.filter((x) => x.sector === sec)) F.tell(pf, `Ausschreibung: ${t.title}`, `${mio(volume)} über ${R.TENDER_Q} Quartale. Angebote bis Handelstag ${t.due} unter „Geschäft → Lage & Partner“.`);
   F.touch();
   return t;
 }

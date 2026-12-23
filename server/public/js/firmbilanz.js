@@ -1,4 +1,4 @@
-// Meine Firma, Reiter „Geld“: Gewinn- und Verlustrechnung (Plan des laufenden Quartals, letztes Quartal und Vorquartal),
+// Meine Firma, Bereich Finanzen: Gewinn- und Verlustrechnung (Plan des laufenden Quartals, letztes Quartal und Vorquartal),
 // Bilanz (Aktiva und Passiva mit Vorquartal) und Kapitalfluss (laufende Geschäftstätigkeit, Investitionen, Finanzierung)
 // aus dem Hauptbuch der Firma (Server: src/firmacc.js view, docs/FIRMA-BUCHHALTUNG.md). Ab Stufe 5 zuerst die Karte
 // „Liquidität“: Kasse, Kreditlinie, Forderungen und Verbindlichkeiten, Frist und Antworten bei drohender Zahlungsunfähigkeit.
@@ -232,10 +232,4 @@ export function liqHtml(f) {
     ${hist ? `<details class="fb-anl"><summary class="small">Letzte Quartale</summary>${hist}</details>` : ''}
     ${l.log?.length ? `<ul class="small firm-dec">${l.log.slice(0, 4).map((x) => `<li>Tag ${de(x.day)}: ${esc(x.what)}</li>`).join('')}</ul>` : ''}
     ${help(`Umsatz wird zur Forderung, bis die Kundschaft zahlt; Einkäufe werden zur Verbindlichkeit, bis die Firma ihre Lieferanten bezahlt. Die Kasse bewegt sich darum jeden Handelstag mit den Zahlungen, nicht mit dem Gewinn. Fehlt Geld, zieht die Firma ihre Kreditlinie. Reicht die Linie nicht, ist sie überzogen: Dann droht die Zahlungsunfähigkeit, auch wenn die Firma Gewinn macht. Es gibt eine Warnung, wenn die Reserve nur noch die Kosten von etwa ${daysD(l.warnDays)} deckt, und bei einer Überziehung eine Frist von ${de(l.grace)} Handelstagen mit Überziehungszins. Antworten: umschulden (die Bank macht aus der Überziehung einen Laufzeitkredit, wenn Verschuldung und Note es erlauben), Anlagen verkaufen (mit Abschlag, kostet Kapazität), an der Börse eine Kapitalerhöhung, vor der Börse Geld nachschießen. Der Hebel „Verschuldung“ setzt das Ziel der Nettoschulden (ein Vielfaches des EBITDA) und damit den Rahmen für Erweiterungen und Zukäufe. Eine Erweiterung bezahlt zuerst die freie Kasse, den Rest ein Investitionskredit (die Zinsen stehen im Plan); freie Kasse tilgt Investitionskredite. Die Bank finanziert höchstens bis zum 3,5-fachen EBITDA und nur, solange die Note danach nicht schlechter als BB− ist – darunter drohten ihre Kreditauflagen. Anlagen, die mit der Firma wachsen müssen, bezahlt die Kasse. Wachstum bringen nur Erweiterungen, die gebaut sind und von Nettoschulden getragen werden: Was einbehaltener Gewinn bezahlt, wirkt schon über die Dividende (weniger Ausschüttung, mehr Wachstum). Gebaute Erweiterungen verlieren langsam an Wirkung und wollen erneuert werden.`)}`, { cls: 'fb-card' });
-}
-
-/** Karten untereinander: Liquidität (Stufe 5), GuV, Euro-Treiber, Bilanz in voller Breite, Kapitalfluss (leer ohne Hauptbuch) */
-export function accHtml(f) {
-  if (!f?.acc) return '';
-  return `${liqHtml(f)}${guvHtml(f)}${driversHtml(f)}${bilanzHtml(f)}${kapitalflussHtml(f)}`;
 }

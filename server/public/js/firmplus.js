@@ -7,7 +7,6 @@ import { esc, int, num, frac, tdIn, plural } from './util.js';
 import { dayLbl } from './days.js';
 import { mio, sMio, card, help, kEur, levelE } from './firmfmt.js';
 
-export const PLUS_SUBS = [['verantwortung', 'Verantwortung'], ['tarif', 'Tarifrunde'], ['ausland', 'Ausland'], ['toechter', 'Töchter']];
 const pc = (x, d = 0) => frac(x, d);
 const pP = (x) => `${num(x, 1)} %`;   // Prozentwerte, die schon in Prozent vorliegen (Tarif)
 const dis = (f) => (f.isFounder ? '' : ' disabled');
@@ -32,19 +31,8 @@ export function plusTilesHtml(f) {
   return out.join('');
 }
 
-// ================================================================ Bereich Strategie
-export function plusTabHtml(f, k) {
-  const x = f.plus;
-  if (!x) return '<p class="muted">Diese Bereiche sind derzeit abgeschaltet.</p>';
-  if (k === 'tarif') return x.labor ? `<div class="grid2">${laborHtml(f, x.labor)}${councilHtml(x.labor)}</div>` : off('Die Tarifrunde');
-  if (k === 'ausland') return x.abroad ? `<div class="grid2">${marketsHtml(f, x.abroad)}${countriesHtml(f, x.abroad)}</div>` : off('Die Auslandsexpansion');
-  if (k === 'toechter') return x.subs ? `<div class="grid2">${groupHtml(f, x.subs)}${subsHtml(f, x.subs)}</div>` : off('Die Holding');
-  return x.esg ? `<div class="grid2">${esgHtml(f, x.esg)}${umbauHtml(f, x.esg)}${reportHtml(f, x.esg)}</div>` : off('Das Verantwortungs-Rating');
-}
-const off = (what) => `<div class="grid2">${card('fplOff', 'Abgeschaltet', `<p class="muted">${esc(what)} ist derzeit von der Spielleitung abgeschaltet.</p>`)}</div>`;
-
 // ---------------------------------------------------------------- Verantwortung
-function esgHtml(f, e) {
+export function esgHtml(f, e) {
   const parts = e.parts.map((p) => `<li><span>${esc(p.label)}</span>${bar(p.v)}<b class="${p.v >= 0 ? 'up' : 'down'}">${sgn(p.v)}</b></li>`).join('');
   const hist = e.hist?.length ? `<p class="small muted">Verlauf: ${e.hist.slice().reverse().map((h) => `${esc(h.letter)}`).join(' → ')}</p>` : '';
   const eff = [
@@ -59,7 +47,7 @@ function esgHtml(f, e) {
     <h3 class="h4">Wirkung</h3><ul class="small fpl-eff">${eff}</ul>
     ${help('Ziel = 50 + Energie (Bedarf der Branche, nachhaltiger Umbau, Absicherung von Strom, Gas, Öl) + Belegschaft (Stimmung, Lohn, Fluktuation) + Krisen, Tarifrunde und Glaubwürdigkeit (klingen je Quartal ab). A ab 75, B ab 60, C ab 45, D ab 30, darunter E. Das Rating wirkt nur über Zahlen und bestehende Mechaniken: Förderbetrag, Bewerberliste, Boykott (vorübergehend weniger Gewinn) und Käufe des Grünfonds über das Orderbuch – nie direkt auf den Kurs.')}`);
 }
-function umbauHtml(f, e) {
+export function umbauHtml(f, e) {
   const btns = e.umbau.map((u) => `<button type="button" class="btn small" data-act="fplUmbau" data-size="${esc(u.id)}" data-label="${esc(u.label)}" data-cost="${esc(mio(u.cost))}"${e.umbauDone || !f.isFounder ? ' disabled' : ''}>${esc(u.label)}: ${mio(u.cost)}</button>`).join('');
   const pay = e.pay?.length ? `<p class="small">Wirkt noch: ${e.pay.map((p) => `${esc(p.label)} ab Quartal ${int(p.due)} (${kEur(p.k, { d: 2 })})`).join(', ')}</p>` : '';
   return card('fplUmbau', 'Nachhaltig umbauen', `
@@ -67,7 +55,7 @@ function umbauHtml(f, e) {
     <p class="small muted">Umbau-Punkte im Rating: ${int(e.green)} von 40</p>
     <div class="row-actions">${btns}</div>${e.umbauDone ? '<p class="small muted">In diesem Quartal schon umgebaut.</p>' : ''}${pay}${founderNote(f)}`);
 }
-function reportHtml(f, e) {
+export function reportHtml(f, e) {
   const claim = e.claim ? `<p class="note small"><b>Offensiver Bericht läuft:</b> Die Firma nennt sich Vorreiter – ${e.claim.gap >= 10 ? `<span class="down">das Rating liegt ${int(e.claim.gap)} Punkte darunter. Eine öffentliche Krise oder eine Prüfung der Verbraucherzentrale kann das aufdecken.</span>` : 'die Lücke zum Rating ist klein.'}</p>` : '';
   return card('fplReport', 'Nachhaltigkeitsbericht', `
     <p class="small">Einmal je Quartal. <b>Sachlich</b>: Glaubwürdigkeit der Angaben steigt, bei gutem Rating etwas Marke. <b>Offensiv</b>: mehr Marke und weniger Boykott-Risiko – aber liegt die Behauptung weit über dem Rating, droht der Vorwurf des Greenwashings (Ansehen, Marke, Glaubwürdigkeit und Rating sinken).</p>
@@ -77,7 +65,7 @@ function reportHtml(f, e) {
 }
 
 // ---------------------------------------------------------------- Tarifrunde
-function laborHtml(f, L) {
+export function laborHtml(f, L) {
   const r = L.round;
   const d = r ?? L.preview;
   const parts = d?.parts?.length ? `<ul class="fpl-parts plain" aria-label="Bestandteile der Forderung">${d.parts.map((p) => `<li><span>${esc(p.label)}</span>${bar(p.v, 4)}<b>${sgn(p.v)} %</b></li>`).join('')}</ul>` : '';
@@ -95,7 +83,7 @@ function laborHtml(f, L) {
     <p class="small ${r.left <= 1 ? 'down' : ''}">Frist: ${esc(dayLbl(r.due, { wd: true, year: false }))} (${r.left <= 0 ? 'heute' : `noch ${int(r.left)} Handelstag${r.left === 1 ? '' : 'e'}`}) – sonst Zwangsschlichtung.</p>
     <ul class="plain fpl-opts">${opts}</ul>${founderNote(f)}`);
 }
-function councilHtml(L) {
+export function councilHtml(L) {
   const HOW = { einigung: 'Einigung', hart: 'hartes Angebot angenommen', schlichtung: 'Schlichterspruch', streik: 'Streik, dann Einigung' };
   const hist = L.hist?.length ? `<ul class="small firm-dec">${L.hist.map((h) => `<li>${esc(dayLbl(h.day, { year: false }))}: +${pP(h.w)} (${esc(HOW[h.how] ?? h.how)}, Forderung ${pP(h.demand)})${h.note ? ` – ${esc(h.note)}` : ''}</li>`).join('')}</ul>` : '<p class="small muted">Noch keine Tarifrunde.</p>';
   return card('fplCouncil', 'Betriebsrat und Belegschaft', `
@@ -105,7 +93,7 @@ function councilHtml(L) {
 }
 
 // ---------------------------------------------------------------- Ausland
-function marketsHtml(f, a) {
+export function marketsHtml(f, a) {
   const rows = a.markets.map((m) => `<li class="fpl-mkt">
       <div><b>${esc(m.name)}</b> <span class="badge-s">${['Anlauf', 'Aufbau', 'etabliert'][m.stage] ?? 'etabliert'} · ${pc(m.ramp)}</span>${m.tariff ? ` <span class="badge-s halt">Zölle −${pc(m.tariff.k)}</span>` : ''}
       <small class="block muted">Umsatz ${a.revQ ? `etwa ${mio(m.rev * a.revQ)} je Quartal (${pc(m.rev, 1)})` : `Anteil ${pc(m.rev, 1)}`} · Gewinn ${sMio(m.gainE)} je Quartal${m.gainE > 0 && m.cost > 0 ? ` · Eintritt ${mio(m.cost)} ${m.cost / m.gainE > 40 ? 'rechnet sich erst nach über zehn Jahren' : `nach etwa ${int(Math.ceil(m.cost / m.gainE))} Quartalen herein`}` : ''} · ${esc(m.code)} ${num(m.rate, 3)} (Bezug ${num(m.ref, 3)})${m.fxSum ? ` · Wechselkurs bisher ${sMio(m.fxSum)}` : ''}</small>
@@ -122,7 +110,7 @@ const spark = (h) => {
   const pts = h.map((v, i) => `${(i / Math.max(1, h.length - 1) * w).toFixed(1)},${(ht - (hi > lo ? (v - lo) / (hi - lo) : 0.5) * ht).toFixed(1)}`).join(' ');
   return `<svg class="fpl-spark" viewBox="0 0 ${w} ${ht}" width="${w}" height="${ht}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
 };
-function countriesHtml(f, a) {
+export function countriesHtml(f, a) {
   const rows = a.countries.map((c) => `<li class="fpl-mkt">
       <div><b>${esc(c.name)}</b>${c.inside ? ' <span class="badge-s">aktiv</span>' : ''}${c.tariff ? ` <span class="badge-s halt">Zölle bis ${esc(dayLbl(c.tariff.until, { year: false }))}</span>` : ''}
       <small class="block muted">${esc(c.text)}</small>
@@ -133,7 +121,7 @@ function countriesHtml(f, a) {
 }
 
 // ---------------------------------------------------------------- Töchter
-function groupHtml(f, x) {
+export function groupHtml(f, x) {
   const s = x.seg;
   const rows = s.rows.map((r) => `<tr${r.core ? ' class="fpl-core"' : ''}><td>${esc(r.name)}${r.listed ? ` <small class="muted">(${esc(r.listed.symbol)}, ${pc(r.listed.keep)} gehalten)</small>` : ''}</td><td class="num">${pc(r.share, 1)}</td><td class="num">${mio(r.E)}</td><td class="num">${mio(r.eq)}</td></tr>`).join('');
   return card('fplGroup', 'Konzern und Segmente', `
@@ -141,9 +129,9 @@ function groupHtml(f, x) {
     <tbody>${rows}<tr class="fpl-sum"><td><b>Konzern</b></td><td class="num">100 %</td><td class="num"><b>${mio(s.total.E)}</b></td><td class="num">${mio(s.total.eq)}</td></tr></tbody></table></div>
     ${help('Töchter sind voll in den Konzernzahlen enthalten – die Segmente ergeben genau den Konzern, nichts wird doppelt gezählt. Nach einem Teilbörsengang gehört den Minderheiten ihr Teil des Tochtergewinns; er ist im Gewinn der Mutter schon abgezogen.')}`);
 }
-function subsHtml(f, x) {
+export function subsHtml(f, x) {
   if (!x.subs.length) {
-    return card('fplSubs', 'Tochterfirmen', `<p class="small">Noch keine Tochter. Beim Zukauf (Finanzen → Finanzierung → Zukäufe) könnt ihr die gekaufte Firma <b>als Tochter führen</b> statt sie zu integrieren: kaum Integrationskosten (${pc(x.integK)} der üblichen), keine Synergien, Produkte und Standorte bleiben in der Tochter. ${x.listed ? '' : 'Zukaufen kann eine Firma erst nach dem Börsengang.'}</p>`);
+    return card('fplSubs', 'Tochterfirmen', `<p class="small">Noch keine Tochter. Beim Zukauf (Finanzen, „Kasse & Finanzierung“) könnt ihr die gekaufte Firma <b>als Tochter führen</b> statt sie zu integrieren: kaum Integrationskosten (${pc(x.integK)} der üblichen), keine Synergien, Produkte und Standorte bleiben in der Tochter. ${x.listed ? '' : 'Zukaufen kann eine Firma erst nach dem Börsengang.'}</p>`);
   }
   const list = x.subs.map((s) => {
     const acts = [];

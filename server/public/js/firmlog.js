@@ -1,11 +1,10 @@
-// Meine Firma, Lieferkette Stufe 2 (docs/LIEFERKETTE.md Abschnitt 5): Reiter „Geschäft → Lager & Logistik“ mit
+// Meine Firma, Lieferkette Stufe 2 (docs/LIEFERKETTE.md Abschnitt 5): Seite „Geschäft, Einkauf & Lager“ mit
 // Lieferquote, Fracht gegenüber Plan, Autopilot, Entscheidungen (Unwetter, Streik, Spediteur), Wegen je Strom, Spediteur
 // oder eigenem Fuhrpark, Lagern samt Karte, Zahlungszielen; Karte „Kapitalbindung“ im Bereich Geld (Vorräte, Forderungen,
 // Verbindlichkeiten, Kapitalbindungsdauer gegen die Branche). Die Regeln stehen auf dem Server (firmlog.js, scrules.js).
 import { esc, int, num, plural } from './util.js';
 import { mio, sMio, ofRev } from './firmfmt.js';
 import { areaDis, areaNote } from './firmroles.js';   // Stufe 4: Zuständigkeiten im Gründerteam
-import { choiceHtml, scChoice } from './firmchoice.js';   // Entscheidung zum Vergleichen
 import { wiboMapSvg } from './art/map.js';
 
 const MODE_LBL = { strasse: 'Straße', schiene: 'Schiene', schiff: 'Schiff', luft: 'Luft' };
@@ -34,14 +33,6 @@ function headHtml(f, lg, sc) {
         <button type="button" class="chip${mode === 'vorschlag' ? ' on' : ''}" data-act="firmScAutoSet" data-area="logistik" data-mode="vorschlag" aria-pressed="${mode === 'vorschlag'}"${dis}>Vorschläge</button>
         <button type="button" class="chip${mode === 'ruhe' ? ' on' : ''}" data-act="firmScAutoSet" data-area="logistik" data-mode="ruhe" aria-pressed="${mode === 'ruhe'}"${dis}>Ruhe</button></div>
     </div>`;
-}
-/** offene Entscheidungen der Logistik: Empfehlung vorausgewählt, Frist */
-function decHtml(f, sc) {
-  const list = decOf(sc);
-  if (!list.length) return '';
-  return `<ul class="sc-decs">${list.map((d, i) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)}</span>
-      ${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}
-      ${choiceHtml(scChoice(f, d), { lead: i === 0 })}</li>`).join('')}</ul>`;
 }
 /** Wege je Strom (Eingang, Ausgang, Ausland): gewählter Weg, Lieferzeit, mögliche Wege als Chips */
 function modesHtml(f, lg) {
@@ -108,32 +99,25 @@ function wxHtml(lg) {
   const REG = { wiborg: 'Wiborg', nordhafen: 'Nordhafen', talheim: 'Talheim', kesselbach: 'Kesselbach', oberwald: 'Oberwald', rotenmoor: 'Rotenmoor' };
   return `<p class="small muted">Wetter: ${regs.map((r) => `${esc(REG[r] ?? r)} heute ${esc(WX[lg.wx?.[r]?.today] ?? '–')}, morgen ${esc(WX[lg.wx?.[r]?.tomorrow] ?? '–')}`).join(' · ')}${lg.strike ? ` · <b class="down">Streik im Transportgewerbe bis Tag ${int(lg.strike.until)}</b>` : ''}</p>`;
 }
-/** Reiter „Lager & Logistik“ (Stufe 2) */
-export function logistikTabHtml(f) {
+/** Seite „Einkauf & Lager“, Teil Lager und Logistik (Stufe 2): Karten je Thema und die Erklärung */
+export function logistikParts(f) {
   const sc = f.depth?.sc;
   const lg = sc?.lg;
-  if (!lg) return '<div class="card"><h2 class="card-h">Lager &amp; Logistik</h2><div class="body"><p class="small muted">Lager und Logistik der Lieferkette sind derzeit nicht aktiv.</p></div></div>';
+  if (!lg) return null;
   const pl = lg.plan;
-  return `<div class="card sc-buy" id="firmScLog"><h2 class="card-h">Lager &amp; Logistik <span class="muted small">${lg.flows ? `${int(lg.wh.length)} ${plural(lg.wh.length, 'Lager', 'Lager')} · ${lg.fleet ? 'eigener Fuhrpark' : lg.carrier ? esc(lg.carrier.name) : 'ohne Spediteur'}` : 'ohne eigene Transporte'}</span></h2><div class="body">
-      ${headHtml(f, lg, sc)}
-      ${decHtml(f, sc)}
-      ${wxHtml(lg)}
-      <h3 class="h4">Wege</h3>
-      ${modesHtml(f, lg)}
+  const c = (id, title, body) => (body ? `<div class="card sc-buy" id="${id}"><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>` : '');
+  return { mode: sc.auto?.logistik ?? 'vorschlag',
+    quarter: c('firmScLog', 'Lager &amp; Logistik im Quartal', `${headHtml(f, lg, sc)}${wxHtml(lg)}
       ${lg.flows ? `<p class="small muted">Fracht im Plan ${mio(pl.fr)} je Quartal${ofRev(pl.fr, lg.rev)}${pl.ratio !== 1 ? ` (${signP((pl.ratio - 1) * 100, 0)} % ggü. üblich)` : ''} · erwartete Störungen ${mio(pl.stoer)}${pl.verderb ? ` · Verderb ${mio(pl.verderb)}` : ''} · CO₂ ${pl.co2 !== 1 ? `${signP((pl.co2 - 1) * 100, 0)} %` : 'wie üblich'}${pl.esg ? ` (Umweltwert ${signP(pl.esg)} Punkte)` : ''}</p>` : ''}
-      ${lg.flows ? '<h3 class="h4">Spediteur</h3>' : ''}
-      ${carrierHtml(f, lg)}
-      ${lg.flows ? `<h3 class="h4">Lager</h3>${whHtml(f, lg)}` : ''}
-      ${lg.pay?.length ? '<h3 class="h4">Zahlungsziele an Lieferanten</h3>' : ''}
-      ${payHtml(f, lg)}
-      ${logHtml((sc.log ?? []).filter((l) => l.area === 'logistik').slice(0, 10))}
-      ${areaNote(f, 'logistik')}
-      <details class="small"><summary>So wirken Lager und Logistik</summary>
+      ${logHtml((sc.log ?? []).filter((l) => l.area === 'logistik').slice(0, 10))}${areaNote(f, 'logistik')}`),
+    ways: c('firmScWays', lg.flows ? 'Wege und Spediteur' : 'Netz und Lieferung', `${modesHtml(f, lg)}${carrierHtml(f, lg)}`),
+    wh: lg.flows ? c('firmScWh', `Lager <span class="muted small">${int(lg.wh.length)}</span>`, whHtml(f, lg)) : '',
+    pay: c('firmScPay', 'Zahlungsziele an Lieferanten', payHtml(f, lg)),
+    help: `<h3 class="h4">So wirken Lager und Logistik</h3>
         <p><b>Lieferquote</b> (pünktlich und vollständig): Sie hebt oder senkt die Zufriedenheit der Großkunden gegenüber dem Branchenschnitt (${pctP(lg.otif.ref)}); mehr als ${int(3)} Punkte darüber bringen nichts mehr. Wetter (Sturm, Gewitter, Schnee, Frost, Nebel) und Streiks im Transportgewerbe verzögern; gegen Unwetter hilft Umleiten (Fracht +20 %), gegen Streiks ein Ersatzspediteur (+25 %) oder der eigene Fuhrpark.</p>
         <p><b>Wege:</b> Schiene und Schiff sind auf langen Wegen billiger und sauberer, aber langsamer – die Ware ist länger unterwegs und bindet Kapital. Luftfracht lohnt sich in Wiborien nicht: Die Straße ist fast so schnell. Was sich am Plan ändert, wirkt sofort und dauerhaft auf den Gewinn – der Betrag je Quartal steht an jedem Weg.</p>
         <p><b>Lager:</b> Jedes weitere Lager gibt Platz für 30 oder 40 Tage Sicherheitsbestand; ein Kühllager senkt den Verderb, ein Verteilzentrum verkürzt die Lieferzeit in seine Region. Lager außerhalb eurer Standorte sind Kontraktlager (+20 %).</p>
-        <p><b>Kapitalbindung:</b> Bestand, Ware unterwegs und Zahlungsziele verändern Vorräte und Verbindlichkeiten. Mehr gebundenes Kapital erhöht die Nettoschulden und kostet Zins (Kreditzins + 2 %), weniger setzt Kapital frei. Mittelwert über das Quartal – ein Stichtag lässt sich nicht schönen.</p></details>
-    </div></div>`;
+        <p><b>Kapitalbindung:</b> Bestand, Ware unterwegs und Zahlungsziele verändern Vorräte und Verbindlichkeiten. Mehr gebundenes Kapital erhöht die Nettoschulden und kostet Zins (Kreditzins + 2 %), weniger setzt Kapital frei. Mittelwert über das Quartal – ein Stichtag lässt sich nicht schönen.</p>` };
 }
 function logHtml(list) {
   return list.length ? `<details><summary class="small">Protokoll der Logistik (${int(list.length)})</summary><ul class="small firm-dec">${list.map((l) => `<li>Tag ${int(l.day)}: ${esc(l.text)}</li>`).join('')}</ul></details>` : '';
@@ -146,7 +130,7 @@ export function logistikTileHtml(f) {
   const q = lg.otif.now ?? lg.otif.q;
   return `<button type="button" class="firm-tile${open || q < lg.otif.ref - 2 ? ' alert' : ''}" data-act="firmTab" data-tab="geschaeft/logistik"><small>Logistik</small><b>${pctP(q, 0)}</b><span>${open ? `${int(open)} ${plural(open, 'Entscheidung', 'Entscheidungen')} offen` : 'Lieferquote'}</span></button>`;
 }
-/** Karte „Kapitalbindung“ im Bereich Geld: Vorräte, Forderungen, Verbindlichkeiten, Kapitalbindungsdauer gegen die Branche */
+/** Karte „Kapitalbindung“ (Seite „Kasse & Finanzierung“): Vorräte, Forderungen, Verbindlichkeiten, Kapitalbindungsdauer gegen die Branche */
 export function kapitalCardHtml(f) {
   const w = f.depth?.sc?.lg?.wc;
   if (!w) return '';
@@ -158,6 +142,6 @@ export function kapitalCardHtml(f) {
       <p class="small">Kapitalbindungsdauer <b>${num(w.ccc, 0)} Tage</b> <span class="muted">(Branche ${num(w.ref.ccc, 0)} Tage${Math.abs(diff) >= 0.5 ? `, ${diff > 0 ? 'länger' : 'kürzer'} um ${num(Math.abs(diff), 0)}` : ''})</span>.
         ${Math.abs(w.delta) >= 1 ? `Gegenüber dem Branchenüblichen ${w.delta > 0 ? `<b class="down">${mio(w.delta)} mehr gebunden</b>` : `<b class="up">${mio(-w.delta)} frei</b>`} – ${w.costQ > 0 ? `Kapitalkosten ${mio(w.costQ)}` : `Ersparnis ${mio(-w.costQ)}`} je Quartal (${num(w.kc * 100, 1)} % im Jahr).` : 'Genau wie in der Branche üblich: keine zusätzlichen Kapitalkosten.'}</p>
       ${hist.length > 1 ? `<p class="small muted">Verlauf: ${hist.map((h) => `Q${int(h.r)} ${num(h.ccc, 0)} T.`).join(' · ')}</p>` : ''}
-      <p class="small muted">Mehr Bestand, langsamere Wege und kürzere Zahlungsziele binden Kapital (höhere Nettoschulden), weniger setzt es frei. Frei gewordenes Kapital verbessert Note und Kreditauflagen nicht. Stellschrauben im Reiter <button type="button" class="link-btn" data-act="firmTab" data-tab="geschaeft/logistik">Lager &amp; Logistik</button>.</p>
+      <p class="small muted">Mehr Bestand, langsamere Wege und kürzere Zahlungsziele binden Kapital (höhere Nettoschulden), weniger setzt es frei. Frei gewordenes Kapital verbessert Note und Kreditauflagen nicht. Stellschrauben unter <button type="button" class="link-btn" data-act="firmGo" data-area="geschaeft/logistik">Einkauf &amp; Lager</button>.</p>
     </div></div>`;
 }

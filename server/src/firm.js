@@ -1006,7 +1006,7 @@ export class Firms {
     if (pf.agmDueSeason !== g.season.n || !Number.isFinite(pf.agmDue)) {
       pf.agmDue = Math.max(g.day + Math.max(3, Math.round(qd / 3)), (pf.ipoDay ?? 0) + qd);
       pf.agmDueSeason = g.season.n;
-      this.#notifyHolders(pf, `Hauptversammlung ${pf.name} angesetzt`, `Termin: Handelstag ${pf.agmDue}. Bis dahin kann der Vorstand unter „Vorstand & Aufsicht“, Reiter „Hauptversammlung“, Anträge stellen (Sonderdividende, Kapitalerhöhung, Split, Vergütung) oder die Versammlung früher einberufen.`);
+      this.#notifyHolders(pf, `Hauptversammlung ${pf.name} angesetzt`, `Termin: Handelstag ${pf.agmDue}. Bis dahin kann der Vorstand unter „Vorstand & Aufsicht“, Reiter „Sitzung & Hauptversammlung“, Anträge stellen (Sonderdividende, Kapitalerhöhung, Split, Vergütung) oder die Versammlung früher einberufen.`);
       this.#dirty();
     }
     return g.day >= pf.agmDue;

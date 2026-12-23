@@ -1,5 +1,5 @@
 // Spielerfirmen: Einfluss statt Geld – Wirtschaftsrat (Karte in der Unternehmer-Rangliste, Abzeichen am Profil),
-// Mentoring und Liefernetz (Bereich Geschäft → Partner, öffentliche Firmenansicht). Regeln auf dem Server
+// Mentoring und Liefernetz (Geschäft → Lage & Partner, öffentliche Firmenansicht). Regeln auf dem Server
 // (firmnet.js); hier nur Darstellung und Rückfragen.
 import { request } from './net.js';
 import { toast, ask } from './ui.js';
@@ -11,21 +11,14 @@ import { dayLbl } from './days.js';
 const pctK = (k) => `${num(k * 100, 2)} %`;
 const ROLE = { liefert: 'liefert an', bezieht: 'bezieht von' };
 
-// ================================================================ Meine Firma → Geschäft → Partner
-/** Mentoring und Liefernetz der eigenen Firma */
-export function netPartnerHtml(f) {
-  const n = f?.net;
-  if (!n) return '';
-  return `${councilHint(n)}${mentorHtml(f, n)}${supplyHtml(n)}`;
-}
-
-function councilHint(n) {
+// ================================================================ Geschäft → Lage & Partner
+export function councilHint(n) {
   if (!n.council) return '';
   return card('fnet-rat', 'Wirtschaftsrat', `<p class="small">Du gehörst in Saison ${int(n.council.season)} dem <b>Wirtschaftsrat von Wiborien</b> an. ${n.council.canPropose ? 'Du kannst einmal eine Vorlage direkt ins Parlament einbringen.' : `Deine Vorlage: „${esc(n.council.proposal)}“.`}</p>
     <p><button type="button" class="btn small ghost" data-act="view" data-view="fortschritt" data-tab="firmen">Zum Wirtschaftsrat</button></p>`);
 }
 
-function mentorHtml(f, n) {
+export function mentorHtml(f, n) {
   const m = n.mentor;
   if (!m) return '';
   const parts = [];
@@ -49,10 +42,10 @@ function mentorHtml(f, n) {
     ${help(`Wer seit einer früheren Saison eine Firma führt oder an der Börse ist, kann höchstens ${int(m.max)} nicht notierte Firmen anderer Spieler begleiten. Gelingt der Börsengang nach mindestens einem gemeinsamen Quartalsbericht, gibt es für beide einen Erfolg und für den Mentor Karrierepunkte (nur Ansehen, kein Geld). Konten vom selben Anschluss können sich nicht gegenseitig betreuen.`)}`);
 }
 
-function supplyHtml(n) {
+export function supplyHtml(n) {
   const x = n.supply;
   if (!x) return '';
-  const rows = x.rows.length ? `<ul class="firm-dec">${x.rows.map((r) => `<li>Ihr ${esc(ROLE[r.role] ?? r.role)} <b>${esc(r.partner)}</b>${r.partnerSector ? ` (${esc(r.partnerSector)})` : ''} – ${r.chain ? '<span class="badge-s earn">Lieferkette</span>' : '<span class="badge-s">ohne Lieferkette</span>'} · noch ${int(r.left)} ${plural(r.left, 'Quartal', 'Quartale')}${r.beyondSeason ? ' · läuft über die Saison hinaus' : ''}</li>`).join('')}</ul>` : '<p class="muted small">Keine Lieferverträge. Vorschläge macht ihr oben unter „Partner“.</p>';
+  const rows = x.rows.length ? `<ul class="firm-dec">${x.rows.map((r) => `<li>Ihr ${esc(ROLE[r.role] ?? r.role)} <b>${esc(r.partner)}</b>${r.partnerSector ? ` (${esc(r.partnerSector)})` : ''} – ${r.chain ? '<span class="badge-s earn">Lieferkette</span>' : '<span class="badge-s">ohne Lieferkette</span>'} · noch ${int(r.left)} ${plural(r.left, 'Quartal', 'Quartale')}${r.beyondSeason ? ' · läuft über die Saison hinaus' : ''}</li>`).join('')}</ul>` : '<p class="muted small">Keine Lieferverträge. Vorschläge macht ihr oben unter „Joint Ventures & Lieferverträge“.</p>';
   const hit = x.hit ? `<p class="small down">Ausfall durch die Insolvenz von ${esc(x.hit.from)} (${esc(dayLbl(x.hit.day, { year: false }))}).</p>` : '';
   return card('fnet-netz', 'Liefernetz', `${rows}
     <p class="small">Aufschlag aus passenden Lieferketten: <b>${kEur(x.bonus, { d: 2 })}</b>${levelE() ? ` (höchstens ${mio(x.max * levelE())} je Quartal)` : ` (höchstens ${pctK(x.max)})`}.</p>${hit}

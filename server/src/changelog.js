@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.261.0', date: '2026-12-23', title: 'Meine Firma: weniger Seiten, weniger Text', items: [
+    { type: 'besser', text: '„Meine Firma“ hat jetzt 13 statt 23 Seiten. Jede beginnt mit dem Wichtigsten: ein Satz mit Zahl, meist ein Diagramm und die nächste Aktion. Alles Weitere klappst du bei Bedarf auf.' },
+    { type: 'besser', text: 'Deutlich weniger Text auf einen Blick. „Kunden“ ist am Handy nicht einmal mehr halb so lang wie bisher.' },
+    { type: 'besser', text: 'Abschnitte mit laufender Frist sind mit Abzeichen und Termin markiert, auch wenn sie eingeklappt sind.' },
+    { type: 'besser', text: 'In der Übersicht zeigt das Handy zuerst nur die Empfehlung. Die anderen Angebote öffnest du mit „Mit … anderen vergleichen“.' },
+    { type: 'neu', text: 'Alte Links und Lesezeichen führen weiter ans Ziel: Der passende Abschnitt klappt von selbst auf.' },
+    { type: 'fix', text: 'Unter „Zuletzt passiert“ brechen Titel nicht mehr mitten im Satz ab.' },
+  ] },
   { version: '0.260.0', date: '2026-12-23', title: 'Meine Firma: eigene Bilder', items: [
     { type: 'neu', text: 'Eigene Bildserie für deine Firma: Halle oder Büro, Team, Vorstand und Lager bekommen eigene Fotos in gleicher Farbe, Bauart und Lichtstimmung. Sie entstehen nach und nach. Bis dahin siehst du die bisherigen Bilder.' },
     { type: 'neu', text: 'Jedes Produkt bekommt ein eigenes Bild, passend zu dem, was deine Firma herstellt.' },

@@ -118,7 +118,7 @@ export function act(F, p, o = {}) {
     const txt = `${p.name} beantragt für die Hauptversammlung von ${pf.name}: ${KINDS[kind].short}${prop.target ? ` (${prop.target.name})` : ''}${prop.conseq ? ` – Folge bei Annahme: ${CONSEQ[prop.conseq]}` : ''}`;
     g.addNews({ id: `firmact-${pf.id}-${prop.id}`, title: txt, source: 'Unternehmensmeldung', real: false, sentiment: kind === 'misstrauen' ? -0.15 : 0.05, sectors: [pf.sector], symbol: pf.symbol, affected: [pf.symbol], ts: Date.now() }, false);
     g.chronicle?.add?.(pf.symbol, { kind: 'agm', title: KINDS[kind].title, text: txt });
-    notifyGroup(F, pf, `Aktionärsantrag: ${KINDS[kind].title.replace('Aktionärsantrag: ', '')}`, `${txt}. Unter „Kapitalmarkt → Aktionärsanträge“ siehst du die Prognose und kannst eine Stellungnahme abgeben.`);
+    notifyGroup(F, pf, `Aktionärsantrag: ${KINDS[kind].title.replace('Aktionärsantrag: ', '')}`, `${txt}. Unter „Vorstand & Aufsicht → Sitzung & Hauptversammlung“ siehst du die Prognose und kannst eine Stellungnahme abgeben.`);
     F.logDecision(pf, { kind: 'agm', text: `Aktionärsantrag von ${p.name}: ${KINDS[kind].short}` });
   } else if (op === 'join') {
     const prop = x.props.find((y) => y.id === String(o.id ?? '') && y.status === 'offen');

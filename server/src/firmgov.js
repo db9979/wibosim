@@ -444,7 +444,7 @@ export function arQuarter(F, pf, s) {
   }
   ar.mb = cur.mb.kind;
 }
-/** Ansicht (Reiter „Aufsicht“): Mitglieder, Vergütung, Mitbestimmung */
+/** Ansicht (Reiter „Aufsicht & Kapitalmarkt“): Mitglieder, Vergütung, Mitbestimmung */
 export function arView(F, pf) {
   if (!arOn(F)) return null;
   const ar = arEnsure(F, pf);

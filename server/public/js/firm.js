@@ -1,7 +1,7 @@
 // Meine Firma (Spielerfirmen): Gründung in drei Schritten (Logo aus dem Pool, Entwurf bleibt in der Sitzung erhalten),
-// danach „Cockpit + Bereiche“ (Paket 2: sechs Bereiche): ein kompakter Firmenkopf mit Bereichsleiste (klebt oben), das
+// danach Cockpit und zwölf Seiten in fünf Bereichen: ein kompakter Firmenkopf mit Bereichsleiste (klebt oben), das
 // Cockpit (firmcockpit.js: Kopfbild mit Kennzahlen, „Jetzt entscheiden“, Verlauf, Quartalsleiste, Meldungen, Termine) und die
-// Bereiche Vorstand & Aufsicht, Geschäft, Personal, Finanzen sowie Wachstum & Berichte mit Unterreitern (firmareas.js).
+// Seiten der Bereiche Vorstand & Aufsicht, Geschäft, Personal, Finanzen sowie Wachstum & Berichte (firmareas.js, firmpages.js).
 // Bereich und Unterbereich stehen in der Adresse (#gruender/<bereich>[/<unter>]); alte Adressen leiten weiter.
 // Die Regeln stehen auf dem Server (firm.js, firmgov.js, firmmodel.js, firminfo.js); hier nur Darstellung und Formulare.
 //
@@ -12,32 +12,31 @@ import { fitTabs } from './tabscroll.js';   // aktiver Reiter immer sichtbar
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, ask } from './ui.js';
-import { esc, $, int, num, epsNum, patch, player, store, date, plural } from './util.js';
+import { esc, $, int, num, epsNum, patch, openTo, player, store, date, plural } from './util.js';
 import { logo, markSvg, noteMark } from './logos.js';
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
 import { dayLbl } from './days.js';
 import { mio, sMio, dep, pct, sPct, pct1, n as nm, opts, card, help, fold, cashRowsHtml, setLevelE, levelE, LBL, softNote } from './firmfmt.js';
-import { tabsHtml, tilesHtml, tabHtml, finCtlHtml, supervisoryHtml, secHtml, kapitalCardHtml, plusTabHtml, growthTabHtml, curTab, curSub, setTab, tabPath, fitTab, takeAnchor, initFirmCtl } from './firmctl.js';
-import { inboundHtml, milesCardHtml, afterRender as depthAfter, initFirmDepth } from './firmdepth.js';   // Tiefe (Produkte, Meilensteine, Zukäufe)
+import { tabsHtml, tilesHtml, curTab, curSub, setTab, tabPath, fitTab, takeAnchor, initFirmCtl } from './firmctl.js';
+import { pageHtml } from './firmpages.js';   // die zwölf Seiten hinter dem Cockpit
+import { afterRender as depthAfter, initFirmDepth } from './firmdepth.js';   // Tiefe (Produkte, Meilensteine, Zukäufe)
 import { initFirmRoles } from './firmroles.js';   // Lieferkette Stufe 4
 import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js';   // eigenes Firmenlogo
-import { reportsHtml, cashQuarterHtml, coachHtml, monthlyHtml, initFirmInfo } from './firminfo.js';
-import { loopHtml, budgetHtml, stepsHtml, gradeHtml, leverPreview } from './firmloop.js';   // Spielschleife, Budget, erste Schritte, Note
+import { initFirmInfo } from './firminfo.js';
+import { loopHtml, stepsHtml, leverPreview } from './firmloop.js';   // Spielschleife, erste Schritte, Hebel-Vorschau
 import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansicht (Dialog für Startups)
 import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan und Standorten
-import { callCardHtml, actCardHtml, initFirmP1 } from './firmpaket1.js';   // Paket 1: Telefonkonferenz, Aktionärsanträge
+import { initFirmP1 } from './firmpaket1.js';   // Paket 1: Telefonkonferenz, Aktionärsanträge
 import { initFirmPlus } from './firmplus.js';   // [Paket Strategie]
 import { initFirmPersonal } from './firmpersonal.js';   // Paket 5: Personalplan, Geschäftsordnung
 import { initFirmGrowth } from './firmgrowth.js';   // Wachstum über Saisons
-import { legacyAreaHtml, legacyBadge, playerLegacyHtml, initFirmLegacy } from './firmlegacy.js';   // [Vermächtnis] Chronik, Tradition, Nachfolge
+import { legacyBadge, playerLegacyHtml, initFirmLegacy } from './firmlegacy.js';   // [Vermächtnis] Chronik, Tradition, Nachfolge
 import { initFirmNet } from './firmnet.js';   // Mentoring, Wirtschaftsrat
 import { heroHtml, decideHtml, flowHtml, recentHtml, nextHtml } from './firmcockpit.js';   // Übersicht: Kopfbild, Entscheidungen, Verlauf, Meldungen, Termine
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
-import { dailyHtml, dailyLineHtml } from './firmdaily.js';   // Tageszahlen (Finanzen → Ergebnis, Zeile im Cockpit)
-import { liqHtml, guvHtml, driversHtml, bilanzHtml, kapitalflussHtml } from './firmbilanz.js';
-import { texteHtml } from './firmtexte.js';   // Paket 4: Texte des Vorstands je Bereich (ohne Spielwirkung)
-import { areaSceneHtml, initFirmScene, ready as firmImgReady, firmMark } from './firmscene.js';   // Paket 3: Firmenszenen (Fotos vom Bildmodell, ohne Spielwirkung)   // Hauptbuch: Liquidität, GuV, Euro-Treiber, Bilanz, Kapitalfluss (Bereich Finanzen)
+import { dailyLineHtml } from './firmdaily.js';   // Zeile mit den Tageszahlen im Cockpit
+import { areaSceneHtml, initFirmScene, ready as firmImgReady, firmMark } from './firmscene.js';   // Paket 3: Firmenszenen (Fotos vom Bildmodell, ohne Spielwirkung)
 
 const STATUS = { startup: 'nicht notiert', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -227,11 +226,11 @@ function ipoSteps(f, v) {
   const other = why.filter((w) => !/mit Zahlen|Mindestumsatz|Gewinn|Bonität/.test(w));
   return { steps, done: steps.filter((s) => s[1]).length, other };
 }
-/** einmaliger Hinweis nach der Neuordnung (Paket 2): wo die früheren Bereiche jetzt stehen */
-function sixNoteHtml() {
-  if (store.get('firmSixSeen', false)) return '';
-  return `<div class="note small fm-six" id="firmSixNote" role="note"><p><b>Neu sortiert:</b> „Meine Firma“ hat jetzt sechs Bereiche. Geld heißt Finanzen (mit Reitern für Kasse, Ergebnis, Bilanz und Finanzierung), Team und Tarifrunde stehen unter Personal, Kapitalmarkt und Verantwortung unter Vorstand & Aufsicht, Strategie und Chronik unter Wachstum & Berichte. Alte Lesezeichen und Links führen weiter an die neue Stelle.</p>
-    <button type="button" class="btn small ghost" data-act="firmSixOk">Verstanden</button></div>`;
+/** einmaliger Hinweis nach der Neuordnung: 13 statt 23 Seiten, Weiteres in Klappen */
+function moveNoteHtml() {
+  if (store.get('firmPagesSeen', false)) return '';
+  return `<div class="note small fm-six" id="firmMoveNote" role="note"><p><b>Neu sortiert:</b> „Meine Firma“ hat jetzt 13 statt 23 Seiten. Jede beginnt mit dem Wichtigsten, alles Weitere klappst du auf. Alte Links führen an die richtige Stelle.</p>
+    <button type="button" class="btn small ghost" data-act="firmMoveOk">Verstanden</button></div>`;
 }
 function cockpitHtml(f) {
   loadPx(f);
@@ -243,7 +242,7 @@ function cockpitHtml(f) {
     sites: (f.ctl?.sites ?? []).slice().sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0)).map((x) => x.region), crisis: !!f.ctl?.crisis, build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long?.list ?? []).some((x) => x.status === 'laeuft'), cls: 'hq-own' });
   return `<div class="ck">${heroHtml(f, { pic, logo: firmMark(f, 56), status: statusOf(f), badges: legacyBadge(f), px: px.list })}
     ${decideHtml(f, decOpen)}
-    ${sixNoteHtml()}
+    ${moveNoteHtml()}
     ${stepsHtml(f)}
     ${flowHtml(f, dailyLineHtml(f))}
     ${loopHtml(f)}
@@ -267,15 +266,16 @@ function boardHtml(f, v) {
     ${why ? `<p class="note small">${esc(why)}</p>` : ''}
     <form id="firmBoardForm" class="firm-form firm-board">
       ${BOARD_F.map(([k, t]) => `<fieldset class="field"><legend>${esc(t)}</legend>${seg(`fb_${k}`, c[k], l[k], { disabled: !open })}</fieldset>`).join('')}
-      ${!f.expanded && f.neighbors?.length ? `<fieldset class="field"><legend>Expansion in eine Nachbarbranche <small class="muted">(einmalig, Ergebnis nach zwei Quartalen)</small></legend>${seg('fb_expand', [{ id: '', label: 'keine' }, ...f.neighbors.map((x) => ({ id: x, label: secName(x) }))], '', { disabled: !open })}</fieldset>` : f.expanded ? `<p class="small muted">Expandiert in: ${esc(secName(f.expanded))}</p>` : ''}
       ${listed ? `<fieldset class="field"><legend>Dividendenquote</legend>${seg('fb_payout', c.payouts.map((p) => ({ id: p, label: `${int(p * 100)} %` })), l.payout, { disabled: !open })}</fieldset>
-        <fieldset class="field"><legend>Prognose für das nächste Quartal</legend>${seg('fb_guidance', c.guidance, l.guidance, { disabled: !open })}${guideStagesHtml(f, c)}</fieldset>
-        <fieldset class="field"><legend>Kapitalmaßnahme</legend>${seg('fb_capital', c.capital, 'keine', { disabled: !open })}</fieldset>` : ''}
+        <fieldset class="field"><legend>Prognose für das nächste Quartal</legend>${seg('fb_guidance', c.guidance, l.guidance, { disabled: !open })}${guideStagesHtml(f, c)}</fieldset>` : ''}
+      ${listed || (!f.expanded && f.neighbors?.length) ? `<details class="tm-fold" data-k="fb-more"><summary>${[listed ? 'Kapital' : '', !f.expanded && f.neighbors?.length ? 'Expansion' : ''].filter(Boolean).join(' und ')}</summary><div class="tm-fold-b">
+        ${listed ? `<fieldset class="field"><legend>Kapitalmaßnahme</legend>${seg('fb_capital', c.capital, 'keine', { disabled: !open })}</fieldset>` : ''}
+        ${!f.expanded && f.neighbors?.length ? `<fieldset class="field"><legend>Expansion in eine Nachbarbranche <small class="muted">(einmalig, Ergebnis nach zwei Quartalen)</small></legend>${seg('fb_expand', [{ id: '', label: 'keine' }, ...f.neighbors.map((x) => ({ id: x, label: secName(x) }))], '', { disabled: !open })}</fieldset>` : ''}</div></details>` : ''}
+      ${f.expanded ? `<p class="small muted">Expandiert in: ${esc(secName(f.expanded))}</p>` : ''}
       <div class="firm-diff" id="fbDiff" aria-live="polite">${open ? '<p class="muted small">Noch keine Änderung – „Unverändert beschließen“ bestätigt den bisherigen Kurs.</p>' : ''}</div>
       <div class="row-actions"><button type="submit" class="btn" id="fbSubmit"${open ? '' : ' disabled'}>Unverändert beschließen</button></div>
     </form>
-    ${f.play?.budget ? `<p class="small">Investitionsbudget dieses Quartals: <b>${mio(f.play.budget.limit)}</b> (${mio(f.play.budget.used)} verbraucht) – „Investieren“ setzt den Rahmen: ${esc(Object.entries(f.play.budget.factors).map(([k, x]) => `${c.invest.find((y) => y.id === k)?.label ?? k} ×${String(x).replace('.', ',')}`).join(', '))}.</p>` : ''}
-    ${listed ? `<p class="small">Glaubwürdigkeit des Vorstands: <b>${esc(f.credibility.text)}</b> <button type="button" class="linkish" data-act="firmGo" data-area="vorstand/kapitalmarkt">Verlauf unter „Kapitalmarkt“</button></p>` : ''}`);
+    ${f.play?.budget ? `<p class="small muted">„Investieren“ setzt das Budget des nächsten Quartals: ${esc(Object.entries(f.play.budget.factors).map(([k, x]) => `${c.invest.find((y) => y.id === k)?.label ?? k} ×${String(x).replace('.', ',')}`).join(', '))}.${listed ? ` Glaubwürdigkeit des Vorstands: <button type="button" class="linkish" data-act="firmGo" data-area="vorstand/aufsicht#glaubwuerdigkeit">${esc(f.credibility.text)}</button>` : ''}</p>` : ''}`);
 }
 /** Erwartete Wirkung einer Wahl der Vorstandssitzung in € (Server: firm.js boardFx) als kurzer Text */
 function boardFxText(k, o) {
@@ -335,6 +335,8 @@ function ipoHtml(f, v) {
       <div class="field"><label for="fiPayout">Dividendenquote danach</label><select id="fiPayout">${(v.catalog?.payouts ?? [0]).map((p) => `<option value="${p}">${int(p * 100)} %</option>`).join('')}</select></div></div>
       <div class="row-actions"><button type="submit" class="btn${ready ? ' firm-ipo-go' : ''}"${ready ? '' : ' disabled'}>${icon('bell', { size: 16 })} Börsengang beantragen</button></div></form>` : ''}`, { cls: `firm-ipo${ready ? ' ready' : ''}` });
 }
+/** Sind alle Voraussetzungen für den Börsengang erfüllt? */
+const ipoReady = (f, v) => { const { steps, done, other } = ipoSteps(f, v); return done === steps.length && !other.length; };
 /** Schätzung zum Börsengang (Rückfrage): Spanne, Erlös, Bewertung, Anteil danach */
 function ipoEstimate(f, float) {
   const fv = f.valuation?.fv ?? 0, sh = f.shares ?? 0;
@@ -399,10 +401,10 @@ function agmHtml(f, v) {
   if (f.status !== 'listed' || !f.gov) return '';
   const g = f.gov, c = v.catalog, plan = g.agmPlan ?? {};
   const cal = (f.info?.cal ?? []).find((x) => x.kind === 'agm');
-  const locked = !f.isFounder || !!g.agmOpen;
+  const locked = !f.isFounder;
   const sel = (id, list, cur, fmtx) => `<select id="${id}"${locked ? ' disabled' : ''}><option value="0">kein Antrag</option>${list.map((x) => `<option value="${x}"${x === cur ? ' selected' : ''}>${esc(fmtx(x))}</option>`).join('')}</select>`;
   const last = f.lastAgm ? `<p class="small">Letzte Hauptversammlung (${esc(dayLbl(f.lastAgm.day, { year: false }))}): ${f.lastAgm.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)} %)`).join(' · ')}</p>` : '';
-  const when = g.agmOpen ? `<p class="note">Die Hauptversammlung läuft: ${g.agmOpen.items.map((i) => esc(i.title)).join(', ')}. Abstimmen unter „Termine → Hauptversammlungen“.</p>`
+  const when = g.agmOpen ? `<p class="note">Die Hauptversammlung läuft: ${g.agmOpen.items.map((i) => esc(i.title)).join(', ')}. Anträge für die nächste nimmt der Vorstand danach wieder an.</p><p><button type="button" class="btn" data-act="view" data-view="termine" data-tab="agmCard">Zur Abstimmung</button></p>`
     : f.agmYear?.held ? '<p class="small muted">In diesem Geschäftsjahr hat die Hauptversammlung schon getagt – neue Anträge gelten für die nächste (einmal je Geschäftsjahr, also nach vier Quartalsberichten).</p>'
     : g.agmHeld ? '<p class="small muted">In dieser Saison hat die Hauptversammlung schon getagt – neue Anträge gelten für die nächste Saison.</p>'
       : cal ? `<p class="small"><b>Angesetzt: ${esc(dayLbl(cal.day, { wd: true, year: false }))}</b> (${inDays(cal.in)}). ${cal.in < 0 ? 'Die Einladung geht zum Beginn des nächsten Handelstags hinaus;' : 'Bis dahin kann der Vorstand Anträge stellen;'} mit „Jetzt einberufen“ findet sie früher statt.</p>`
@@ -411,13 +413,13 @@ function agmHtml(f, v) {
     ${when}
     ${!g.agmEnabled ? '<p class="note">Hauptversammlungen sind derzeit abgeschaltet.</p>' : ''}
     ${help('Kapitalerhöhung: Derselbe Gewinn verteilt sich auf mehr Aktien – rein rechnerisch sinkt der Gewinn je Aktie bei 10 % neuen Aktien um etwa 9 %. Die Analysten rechnen damit, dass der Erlös in der Firma mitarbeitet; darum sinkt ihre Gewinnerwartung je Aktie nur wenig. Beide Werte rechnet der Server mit derselben Formel wie den Beschluss. Die Gründergruppe stimmt mit ihren Anteilen, Mitspieler mit Aktien im Depot und die Fonds stimmen mit. Bei Vergütung und Entlastung stimmt der Gründer nicht mit. Unter 50 % kann der Vorstand verlieren – eine verweigerte Entlastung kostet Glaubwürdigkeit. Die Vergütung kommt aus der Firmenkasse in dein Depot und wird veröffentlicht. Entlastung des Vorstands steht immer auf der Tagesordnung.')}
-    <form id="firmAgmForm" class="firm-form" data-draft>
+    ${g.agmOpen ? last : `<form id="firmAgmForm" class="firm-form" data-draft>
       <div class="row2"><div class="field"><label for="fgDiv">Sonderdividende</label>${sel('fgDiv', c.agmDiv, plan.dividend, (x) => (f.listedInfo?.last ? `${num(x * f.listedInfo.last, 2)} € je Aktie, zusammen ${mio(x * f.listedInfo.last * f.shares)} (${int(x * 100)} % des Kurses)` : `${int(x * 100)} % des Kurses`))}</div>
         <div class="field"><label for="fgCap">Kapitalerhöhung</label>${sel('fgCap', c.agmCap, plan.capital, (x) => { const z = (g.capFx ?? []).find((y) => y.k === x); return z ? `${int(x * 100)} % neue Aktien – Erlös etwa ${mio(z.proceeds)}, Gewinn je Aktie rein rechnerisch ${pct(z.plain)}, Gewinnerwartung je Aktie ${pct(z.dil)}` : `${int(x * 100)} % neue Aktien`; })}</div></div>
       <div class="row2"><div class="field"><label for="fgSplit">Aktiensplit</label>${sel('fgSplit', c.agmSplits, plan.split, (x) => `${x}:1`)}</div>
         <div class="field"><label for="fgPay">Vergütung des Vorstands (Depot-€, höchstens ${int(g.payCap)})</label><input id="fgPay" type="number" min="0" max="${int(g.payCap)}" step="50" value="${int(plan.pay ?? 0)}"${locked ? ' disabled' : ''}><small class="muted">${plan.pay ? `${int(plan.pay)} Depot-€ entsprechen ${mio(plan.pay * f.scale)} aus der Firmenkasse` : `je 100 Depot-€ ${mio(100 * f.scale)} aus der Firmenkasse`} (Maßstab 1 : ${int(f.scale)})</small></div></div>
-      ${f.isFounder ? `<div class="row-actions"><button type="submit" class="btn ghost" data-convene="0"${g.agmOpen ? ' disabled' : ''}>Anträge speichern</button><button type="submit" class="btn" data-convene="1"${g.agmOpen || g.agmHeld || !g.agmEnabled ? ' disabled' : ''}>Jetzt einberufen</button></div>` : ''}
-    </form>${last}`);
+      ${f.isFounder ? `<div class="row-actions"><button type="submit" class="btn ghost" data-convene="0">Anträge speichern</button><button type="submit" class="btn" data-convene="1"${g.agmHeld || !g.agmEnabled ? ' disabled' : ''}>Jetzt einberufen</button></div>` : ''}
+    </form>${last}`}`);
 }
 
 /** Übernahmeangebot oder Fusion für die eigene Firma */
@@ -507,16 +509,6 @@ function dangerHtml(f) {
   return '';
 }
 
-/** Bereich „Vorstand & Aufsicht“: Sitzung (mit Budget), Aufsicht & Inhaber, Verantwortung, Hauptversammlung und Kapitalmarkt (notiert) */
-function vorstandHtml(f, v, k = 'sitzung') {
-  if (k === 'aufsicht') { const sv = supervisoryHtml(f); return `${sv ? `<div class="grid2">${sv}</div>` : ''}${profileHtml(f)}${dangerHtml(f)}`; }
-  if (k === 'verantwortung') return plusTabHtml(f, 'verantwortung');
-  if (k === 'hv' && f.status === 'listed') return `<div class="grid2">${agmHtml(f, v)}${actCardHtml(f)}</div>${texteHtml(f, 'vorstand/hv')}`;
-  if (k === 'kapitalmarkt' && f.status === 'listed') return kapitalmarktHtml(f, v);
-  return `${offerHtml(f)}
-    <div class="grid2">${boardHtml(f, v)}${ipoHtml(f, v)}${budgetHtml(f)}${lobbyHtml(f)}</div>`;
-}
-
 // ================================================================ Kapitalmarkt (nur notiert)
 /** Auf einen Blick: Handelsfenster, Haltefrist, Ad-hoc-Kontingent, Hauptversammlung, Analysten, Aufsicht */
 function marketGlanceHtml(f) {
@@ -546,12 +538,6 @@ function credCardHtml(f) {
     <p class="small muted">${esc(f.credibility?.text ?? '')}</p>
     ${help('Die Glaubwürdigkeit sinkt, wenn Zahlen die Prognose oder eine Ad-hoc-Meldung nicht decken, und erholt sich langsam mit getroffenen Prognosen. Je höher sie ist, desto stärker glauben die Analysten euren Meldungen – und desto kleiner ist der Abschlag auf den Kurs.')}`);
 }
-function kapitalmarktHtml(f, v) {
-  return `${marketGlanceHtml(f)}
-    <div class="grid2">${adhocHtml(f, v)}${credCardHtml(f)}${callCardHtml(f)}${dealHtml(f, v)}</div>
-    ${texteHtml(f, 'vorstand/kapitalmarkt')}
-    ${publicGovHtml(f)}`;   // Hauptversammlung und Aktionärsanträge: eigener Unterreiter
-}
 
 // ================================================================ Finanzen und Berichte
 function cashHtml(f) {
@@ -562,7 +548,7 @@ function cashHtml(f) {
       <div><small>Eigenkapital</small><b>${mio(b.equity)}</b></div><div><small>Schulden</small><b>${mio(b.debt)}</b></div>
       <div><small>${(b.netDebt ?? 0) < 0 ? 'Nettokasse' : 'Nettoschulden'}</small><b>${mio(Math.abs(b.netDebt ?? 0))}</b>${lev != null && (b.netDebt ?? 0) > 0 ? `<small class="muted">${nm(lev, 1)} × EBITDA</small>` : ''}</div></div>
     ${cashRowsHtml(c, f.reports)}
-    ${help('Gewinn und Verschuldungsziel wirken mit dem Quartalsbericht; Buchungen der Steuerung (Projekte, Standorte, Absicherungen …) sofort. Die ganze Rechnung je Quartal steht daneben unter „Kasse im Quartal“.')}`)}`;   // „Kasse im Quartal“ steht nur hier (Finanzen → Kasse & Liquidität), die Berichte verweisen darauf
+    ${help('Gewinn und Verschuldungsziel wirken mit dem Quartalsbericht; Buchungen der Steuerung (Projekte, Standorte, Absicherungen …) sofort. Die ganze Rechnung je Quartal steht darunter („Kasse im Quartal“).')}`)}`;
 }
 function quartersHtml(f) {
   if (!f.quarters.length) return card('firmQuarters', 'Quartalszahlen', emptyArt('chart', `Die ersten Zahlen kommen ${(f.nextReportIn ?? 0) > 1 ? `in ${int(f.nextReportIn)} Handelstagen` : inDays(f.nextReportIn ?? 0)}.`, { size: 'sm' }));
@@ -579,35 +565,17 @@ function historyHtml(f) {
   return card('firmHistory', 'Beschlüsse &amp; Verlauf', `<ul class="small firm-dec">${shown.map((d) => `<li><span class="muted">${esc(dayLbl(d.day, { year: false }))}</span> ${esc(d.text)}</li>`).join('')}</ul>${btn}`, { cls: 'fm-list' });
 }
 
-/** Bereich „Finanzen“: Kasse & Liquidität, Ergebnis, Bilanz & Kapitalfluss, Finanzierung (Paket 2: statt einer langen Seite „Geld“) */
-function finanzenHtml(f, v, k) {
-  if (k === 'ergebnis') return `${dailyHtml(f)}${guvHtml(f)}${driversHtml(f)}`;
-  if (k === 'bilanz') return `${bilanzHtml(f)}${kapitalflussHtml(f)}`;
-  if (k === 'finanzierung') return `${inboundHtml(f)}${finCtlHtml(f, v)}`;
-  return `<div class="grid2 fm-cash">${cashHtml(f)}${cashQuarterHtml(f)}</div>${liqHtml(f)}${kapitalCardHtml(f)}`;
-}
-/** Bereich „Wachstum & Berichte“: Quartalsberichte, Note & Verlauf, Wachstum, Ausland & Töchter, Chronik */
-function berichteHtml(f, v, k) {
-  const x = f.info ?? {};
-  if (k === 'verlauf') return `<div class="grid2">${gradeHtml(f)}${coachHtml(x)}</div>${monthlyHtml(f)}<div class="grid2">${milesCardHtml(f)}${historyHtml(f)}</div>`;
-  if (k === 'wachstum') return growthTabHtml(f);
-  if (k === 'ausland') return `${plusTabHtml(f, 'ausland')}${secHtml('toechter', 'Töchter', plusTabHtml(f, 'toechter'))}`;
-  if (k === 'chronik') return legacyAreaHtml(f);   // [Vermächtnis]
-  return `${quartersHtml(f)}${texteHtml(f, 'berichte/quartale', { max: 4 })}${reportsHtml(f)}`;
-}
-
 // ================================================================ Darstellung
+/** Karten dieses Moduls für die Seiten (firmpages.js) */
+const CARDS = { boardHtml, ipoHtml, ipoReady, dealHtml, adhocHtml, agmHtml, offerHtml, lobbyHtml, publicGovHtml, profileHtml, dangerHtml, marketGlanceHtml, credCardHtml, cashHtml, quartersHtml, historyHtml };
+/** Inhalt einer Seite nach Pfad (auch für die Tests: jede Aktion, jedes Sprungziel) */
+export const firmPageHtml = (path, f, v) => pageHtml(path, f, v, CARDS);
 function areaHtml(f, v) {
-  const a = curTab(), k = curSub();
-  const top = a === 'uebersicht' ? '' : areaSceneHtml(f, `${a}/${k}`);   // Paket 3: Kopfbild des Bereichs
-  return top + areaBody(f, v, a, k);
-}
-function areaBody(f, v, a, k) {
-  if (a === 'vorstand') return vorstandHtml(f, v, k);
-  if (a === 'finanzen') return finanzenHtml(f, v, k);
-  if (a === 'berichte') return berichteHtml(f, v, k);
-  if (a === 'geschaeft' || a === 'personal') return tabHtml(f, v) || cockpitHtml(f, v);
-  return cockpitHtml(f, v);
+  const path = curTab() === 'uebersicht' ? '' : `${curTab()}/${curSub()}`;
+  const html = path ? firmPageHtml(path, f, v) : '';
+  if (!html) return cockpitHtml(f, v);
+  // Kopfbild des Bereichs (Paket 3), dann die Seite; wartet eine Entscheidung, rückt sie ohne Kopfbild nach oben
+  return (html.includes('class="card sx-dec"') ? '' : areaSceneHtml(f, path)) + html;
 }
 /** Ein Formularfeld der Seite ist gerade in Bearbeitung (offene Auswahlliste, Cursor im Feld)? */
 const editing = (el) => { const a = document.activeElement; return !!a && el.contains(a) && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName) && a.type !== 'submit' && a.type !== 'button' && a.type !== 'radio'; };
@@ -630,7 +598,7 @@ function render(force = false) {
   setLevelE(f?.levelE);
   fitTab(f);   // Bereich/Unterreiter, die diese Firma nicht hat, auf sichtbare stellen
   const html = f
-    ? `<div class="page firm-page" data-area="${esc(curTab())}"${curSub() ? ` data-sub="${esc(curSub())}"` : ''}>${headHtml(f)}${invitesHtml(v)}<div class="firm-area" id="firmArea-${esc(curTab())}">${areaHtml(f, v)}</div></div>`
+    ? `<div class="page firm-page" data-area="${esc(curTab())}"${curSub() ? ` data-sub="${esc(curSub())}"` : ''}>${headHtml(f)}${invitesHtml(v)}<div class="firm-area" id="firmArea-${esc(curTab())}" data-page="${esc(tabPath())}">${areaHtml(f, v)}</div></div>`
     : `<div class="page">${invitesHtml(v)}${playerLegacyHtml(v)}${foundHtml(v)}${teaserHtml(v)}</div>`;
   // geänderte Felder merken (morph lässt getippte Werte stehen; Auswahllisten setzen wir zurück)
   const keep = new Map();
@@ -642,8 +610,9 @@ function render(force = false) {
   draftRestore(el);
   if (!f) previewFound();
   if (f && curTab() === 'vorstand' && curSub() === 'sitzung') boardDiff();
-  if (f && curTab() === 'vorstand' && curSub() === 'kapitalmarkt') adhocCheck();
+  if (f && curTab() === 'vorstand' && curSub() === 'aufsicht') adhocCheck();
   toastRecent(f);
+  if (f && wantJump) { wantJump = false; jumpAnchor(); }
 }
 
 /** Neue Ereignisse („Zuletzt passiert“) einmal als Hinweis zeigen */
@@ -758,13 +727,20 @@ export function firmLogoSource(sym) {
 }
 
 const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
-/** Abschnitt einer alten Adresse anspringen (z. B. „Marke“ im Unterreiter „Kunden & Vertrieb“) */
-const ANCHOR_ID = { kapitalbindung: 'firmWc', zukaeufe: 'firmBuyCard' };   // Abschnitte, die eine einzelne Karte sind
+let wantJump = false;   // Adresse mit Abschnitt geöffnet, bevor die Firma geladen war: nach dem ersten Zeichnen springen
+/** Element zeigen: umschließende Klappen (und es selbst, wenn es eine ist) öffnen, dann hinrollen */
+function reveal(el) {
+  if (!el) return false;
+  openTo(el, $('#v-gruender'));
+  el.scrollIntoView?.({ block: 'start', behavior: smooth() });
+  return true;
+}
+/** Abschnitt der letzten Adresse anspringen; steht davon gerade etwas unter „Jetzt zu tun“, dann dort */
 function jumpAnchor() {
   const a = takeAnchor();
-  const el = a ? document.getElementById(`fsec-${a}`) ?? document.getElementById(ANCHOR_ID[a] ?? '') : null;
-  if (el) el.scrollIntoView?.({ block: 'start', behavior: smooth() });
-  return !!el;
+  if (!a) return false;
+  if (a.startsWith('@')) return reveal(document.getElementById(a.slice(1)));
+  return reveal(document.querySelector(`#firmDue [data-in="${CSS.escape(a)}"]`) ?? document.getElementById(`fsec-${a}`));
 }
 /** Adresse auf den aufgelösten Pfad umschreiben (alte Adressen leiten so sichtbar weiter) */
 function syncHash({ push = false } = {}) {
@@ -794,11 +770,9 @@ export function firmArea(area) { if (area != null) setTab(area || 'uebersicht');
 const CLICK = {
   firmGo: (a) => {
     goArea(a.dataset.area);
-    // Sprungziel im Bereich (z. B. Tageszahlen unter Finanzen → Ergebnis)
-    const el = a.dataset.scroll ? document.getElementById(a.dataset.scroll) : null;
-    if (el) el.scrollIntoView?.({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (a.dataset.scroll) reveal(document.getElementById(a.dataset.scroll));   // Sprungziel auf der Seite, z. B. die Tageszahlen
   },
-  firmSixOk: () => { store.set('firmSixSeen', true); render(true); },
+  firmMoveOk: () => { store.set('firmPagesSeen', true); render(true); },
   firmMore: (a) => { const k = a.dataset.k; if (moreOpen.has(k)) moreOpen.delete(k); else moreOpen.add(k); render(true); },
   firmDecOpen: (a) => { decOpen = a.dataset.k; render(true); $('#firmNext')?.scrollIntoView?.({ block: 'nearest', behavior: smooth() }); },
   firmStep: (a) => {
@@ -915,6 +889,8 @@ export function initFirm() {
     const fn = a && CLICK[a.dataset.act];
     if (fn) fn(a, e);
   });
+  // Diagramme auf Zeichenfläche haben in einer geschlossenen Klappe keine Breite: beim Öffnen zeichnen
+  document.addEventListener('toggle', (e) => { if (e.target.open && e.target.closest?.('#v-gruender') && e.target.querySelector('canvas') && S.firmView?.firm) depthAfter(S.firmView.firm); }, true);
   document.addEventListener('submit', async (e) => {
     const t = e.target;
     if (t.classList.contains('firm-join')) {
@@ -961,6 +937,6 @@ export function showFirm(area = null) {
   if (area != null && !setTab(area || 'uebersicht')) setTab('uebersicht');
   trackEdits($('#v-gruender'));
   render(true);
-  if (area != null && S.view === 'gruender') { syncHash(); jumpAnchor(); }   // alte Adresse (#gruender/geld …) auf den neuen Pfad umschreiben
+  if (area != null && S.view === 'gruender') { syncHash(); if (S.firmView?.firm) jumpAnchor(); else wantJump = true; }   // alte Adresse (#gruender/geld …) auf den neuen Pfad umschreiben
   load();
 }

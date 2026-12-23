@@ -38,10 +38,6 @@ export function ofRev(v, rev) {
 export const sMio = (x) => (Number.isFinite(x) ? (Math.abs(x) < 0.5 ? '±0 €' : x > 0 ? `+${mio(x)}` : mio(x)) : '–');
 /** Depot-Betrag (Spielerkonto) mit Kennzeichnung */
 export const dep = (x, d = 0) => (Number.isFinite(x) ? `${x < 0 ? MINUS : ''}${num(Math.abs(x), d)} Depot-€` : '–');
-/** Depot-Betrag mit Gegenwert im Firmenmaßstab als Hinweis (title) */
-export const depHint = (x, scale) => (Number.isFinite(x) && scale ? `<span class="dep" title="${esc(`im Firmenmaßstab 1 : ${int(scale)} etwa ${mio(x * scale)}`)}">${dep(x)}</span>` : dep(x));
-/** Firmenbetrag (€ im Maßstab) in Depot-€ */
-export const toDep = (x, scale) => (Number.isFinite(x) && scale ? x / scale : null);
 /** Wert ≠ 0, der auf d Stellen zu 0 gerundet würde: „< 0,1 %“ statt „−0,0 %“ */
 const tiny = (x, d) => x !== 0 && Math.round(Math.abs(x) * 100 * 10 ** d) === 0;
 /** Prozent mit echtem Minuszeichen */
