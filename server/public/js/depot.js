@@ -127,6 +127,12 @@ const SEG_ORDER = ['cash', 'stock', 'etf', 'bond', 'commodity', 'fx', 'crypto', 
  * Mitgründeranteile, bei Beteiligungen aus früheren Saisons nur die Veränderung seit Saisonbeginn).
  * minus: Abzüge, die im Ring nicht als Stück erscheinen (Short-Positionen, Saisonverlust der Firmenbeteiligung).
  */
+/** Paket 10: Firmenbeteiligung einer nicht notierten Firma nach einer Wertminderung des Firmenwerts (Server: firm.softOf) */
+function firmSoftHtml(p) {
+  const x = p.firmSoft;
+  if (!x || !(x.mine > 0)) return '';
+  return `<p class="muted small dp-soft" id="dpFirmSoft">Firmenbeteiligung ${esc(x.name)}: Nach der Wertminderung des Firmenwerts zählt dein Anteil noch ${eur(x.mine, 0)} über dem Buchwert. Das baut sich über ${int(x.q)} Quartalsabschlüsse ab (noch ${int(x.left)}), dann gilt wieder der Buchwert je Aktie.</p>`;
+}
 function allocation(p) {
   const sum = Object.fromEntries(SEG_ORDER.map((k) => [k, 0]));
   sum.cash = Math.max(0, p.cash ?? 0);
@@ -331,6 +337,7 @@ function render() {
         ${perfHtml(p, render) || sparkHtml(p)}
       </div>
       ${allocHtml(p, allocation(p))}
+      ${firmSoftHtml(p)}
       ${moversHtml(p)}
       <div class="dp-kpis">
         ${kpi(gl('Kaufkraft'), eur(p.available), `Bargeld ${eur(p.cash)}`)}

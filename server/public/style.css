@@ -10141,3 +10141,5 @@ body.rmh-on .toasts { bottom: calc(max(16px, var(--safe-b)) + var(--rmh-h, 140px
 .ftx-item p { margin: 6px 0 0; overflow-wrap: anywhere; line-height: 1.45; }
 .ftx-more > summary { cursor: pointer; color: var(--accent, inherit); font-size: .9em; margin-top: 4px; }
 .ftx-qa + .ftx-qa, .ftx-more .ftx-qa { border-top: 1px dashed var(--line); margin-top: 6px; padding-top: 4px; }
+/* Paket 10: Hinweis zum Anteilswert einer nicht notierten Firma nach einer Wertminderung */
+.td-kpi .fm-soft { display: block; font-style: normal; margin-top: 2px; color: var(--muted); }
