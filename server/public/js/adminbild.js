@@ -4,7 +4,7 @@
 // Verworfene Bilder verschwinden sofort aus dem Spiel; Meldung, Zeitungsartikel bzw. Firmensitz zeigen wieder das gezeichnete
 // Bild bzw. kein Ortsbild. Galerie mit Filter nach Art (Alle, Meldungen, Zeitung, Firmensitze, Orte, Personen, Szenen), Zählerzeilen
 // „Firmensitze: n von m mit Foto“, „Orte: n von m mit Foto“, „Personen: n von m mit Foto“ und „Szenen: n von m mit Foto“,
-// „Firmenszenen: n von m“ (Fotos aus dem Inneren der Spielerfirmen je Branche, Stufe und Motiv, imagefirm.js).
+// „Firmenbilder: n von m“ (Bildserie und Produkte je Spielerfirma, seltene Anlässe gemeinsam, imagefirm.js).
 import { api } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, $$, int, num, when } from './util.js';
@@ -19,7 +19,7 @@ let testRes = null, testing = false;
 let pollT = 0;
 let active = () => false;
 let galKind = '';      // Filter der Galerie: '' (alle), news, zeitung, firmen, firmszenen, orte, personen, szenen, motive
-const GAL_KINDS = [['', 'Alle'], ['news', 'Meldungen'], ['zeitung', 'Zeitung'], ['firmen', 'Firmensitze'], ['firmszenen', 'Firmenszenen'], ['orte', 'Orte'], ['personen', 'Personen'], ['szenen', 'Szenen'], ['motive', 'Motive']];
+const GAL_KINDS = [['', 'Alle'], ['news', 'Meldungen'], ['zeitung', 'Zeitung'], ['firmen', 'Firmensitze'], ['firmszenen', 'Firmenbilder'], ['orte', 'Orte'], ['personen', 'Personen'], ['szenen', 'Szenen'], ['motive', 'Motive']];
 const STATUS = { ok: ['sichtbar', 'up'], verworfen: ['verworfen', 'down'], fehler: ['Fehler', 'down'] };
 const TOD = { dawn: 'Morgen', day: 'Tag', dusk: 'Abend', night: 'Nacht', overcast: 'bedeckt', storm: 'Gewitter', snow: 'Schnee', fog: 'Nebel', rain: 'Regen' };
 
@@ -58,7 +58,7 @@ function statusBody() {
   if (!data) return '<p class="muted">Lade …</p>';
   const s = data.status, st = s.stats;
   const state = !s.configured ? 'nicht eingerichtet' : !s.on ? 'aus' : s.breaker.open ? 'Sicherung ausgelöst' : 'an';
-  const kinds = [['news', 'Meldungen'], ['zeitung', 'Zeitung'], ['firmen', 'Firmensitze'], ['firmszenen', 'Firmenszenen'], ['orte', 'Orte'], ['personen', 'Personen'], ['szenen', 'Szenen'], ['motive', 'Motive']];
+  const kinds = [['news', 'Meldungen'], ['zeitung', 'Zeitung'], ['firmen', 'Firmensitze'], ['firmszenen', 'Firmenbilder'], ['orte', 'Orte'], ['personen', 'Personen'], ['szenen', 'Szenen'], ['motive', 'Motive']];
   return `<div class="kpis">
       <div><small>Zustand</small><b class="${s.breaker.open || !s.configured ? 'down' : s.on ? 'up' : ''}">${esc(state)}</b><small>${s.model ? esc(s.model) : 'kein Modell'}</small></div>
       <div><small>Warteschlange</small><b>${int(s.queue)}</b><small>${s.running ? 'ein Bild entsteht gerade' : 'nichts in Arbeit'}</small></div>
@@ -113,11 +113,11 @@ function overviewHtml(rows, s) {
     <p class="small muted">„Mit Foto“ zählt, was das Spiel gerade zeigt bzw. zeigen will; „Fotos gesamt“ alle gespeicherten. Klick auf eine Art zeigt sie in der Galerie.</p>`;
 }
 
-/** Zählerzeile der Firmenszenen (je Branche, Stufe und Motiv der Spielerfirmen; Anteil am Stundenbudget) */
+/** Zählerzeile der Firmenbilder (Serie und Produkte je Spielerfirma; Anteil am Stundenbudget) und Ausweichgröße */
 function firmSceneLine(s) {
-  if (!s.kinds?.firmszenen) return '<p class="small muted">Firmenszenen: aus.</p>';
+  if (!s.kinds?.firmszenen) return '<p class="small muted">Firmenbilder: aus.</p>';
   const fs = s.firmszenen ?? { total: 0, withPhoto: 0 };
-  return `<p class="small muted">Firmenszenen: <b>${int(fs.withPhoto)} von ${int(fs.total)}</b> mit Foto (Symbolbilder je Branche, Stufe und Motiv der Spielerfirmen; höchstens ${int(s.firmShare ?? 25)} % des Stundenbudgets, im Nachtlauf ohne Grenze).</p>`;
+  return `<p class="small muted">Firmenbilder: <b>${int(fs.withPhoto)} von ${int(fs.total)}</b> mit Foto (je Spielerfirma Halle, Team, Vorstand, Lager und jedes Produkt, dazu gemeinsame Anlässe; höchstens ${int(s.firmShare ?? 25)} % des Stundenbudgets, im Nachtlauf ohne Grenze).</p>${s.bigOffUntil ? `<p class="small down">Das Modell hat die Größe ${esc(s.firmSize ?? '')} abgelehnt oder war damit zu langsam. Bis ${esc(when(s.bigOffUntil))} fragt das Spiel Firmenbilder in ${esc(s.size ?? '')} an.</p>` : ''}`;
 }
 
 /** Nachtlauf: Fenster ohne Stundengrenze (bildNachtVon bis bildNachtBis), ob er gerade läuft, Ergebnis des letzten */
@@ -214,7 +214,7 @@ async function save() {
 function tile(x) {
   const [stl, stc] = STATUS[x.status] ?? [x.status, ''];
   const pic = x.file
-    ? `<img class="bild-pic" src="/img/gen/${esc(x.file)}" width="320" height="180" alt="Bild zu: ${esc(x.title ?? x.kindLabel)}" loading="lazy" decoding="async">`
+    ? `<img class="bild-pic" src="/img/gen/${esc(x.file)}?g=klein" width="320" height="180" alt="Bild zu: ${esc(x.title ?? x.kindLabel)}" loading="lazy" decoding="async">`
     : `<span class="bild-pic bild-gone" aria-hidden="true">${esc(stl)}</span>`;
   const check = x.checkedBy === 'auto' ? (x.status === 'ok' ? 'vom Prüfmodell freigegeben' : 'vom Prüfmodell verworfen') : x.checkedBy === 'admin' ? 'von der Spielleitung verworfen' : 'ungeprüft';
   const btns = [

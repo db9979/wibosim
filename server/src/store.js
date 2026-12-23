@@ -77,15 +77,22 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS images_sha ON images(sha256);
   CREATE TABLE IF NOT EXISTS image_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, image INTEGER NOT NULL,
     reporter TEXT NOT NULL, reason TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
-  -- Bildmodell (imagegen.js): Fotos zu Meldungen, Zeitung und Firmensitzen als JPEG 960 × 540; verworfene ohne Bytes, nach 30 Tagen
+  -- Bildmodell (imagegen.js): Fotos zu Meldungen, Zeitung und Firmensitzen als JPEG 960 × 540, Firmenbilder bis
+  -- 1600 × 900 (w: Breite, NULL bei Fotos vor dieser Fassung) mit kleiner Fassung (thumb); verworfene ohne Bytes, nach 30 Tagen
   -- gelöscht (Firmensitze erst, wenn die Firma von der Börse geht oder schließt)
   CREATE TABLE IF NOT EXISTS genimages (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT,
     sha256 TEXT, bytes BLOB, prompt TEXT NOT NULL, status TEXT NOT NULL, checkedBy TEXT, reason TEXT, created INTEGER NOT NULL,
-    ms INTEGER, variant INTEGER NOT NULL DEFAULT 0, tod TEXT);
+    ms INTEGER, variant INTEGER NOT NULL DEFAULT 0, tod TEXT, w INTEGER, thumb BLOB);
   CREATE INDEX IF NOT EXISTS genimages_sha ON genimages(sha256);
   -- E-Ink-Infomonitore (eink/devices.js): gekoppelte Geräte; Geräte-Geheimnis und Lese-Schlüssel nur als SHA-256-Hash
   CREATE TABLE IF NOT EXISTS eink_devices (id TEXT PRIMARY KEY, player TEXT, data TEXT NOT NULL);
 `;
+
+/** später hinzugekommene Spalten in älteren Datenbanken nachtragen (ohne Neuschreiben der Tabelle) */
+function addColumns(db) {
+  const has = new Set(db.prepare('PRAGMA table_info(genimages)').all().map((x) => x.name));
+  for (const [k, type] of [['w', 'INTEGER'], ['thumb', 'BLOB']]) if (!has.has(k)) db.exec(`ALTER TABLE genimages ADD COLUMN ${k} ${type}`);
+}
 
 /** Kerzen je Wert aus der eigenen Tabelle (leer bzw. fehlend bei alten Spielständen: dann gelten die Kerzen im Meta) */
 function loadCandles(db) {
@@ -123,6 +130,7 @@ export class Store {
       const ok = db.prepare('PRAGMA quick_check').get();
       if (Object.values(ok ?? {})[0] !== 'ok') { db.close(); throw new Error('Integritätsprüfung fehlgeschlagen'); }
       db.exec(SCHEMA);
+      addColumns(db);
       return db;
     };
     try {

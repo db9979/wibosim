@@ -9,6 +9,7 @@ import { paint, lineChart } from './charts.js';
 import { burstFrom } from './celebrate.js';
 import { art } from './art.js';
 import { pplPic, orgChartHtml } from './art/pplui.js';   // Porträts der Bewerber und Organigramm
+import { productPicHtml } from './firmscene.js';   // großes Bild je Produkt
 import { prodBadgesHtml, prodScHtml, prodScHelp, relaunchClsHtml, scDecHtml } from './firmsc.js';   // Lieferkette: Stückrechnung, Preisklasse, Qualität
 
 /** Beträge: gemeinsame Skala (firmfmt.js) – ab 50 Tsd. € in Mio. €, darunter Tsd. € bzw. € */
@@ -58,7 +59,7 @@ export function inboundHtml(f) {
 // ================================================================ Reiter „Produkte“
 function productsCard(f) {
   const d = f.depth;
-  const row = (x) => `<li class="fd-prod ${PHASE_CLS[x.phase] ?? ''}" id="fdProd-${esc(x.id)}">
+  const row = (x) => { const pic = productPicHtml(f, x); return `<li class="fd-prod ${PHASE_CLS[x.phase] ?? ''}${pic ? ' pic' : ''}" id="fdProd-${esc(x.id)}">${pic}<div class="fd-prod-b">
       <div class="fd-prod-h"><b>${esc(x.name)}</b>${x.jv ? ' <span class="badge-s">Joint Venture</span>' : ''}${x.start ? ' <span class="badge-s" title="Aus dem Stammgeschäft der Gründung">Startprodukt</span>' : ''}${prodBadgesHtml(x)} <span class="fd-phase">${esc(x.phaseLabel)}</span></div>
       ${x.desc || x.code ? `<p class="small fd-prod-desc">${x.desc ? esc(x.desc) : ''}${x.code && !x.start ? ` <span class="muted">(aus dem Projekt ${esc(x.code)})</span>` : ''}</p>` : ''}
       <div class="fd-curve" role="img" aria-label="Lebenszyklus: ${esc(x.phaseLabel)}, ${int(x.age)} Quartale am Markt">${PHASE_ORDER.map((p) => `<span class="${p === x.phase ? 'on' : ''}">${esc(PHASE_LBL[p])}</span>`).join('')}</div>
@@ -67,7 +68,7 @@ function productsCard(f) {
       ${prodScHtml(x)}
       ${f.isFounder && (x.phase === 'reife' || x.phase === 'rueckgang') ? `${relaunchClsHtml(x)}<button type="button" class="btn small${x.phase === 'rueckgang' ? '' : ' ghost'}" data-act="firmProdCare" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-cost="${esc(mio(x.careCost))}"${x.canCare ? '' : ' disabled'}>Relaunch (${mio(x.careCost)})</button>` : ''}
       ${f.isFounder ? `<button type="button" class="btn small ghost" data-act="firmProdRename" data-id="${esc(x.id)}" data-name="${esc(x.name)}">Umbenennen …</button>` : ''}
-    </li>`;
+    </div></li>`; };
   return card(`Produkte <span class="muted small">${int(d.products.length)} von höchstens ${int(d.prodMax)}</span>`, `
     ${d.products.length ? `<ul class="fd-prods">${d.products.map(row).join('')}</ul>` : '<p class="muted">Noch kein Produkt am Markt. Ein erfolgreich abgeschlossenes Projekt (Abschnitt „Projekte“ weiter unten) wird zum Produkt.</p>'}
     ${scDecHtml(f)}
@@ -88,7 +89,7 @@ function shareCard(f, { chart = true } = {}) {
 }
 export function productsTabHtml(f) {
   if (!f.depth) return '';
-  return `<div class="grid2">${productsCard(f)}${shareCard(f)}</div>`;
+  return `${productsCard(f)}${shareCard(f)}`;
 }
 
 // ================================================================ Schlüsselpersonen (Reiter „Personal & Standorte“)
@@ -112,7 +113,7 @@ function candCard(f, c, tags) {
   const talk = f.isFounder && !c.talked && c.free && !c.hired ? `<button type="button" class="btn small ghost" data-act="firmKeyTalk" data-id="${esc(c.id)}" data-name="${esc(c.name)}"${talkOk ? '' : ' disabled title="Das Gespräch dieses Firmenmonats ist schon geführt"'} aria-label="Gespräch mit ${esc(c.name)} führen, kostenlos, eines je Firmenmonat">Gespräch</button>` : '';
   const hire = c.hired ? '<span class="fd-cc-done">Eingestellt</span>' : !c.free ? '<span class="fd-cc-taken small muted">Stelle besetzt</span>' : `<button type="button" class="btn small${canHire ? ' buy' : ''}" data-act="firmKeyHire" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-fee="${esc(fine(c.fee))}" data-hunter="${esc(fine(c.hunter ?? 0))}" data-sal="${esc(fine(c.salYear ?? c.salary * 4))}" data-trait="${esc(c.trait?.label ?? '')}"${canHire ? '' : ' disabled'} aria-label="${esc(c.name)} einstellen">Einstellen</button>`;
   return `<article class="fd-cc${c.hired ? ' hired' : !c.free ? ' taken' : ''}${c.trait ? ` t-${esc(c.trait.id)}` : ''}" id="fdCand-${esc(c.id)}" aria-label="${esc(`${c.name}, ${c.title}`)}">
-    <header class="fd-cc-h">${pplPic(c.name, { size: 44, role: c.role, mood: c.hired ? 'cheer' : c.talked ? 'smile' : 'neutral', cls: 'fd-pav' })}<div class="fd-cc-who"><b>${esc(c.name)}</b><small class="muted">${esc(c.past)}</small></div></header>
+    <header class="fd-cc-h">${pplPic(c.name, { size: 44, role: c.role, mood: c.hired ? 'cheer' : c.talked ? 'smile' : 'neutral', cls: 'fd-pav', plain: true })}<div class="fd-cc-who"><b>${esc(c.name)}</b><small class="muted">${esc(c.past)}</small></div></header>
     <div class="fd-cc-trait">${traitBadge(c.trait)}${meter(c.str)}</div>
     ${c.trait ? `<p class="fd-cc-pc small"><span class="up">+ ${esc(c.trait.pro)}</span><span class="down">− ${esc(c.trait.con)}</span></p>` : ''}
     ${tags.length ? `<div class="fd-cc-tags">${tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}

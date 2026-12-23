@@ -83,7 +83,7 @@ test('Firmensitze nur bei Tag: keine Nachtaufträge, himg ohne night, Beschreibu
     assert.ok(!/\bnight\b|street lamps|lit warm/i.test(c.body.prompt), 'nie Nacht');
   }
   assert.equal(gen.db.prepare("SELECT COUNT(*) AS n FROM genimages WHERE ref LIKE '%|night'").get().n, 0);
-  for (const sym of ['ALFA', 'PLAY']) assert.deepEqual(Object.keys(geoFirm(g, sym).himg), ['day']);
+  for (const sym of ['ALFA', 'PLAY']) assert.deepEqual(Object.keys(geoFirm(g, sym).himg), ['day', 'w']);
   assert.ok(sent.filter((x) => x.type === 'hqImg').every((x) => !('night' in x.himg)));
   assert.deepEqual(gen.status().firmen, { total: 2, withPhoto: 2 });
   for (const x of [geoView(g), gen.adminView(), gen.status(), sent, gen.diag()]) assert.ok(!JSON.stringify(x).includes(KEY), 'nie der Schlüssel');
@@ -106,7 +106,7 @@ test('alte Nachtfotos (vor 0.219): beim ersten Abgleich ersetzt, Bytes frei, nic
   assert.equal(rows.length, 2);
   for (const x of rows) assert.deepEqual({ ...x }, { status: 'verworfen', reason: 'ersetzt', checkedBy: 'admin', has: 0 });
   assert.equal(gen.file(`${'e'.repeat(63)}1.jpg`), null);
-  for (const sym of ['ALFA', 'PLAY']) assert.deepEqual(Object.keys(geoFirm(g, sym).himg), ['day']);
+  for (const sym of ['ALFA', 'PLAY']) assert.deepEqual(Object.keys(geoFirm(g, sym).himg), ['day', 'w']);
   const gal = gen.adminView(60, 'firmen').gallery;
   const n = gal.find((x) => x.ref.endsWith('|night'));
   assert.match(n.title, /Nachtfoto, nicht mehr im Spiel/);

@@ -10,7 +10,8 @@ import { icon } from './icons.js';
 import { dayLbl } from './days.js';
 import { art, emptyArt } from './art.js';
 
-import { illHtml, articleMotifPlan } from './art/ill.js';   // kleines Szenenbild je Pressemitteilung (Motivfoto, sonst gezeichnet)
+import { calmHtml } from './firmscene.js';
+import { illHtml, articleMotifPlan, genUsable } from './art/ill.js';   // kleines Szenenbild je Pressemitteilung (Motivfoto, sonst gezeichnet)
 import { firmPressArticle } from './art/motifspec.js';
 import { mio, sMio, LBL } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
@@ -158,14 +159,17 @@ function letterHtml(b) {
 // ================================================================ Marke: Pressemitteilungen
 /**
  * kleines Szenenbild zu einer Pressemitteilung (Bildbezug aus Titel und Text, sonst ein Firmenmotiv): Foto des Motivs vom
- * Bildmodell (Art „Motive“), sonst gezeichnet erst im Bild
+ * Bildmodell (Art „Motive“), sonst die ruhige Fläche mit Logo; f: {symbol, name, mark, sector}
  */
-const pressPic = (x, sym, name) => `<span class="fi-press-pic">${illHtml(articleMotifPlan(firmPressArticle(x, sym, name)))}</span>`;
+const pressPic = (x, f) => {
+  const p = articleMotifPlan(firmPressArticle(x, f.symbol, f.name));
+  return `<span class="fi-press-pic">${p?.gimg && genUsable(p.gimg) ? illHtml(p) : calmHtml(f, { logo: 32 })}</span>`;
+};
 
 export function pressHtml(f) {
   const p = f.info?.press;
   if (!p) return '';
-  const list = p.list.length ? `<ul class="fi-press plain">${p.list.map((x) => `<li>${pressPic(x, f.symbol, f.name)}<b>${esc(x.title)}</b> <span class="muted small">${esc(dayLbl(x.day, { year: false }))}${x.reports ? ` · <span class="down">${int(x.reports)}× gemeldet</span>` : ''}</span><p class="small">${esc(x.text)}</p></li>`).join('')}</ul>` : '<p class="muted small">Noch keine Pressemitteilung.</p>';
+  const list = p.list.length ? `<ul class="fi-press plain">${p.list.map((x) => `<li>${pressPic(x, f)}<b>${esc(x.title)}</b> <span class="muted small">${esc(dayLbl(x.day, { year: false }))}${x.reports ? ` · <span class="down">${int(x.reports)}× gemeldet</span>` : ''}</span><p class="small">${esc(x.text)}</p></li>`).join('')}</ul>` : '<p class="muted small">Noch keine Pressemitteilung.</p>';
   const ai = p.ai !== false;
   const aiBox = ai ? `<details class="fpr-ai" id="fprAi"><summary>${icon('sparkles', { size: 15 })} Mit KI formulieren</summary>
       <div class="field"><label for="fprNotes">Stichworte (worum geht es?)</label><input id="fprNotes" maxlength="240" autocomplete="off" placeholder="z. B. neues Labor eröffnet, Team wächst, Tag der offenen Tür"></div>
@@ -189,7 +193,7 @@ export function publicInfoHtml(f, sym) {
   const parts = [];
   if (x.bridge) parts.push(`<details class="fi-pub-bridge"><summary>Gewinnbrücke ${esc(x.bridge.prevLabel)} → ${esc(x.bridge.label)}</summary>${x.bridge.letter ? `<blockquote class="fi-pub-letter"><p class="small">${esc(x.bridge.letter.text)}</p><footer class="muted small">Brief des Vorstands zum Quartal</footer></blockquote>` : ''}${waterfallHtml(x.bridge, { coarse: true })}<p class="muted small">Grundgeschäft: Wachstum, Konjunktur und Überraschung. Sondereffekte: Entscheidungen des Vorstands (Projekte, Energie, Förderung …), grob zusammengefasst.</p></details>`);
   if (x.press?.length) {
-    parts.push(`<h4 class="h4">Pressemitteilungen</h4><ul class="fi-press plain">${x.press.map((p) => `<li>${pressPic(p, sym, f.name)}<b>${esc(p.title)}</b> <span class="muted small">${esc(dayLbl(p.day, { year: false }))}</span><p class="small">${esc(p.text)}</p>
+    parts.push(`<h4 class="h4">Pressemitteilungen</h4><ul class="fi-press plain">${x.press.map((p) => `<li>${pressPic(p, { symbol: sym, name: f.name, mark: f.head?.mark ?? null, sector: f.head?.sector })}<b>${esc(p.title)}</b> <span class="muted small">${esc(dayLbl(p.day, { year: false }))}</span><p class="small">${esc(p.text)}</p>
       ${mine ? '' : p.mine ? '<span class="muted small">Gemeldet – danke.</span>' : `<button type="button" class="btn ghost small" data-act="firmPressReport" data-sym="${esc(sym)}" data-id="${esc(p.id)}">${icon('flag', { size: 13 })} Melden</button>`}</li>`).join('')}</ul>
       <p class="muted small">Pressemitteilungen schreibt der Gründer selbst; sie bewegen den Kurs nicht.</p>`);
   }

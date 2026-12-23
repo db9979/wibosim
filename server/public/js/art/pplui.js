@@ -13,12 +13,12 @@ import { sceneFigHtml } from './scenephoto.js';   // Foto vom Bildmodell statt d
 /**
  * Porträt in runder Plakette; name dient als Startwert und Beschriftung. Gibt es zur Figur ein Foto vom Bildmodell
  * (art/personphoto.js) und sind Fotos an, liegt es über der Zeichnung – Ausdruck nach der Stimmung; lädt es nicht, bleibt
- * die Zeichnung.
+ * die Zeichnung. plain (Seiten der eigenen Firma): Initialen statt der Zeichnung.
  */
-export function pplPic(name, { size = 36, role, mood, seed, cls = '', label } = {}) {
+export function pplPic(name, { size = 36, role, mood, seed, cls = '', label, plain = false } = {}) {
   if (!name && !seed) return '';
   const s = seed ?? name;
-  return `<span class="ppl-av${cls ? ` ${cls}` : ''}" style="width:${size}px;height:${size}px"${personAttrs(s, mood, size)}>${portrait({ seed: s, name, role, mood, size, label: label ?? (name ? `Porträt von ${name}` : undefined) })}${personPhotoImg(s, mood, size)}</span>`;
+  return `<span class="ppl-av${cls ? ` ${cls}` : ''}" style="width:${size}px;height:${size}px"${personAttrs(s, mood, size)}>${plain ? avatar(name ?? '', { size, letters: true, badge: null, frame: '', label: label ?? name }) : portrait({ seed: s, name, role, mood, size, label: label ?? (name ? `Porträt von ${name}` : undefined) })}${personPhotoImg(s, mood, size)}</span>`;
 }
 
 // ---------------------------------------------------------------- Organigramm der Spielerfirma
@@ -29,14 +29,14 @@ const node = (pic, name, role, trait, cls = '') => `<div class="ppl-node${cls}" 
 export function orgChartHtml(f) {
   const d = f?.depth;
   if (!d) return '';
-  const ceo = node(`<span class="ppl-av ppl-pl">${avatar(f.founder ?? '', { size: 52 })}</span>`, f.founder ?? 'Gründer/in', 'Vorstandsvorsitz', 'Gründer/in', ' ppl-ceo');
+  const ceo = node(`<span class="ppl-av ppl-pl">${avatar(f.founder ?? '', { size: 52, noLook: true })}</span>`, f.founder ?? 'Gründer/in', 'Vorstandsvorsitz', 'Gründer/in', ' ppl-ceo');
   const keys = KEY_ORDER.map(([role, lbl]) => {
     const k = (d.keys ?? []).find((x) => x.role === role);
     if (!k) return node('<span class="ppl-av ppl-empty" aria-hidden="true"></span>', 'offen', `${lbl}vorstand`, '', ' ppl-open');
-    return node(pplPic(k.name, { size: 48, role, mood: keyMood(k) }), k.name, k.title ?? `${lbl}vorstand`, esc(k.trait?.label ?? `Stärke ${k.str ?? ''}`));
+    return node(pplPic(k.name, { size: 48, role, mood: keyMood(k), plain: true }), k.name, k.title ?? `${lbl}vorstand`, esc(k.trait?.label ?? `Stärke ${k.str ?? ''}`));
   }).join('');
   const board = f.mkt?.board ?? [];
-  const side = board.length ? board.map((x) => node(`<span class="ppl-av ppl-pl">${avatar(x.name, { size: 36 })}</span>`, x.name, 'Aufsichtsrat', `${String(Math.round((x.pct ?? 0) * 1000) / 10).replace('.', ',')} %`, ' ppl-sm')).join('')
+  const side = board.length ? board.map((x) => node(`<span class="ppl-av ppl-pl">${avatar(x.name, { size: 36, noLook: true })}</span>`, x.name, 'Aufsichtsrat', `${String(Math.round((x.pct ?? 0) * 1000) / 10).replace('.', ',')} %`, ' ppl-sm')).join('')
     : `<p class="small muted">${f.status === 'listed' ? 'Noch kein Sitz vergeben.' : 'Erst nach dem Börsengang.'}</p>`;
   return `<div class="ppl-org" aria-label="Organigramm: Vorstand und Aufsichtsrat">
     <div class="ppl-org-main"><div class="ppl-org-top" role="list">${ceo}</div><div class="ppl-org-row" role="list">${keys}</div></div>

@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.260.0', date: '2026-12-23', title: 'Meine Firma: eigene Bilder', items: [
+    { type: 'neu', text: 'Eigene Bildserie für deine Firma: Halle oder Büro, Team, Vorstand und Lager bekommen eigene Fotos in gleicher Farbe, Bauart und Lichtstimmung. Sie entstehen nach und nach. Bis dahin siehst du die bisherigen Bilder.' },
+    { type: 'neu', text: 'Jedes Produkt bekommt ein eigenes Bild, passend zu dem, was deine Firma herstellt.' },
+    { type: 'besser', text: 'Firmenbilder sind größer und schärfer, 1600 × 900 statt 960 × 540 Bildpunkte. Handys laden eine kleinere Fassung.' },
+    { type: 'besser', text: 'Breite Kopfbilder mit deinem Logo auf den Firmenseiten statt kleiner Bilder neben leeren Flächen.' },
+    { type: 'besser', text: 'Fehlt ein Foto, steht dort eine Fläche in deiner Firmenfarbe mit Logo. Fotos, Zeichnungen und Comic-Köpfe wechseln sich auf den eigenen Firmenseiten nicht mehr ab.' },
+  ] },
   { version: '0.259.0', date: '2026-12-23', title: 'Meine Firma: neue Übersicht', items: [
     { type: 'neu', text: 'Meine Firma: Die Übersicht beginnt mit einem großen Bild deines Firmensitzes mit Logo, Name und Ort. Direkt darunter stehen Beteiligungswert, Ergebnis, Kasse und Kurs, jeweils mit Veränderung.' },
     { type: 'neu', text: 'Jetzt entscheiden: Die dringlichste Entscheidung steht mit ihren Möglichkeiten in der Übersicht und lässt sich meist direkt dort treffen. Weitere stehen als kurze Zeilen darunter.' },

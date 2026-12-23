@@ -41,7 +41,7 @@ Spiel, Server und E-Ink), `server/src/remarkable/pdf.js` (`einkPhoto`, Kurier). 
 5. Antwort: `data[0].b64_json` oder `data[0].url`. Eine Adresse wird nur geladen, wenn sie auf denselben Rechner und Port
    zeigt wie der Endpunkt (sonst abgelehnt), mit Größengrenze.
 6. Prüfen und umrechnen: `inspectImage` (Signatur, Aufbau, nur PNG/JPEG/WebP, keine HTML-/SVG-Zeichen, höchstens 12 MB),
-   Kantenlänge 64 bis 4096 Pixel, dann mit resvg mittig füllend auf **960 × 540** zugeschnitten und mit jpeg-js als JPEG
+   Kantenlänge 64 bis 4096 Pixel, dann mit resvg mittig füllend auf **960 × 540** (Firmensitze und Firmenbilder bis 1600 × 900, siehe dort) zugeschnitten und mit jpeg-js als JPEG
    (Qualität 82) neu kodiert. Metadaten fallen dabei weg.
 7. Optional Prüfmodell (siehe unten). Abgelehnt → einmal neu mit anderer Bildaufteilung, dann bleibt das gezeichnete Bild.
 8. Speichern in der Tabelle `genimages`. Die Meldung bekommt `gimg = '<sha256>.jpg'` und `gtod` (Tageszeit/Wetter der
@@ -370,53 +370,57 @@ je Szenenmotiv** (Schalter `bildMotive`, Art `motive`). Code: `server/src/imagem
    „Neu erzeugen“ bestellt eine andere Kameraposition und ersetzt das alte Foto. Diagnose: nur Zahlen.
 7. **Pflege:** Kein Löschen nach 30 Tagen – die Fotos sind wiederverwendbar und bleiben.
 
-## Firmenszenen (Paket 3 „Firmenbilder“, ohne Spielwirkung)
+## Firmenbilder: Serie und Produkte je Spielerfirma (Art `firmszenen`, ohne Spielwirkung)
 
-Fotos aus dem Inneren der Spielerfirmen (Schalter `bildFirmSzenen`, Art `firmszenen`). Code: `server/src/imagefirm.js` (Wörterbuch
-`FS_SECTOR`, Beschreibung `fsPrompt`, Dienst `FirmSceneImages`), Anzeige `server/public/js/firmscene.js` (Kopfbild, Vorschaubild,
-Großansicht), eingebunden in `firm.js`. Test: `server/src/imagegen11.test.js`.
+Fotos aus den Spielerfirmen (Schalter `bildFirmSzenen`). Code: `server/src/imageserie.js` (Merkmale der Firma, Serie, Wörterbuch
+der Produktarten), `server/src/imagefirm.js` (Wörterbuch der Branchen `FS_SECTOR`, gemeinsame Motive, Dienst `FirmSceneImages`),
+`server/src/imageconv.js` (Umrechnen), Anzeige `server/public/js/firmscene.js`. Tests: `imageserie.test.js`, `imagegen11.test.js`,
+`firmbilder.test.js`.
 
-1. **Kennung je Branche, Stufe und Motiv, nicht je Firma:** `firmszene|<Branche>|<Stufe 0–4>|<Motiv>|<Fassung 0–1>`. Branche und
-   Stufe wie beim Firmensitz (`geo.js` `geoFirms`/`firmStage`). Firmen derselben Branche und Stufe teilen sich die Fotos; die
-   Fassung kommt aus der Prüfsumme des Kürzels (`fsVariant`), damit zwei solche Firmen nicht immer dasselbe Bild zeigen. Bestellt
-   wird nur, was eine Spielerfirma gerade braucht: bei 20 Firmen in etwa sechs Branchen rund 110 Fotos, danach fast nur neue Stufen.
-2. **Motive** (Reihenfolge des Bestellens; „halle“ aller Firmen zuerst):
-
-   | Motiv | Wo im Spiel | Beispiel (Industrie, Stufe 3) |
-   |---|---|---|
-   | `halle` Produktion bzw. Büro | Personal → Tarif & Betriebsrat | mittelgroße Werkhalle mit Montagelinien, Beschäftigte in grauer Arbeitskleidung, Gabelstapler, Sheddach |
-   | `vorstand` Vorstand bzw. Aufsichtsrat | Vorstand & Aufsicht → Sitzung (mit Porträts der Schlüsselpersonen) | Vorstandssitzung, fünf Personen an langem Tisch, Glaswand mit Blick auf den Werkhof |
-   | `belegschaft` Betriebsversammlung | Personal → Belegschaft | Belegschaftsversammlung, etwa 80 Beschäftigte in der Kantine, schlichtes Rednerpult |
-   | `produkt` Produktfoto | Geschäft → Produkte & Projekte | Studiofoto einer Getriebebaugruppe aus Stahl auf grauem Grund, ohne Menschen |
-   | `logistik` Lager | Geschäft → Einkauf & Lager | Hochregallager mit Paletten, Kommissionierer, Lkw an den Rampen |
-   | `markteinfuehrung` Markteinführung | Geschäft → Kunden & Vertrieb | Maschine auf einem Messestand unter Scheinwerfern, etwa 100 Besucher |
-   | `spatenstich` Erweiterung | Wachstum & Berichte → Wachstum | Spatenstich für eine Werkhalle, sechs Personen mit Helm und Spaten, Kran, Presse |
-   | `hv` Hauptversammlung (nur notiert) | Vorstand & Aufsicht → Hauptversammlung | Kongresssaal mit etwa 300 Aktionären, Podium, Leinwand mit abstraktem Diagramm |
-
-   Die Größe wächst mit der Stufe: der übernommene Betrieb eines kleinen Mittelständlers mit gut einem Dutzend Beschäftigten,
-   etwas in die Jahre gekommen (Stufe 1; seit Paket 8, vorher Gründerteam in der Garage – Fotos mit der alten Beschreibung
-   bestellt der Abgleich neu, das alte bleibt bis dahin sichtbar), kleiner Betrieb (2), Halle bzw. Etage, etwa 80
-   (3), 300 (4) und über 1.000 Beschäftigte (5); Hauptversammlung mit 20, 60, 300, 800 und 2.000 Aktionären.
-3. **Beschreibung nur aus festen Wörterbüchern** (Branche × Stufe × Motiv × Fassung): nie Firmenname, Kürzel, Beschreibung,
-   Produkt- oder Projektname oder sonst ein Text der Spieler; geprüft mit `realHit` (sonst eine neutrale Büroszene). Pressefoto bei
-   Tageslicht ohne Wetter (Leitwarten, Reinräume, Studios und Archive ohne Fenster, Spatenstich draußen bei trockenem Wetter), mit
-   Tiefe (Vorder-, Mittel-, Hintergrund) und vielen Details; erfundene Menschen mit natürlichen Gesichtern, Händen und festen,
-   nicht durchscheinenden Körpern, niemand blickt in die Kamera; Bildschirme, Papiere, Wände und Kleidung ohne Schrift und Logo,
-   Pulte und Schilder leer. Dazu der feste Anhang `SUFFIX` mit den Regeln zu Physik und Ort.
-4. **Budget und Vorrang:** Vorrang „Firmenszenen“ (nach den Firmensitzen, vor Orten und Motiven), aus dem ganzen Stundenbudget,
-   aber höchstens `bildFirmSzenenAnteil` Prozent davon je Stunde (Standard 25 %; gezählt werden Versuche der letzten Stunde,
-   Warteschlange und laufender Auftrag). Im Nachtlauf ohne diese Grenze. Nichts doppelt; nach Fehler oder Ablehnung wartet
-   eine Kennung 6 Stunden; von der Spielleitung verworfene Fotos werden nicht neu bestellt.
-5. **Zuordnung:** Kennung → Datei im Speicher (`ImageGen.fsc`, aus `genimages`), `GET /api/firmimg` → `{on, map}`, mit `?sym=<Kürzel>`
-   zusätzlich `scenes: {Motiv: Kennung}` der Firma. Neues Foto oder verworfen: Rundruf `{type: 'firmSceneImg', ref, file}`.
-6. **Im Spiel:** Kopfbild (schmaler Streifen, am Handy höchstens 140 px hoch) oben im passenden Unterreiter;
-   das Cockpit zeigt stattdessen das Foto des Firmensitzes groß im Kopf. Tippen öffnet die Großansicht. Beschriftung „Symbolbild, KI-Bild“ (gilt für Branche und Größe, nicht für
-   die einzelne Firma). Ohne Foto, mit ausgeschalteter Einstellung „Fotos vom Bildmodell“ oder wenn ein Foto nicht lädt, steht
-   nichts da – die Seite sieht aus wie ohne Bildmodell. Spieler behalten ihren Avatar; Porträtfotos nur für erfundene Figuren.
-7. **Galerie:** Art „Firmenszene“, Titel „<Motiv>: <Branche>, Stufe n (<Bauform>), Fassung k“ (ohne Firmennamen); Filter
-   „Firmenszenen“, Übersicht je Bildart und Zählerzeile „Firmenszenen: n von m mit Foto“. „Verwerfen“ nimmt das Foto aus der
-   Zuordnung, „Neu erzeugen“ bestellt eine andere Kameraposition und ersetzt das alte Foto.
-8. **Pflege:** Kein Löschen nach 30 Tagen – die Fotos sind wiederverwendbar (≈ 110 Fotos × 80 KB).
+1. **Kennungen:**
+   - `firmserie|<Kürzel>|<Stufe 0–4>|<Motiv>`: eigene Bilder der Firma, `halle` (Halle bzw. Büro), `belegschaft` (Team), `vorstand`,
+     `logistik` (Lager). Das Gebäude ist der Firmensitz (Stufe 3 oben).
+   - `firmprodukt|<Kürzel>|<Branche>.<Art>|<Fassung 0–5>|<Kennung des Produkts>`: ein Bild je Produkt.
+   - `firmszene|<Branche>|<Stufe>|<Motiv>|<Fassung 0–1>`: gemeinsame Bilder. Neu bestellt nur noch `markteinfuehrung`, `spatenstich`
+     und `hv` (Hauptversammlung, nur notiert); vorhandene der übrigen Motive gelten weiter, bis das eigene da ist.
+2. **Merkmale der Firma** (`firmLook`): Baustoff (derselbe wie beim Gebäude), Firmenfarbe in Worten (aus der Farbe der Bildmarke,
+   `colorWord`), Licht mit Farbstimmung, Kamera. Sie kommen aus Kürzel und Bildmarke, ändern sich nie von selbst und stehen in jeder
+   Beschreibung der Serie; Farbe und Farbstimmung auch in der des Gebäudes. Räume ohne Fenster (Reinraum, Leitwarte) haben
+   Kunstlicht statt Tageslicht; das Team steht dann in der Eingangshalle mit Glaswand.
+3. **Produktarten** (`PRODUCTS`): je Branche vier bis sechs Arten mit je drei Bildern (Produkt im Einsatz, im Mittelpunkt, Menschen
+   und Umgebung weicher). Die Art kommt aus dem Namen des Projekts, bei selbst benannten Produkten zuerst aus dem Namen des
+   Spielers; der hintere Teil zählt („Zahnroboter“ ist ein Roboter). Der Name wählt nur, er steht nie in der Beschreibung. Ohne
+   Hinweis (Pharma: „Wirkstoff WX-123“) wählt die Kennung des Produkts eine Art, die die Firma noch nicht zeigt. Zwei Produkte
+   einer Firma haben nie dieselbe Art und dasselbe Bild. Benennt ein Spieler um und ändert sich die Art, gilt das alte Bild bis
+   zum neuen.
+4. **Beschreibung nur aus festen Wörterbüchern:** nie Firmenname, Kürzel, Produkt- oder Projektname oder sonst ein Text der Spieler,
+   keine Marken, Flaggen, Schrift; geprüft mit `realHit`. Bildaufbau: Wichtiges in der Mitte mit Rand, untere linke Ecke ruhig,
+   weil das Spiel dort das Logo als eigene Ebene zeigt (nie im Foto).
+5. **Größe:** angefragt in `bildFirmSize` (Standard 1664 × 928), gespeichert höchstens 1600 × 900, **nie vergrößert** (liefert das
+   Modell 1024 × 576, wird genau das gespeichert), dazu eine kleine Fassung 800 × 450 (`thumb`), wenn das Foto mindestens 960 breit
+   ist. Unter 640 Pixeln Breite nach dem Zuschnitt gilt die Datei als unbrauchbar. Lehnt das Modell die Größe ab oder überschreitet
+   sie das Zeitlimit, folgt sofort ein Versuch in `bildSize`; gelingt er, bleibt es einen Tag dabei (Hinweis im Admin-Bereich).
+   Dasselbe gilt für Firmensitze. Umgerechnet wird in einem eigenen Thread, der Spieltakt steht nicht still.
+6. **Alte Fotos** (Spalte `w` leer) bleiben gültig. Ersetzt werden sie nach allen fehlenden: Firmensitze der Spielerfirmen, gemeinsame
+   Firmenbilder, ganz zuletzt Firmensitze der Computerfirmen. Von der Spielleitung geprüfte Firmensitze bleiben.
+7. **Budget und Vorrang:** nach den Firmensitzen, aus dem ganzen Stundenbudget, aber höchstens `bildFirmSzenenAnteil` Prozent davon
+   je Stunde (Standard 25 % von 30 = 7); im Nachtlauf ohne diese Grenze. Reihenfolge: Halle aller Firmen, Produkte, Team, Vorstand,
+   Lager, gemeinsame Anlässe. Je Firma 4 Bilder der Serie und 2 bis 4 Produkte, dazu einmal das Gebäude in groß; jede neue Stufe
+   bringt 5 neue. Bei 20 Firmen sind das rund 150 Bilder, am Tag etwa 20 Stunden.
+8. **Zuordnung:** `GET /api/firmimg?sym=<Kürzel>` → `scenes: {Motiv: [Kennungen, beste zuerst]}` (eigenes Foto, eigenes einer anderen
+   Stufe, gemeinsames), `products: {Produkt: {refs, label}}`, `map`, `w`. Neues Foto oder verworfen: Rundruf
+   `{type: 'firmSceneImg', ref, file, w?}`.
+9. **Im Spiel:** Kopfbild über die volle Breite (PC flach, Handy 16:10) in Sitzung, Hauptversammlung, Kunden & Vertrieb, Einkauf &
+   Lager, Lage & Krisen, Belegschaft, Tarif und Wachstum; Produktbild groß neben dem Namen; Tippen öffnet die Großansicht. Der
+   Browser wählt über `srcset` und `sizes` die passende Fassung (Handy mit doppelter Pixeldichte: die kleine).
+10. **Ein Stil:** Ist das Bildmodell an und fehlt ein Foto (oder lädt es nicht), steht eine ruhige Fläche in Firmenfarbe mit Logo da,
+    keine Zeichnung. Personen auf den Seiten der eigenen Firma zeigen ihr Foto, sonst Initialen; Spieler ihr eigenes Bild, sonst
+    Initialen. Fehlt das Gebäude zum heutigen Zustand (Baustelle, Krise, neue Stufe), gilt so lange das vorhandene der Firma. Ist das
+    Bildmodell ganz aus (Server oder Einstellung am Gerät), entfallen Kopf- und Produktbilder, und das Gebäude ist gezeichnet.
+11. **Galerie:** Art „Firmenbild“, Titel mit Firmenname. „Verwerfen“ nimmt das Foto aus der Zuordnung und bestellt nichts neu, „Neu
+    erzeugen“ bestellt eine andere Kameraposition.
+12. **Pflege:** Eigene Fotos gehen mit der Firma bzw. dem Produkt; die einer früheren Stufe oder Produktart, wenn das heutige Foto
+    seit 30 Tagen da ist. Gemeinsame Fotos bleiben.
 
 ## Beschreibung (Prompt)
 
@@ -484,7 +488,8 @@ Im Admin-Bereich **Bildmodell** (und unter Einstellungen → Nachrichten & KI �
 | `bildUrl` | `IMAGE_LLM_URL` | Endpunkt, OpenAI-kompatibel, z. B. `http://192.168.178.171:4000/v1` |
 | `bildModel` | `IMAGE_LLM_MODEL` bzw. `qwen-image-2.1` | Modellname |
 | `bildKey` | `IMAGE_LLM_KEY` | API-Schlüssel (geheim, siehe unten); leer, wenn keiner nötig ist |
-| `bildSize` | `1024x576` | angefragte Größe (gespeichert wird immer 960 × 540) |
+| `bildSize` | `1024x576` | angefragte Größe (gespeichert wird 960 × 540) |
+| `bildFirmSize` | `1664x928` | angefragte Größe für Firmensitze und Firmenbilder (gespeichert bis 1600 × 900 und klein 800 × 450); „wie die übrigen Bilder“ schaltet die große Größe ab |
 | `bildPerHour` | 30 | Stundenbudget (alle Anfragen ans Bildmodell inkl. zweiter Versuch und Testbild) |
 | `bildTimeoutSec` | 120 | Zeitlimit je Bild |
 | `bildNews` | an | Bilder für Meldungen |
@@ -496,8 +501,8 @@ Im Admin-Bereich **Bildmodell** (und unter Einstellungen → Nachrichten & KI �
 | `bildNachtBis` | 4 | Ende des Nachtlaufs (Stunde, ausschließlich) |
 | `bildFirmen` | an | Fotos der Firmensitze (Stufe 3; ein Tagfoto je Firma und Zustand). Aus: keine Aufträge, das Spiel zeigt die Zeichnung. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
 | `bildOrte` | an | Ortsbilder (Stufe 4; drei Tagesansichten je Region, ein Ortsbild je Stadt mit Firmensitz). Aus: keine Aufträge, keine Ortsbilder im Spiel. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
-| `bildFirmSzenen` | an | Fotos aus dem Inneren der Spielerfirmen (Firmenszenen je Branche, Stufe und Motiv). Aus: keine Aufträge, leere Karte, das Spiel zeigt keine Fotos. |
-| `bildFirmSzenenAnteil` | 25 | Firmenszenen: höchstens so viel Prozent des Stundenbudgets je Stunde (im Nachtlauf ohne Grenze) |
+| `bildFirmSzenen` | an | Bilder der Spielerfirmen (Serie, Produkte, gemeinsame Anlässe). Aus: keine Aufträge, leere Karte, das Spiel zeigt keine dieser Fotos. |
+| `bildFirmSzenenAnteil` | 25 | Firmenbilder: höchstens so viel Prozent des Stundenbudgets je Stunde (im Nachtlauf ohne Grenze) |
 | `bildPersonen` | an | Porträtfotos erfundener Figuren (Stufe 5; je Person ernst, freundlich, besorgt). Aus: keine Aufträge, leere Karte, das Spiel zeigt die Zeichnungen. |
 | `bildCheckModel` | leer | Prüfmodell mit Bildverständnis; leer = keine automatische Prüfung |
 | `bildCheckUrl` | leer | Endpunkt des Prüfmodells; leer = derselbe wie beim Bildmodell, gleicher Schlüssel |
@@ -587,9 +592,11 @@ Beschränkung nach (`ImageGen.nightActive`, `tick`):
 
 Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'firmszenen'|'orte'|'personen'|'szenen'|'motive'|'test'), ref (Kennung der Meldung
 bzw. '<Ausgabe>|<Teil>' bzw. 'firma|<Kürzel>|<Stufe>|<Zustand>|<day|night>' bzw. 'ort|region|<Region>|<Ansicht>' oder 'ort|stadt|<Stadt>' bzw. 'szene|…'), sha256, bytes (JPEG),
-prompt, status ('ok'|'verworfen'|'fehler'), checkedBy ('auto'|'admin'|null), reason, created, ms, variant, tod`. Verworfene
+prompt, status ('ok'|'verworfen'|'fehler'), checkedBy ('auto'|'admin'|null), reason, created, ms, variant, tod, w, thumb`. `w` ist die
+Breite großer Fotos (`firmen`, `firmszenen`; leer bei Fotos vor dieser Fassung), `thumb` ihre kleine Fassung; älteren Datenbanken trägt
+`store.js` beide Spalten beim Start nach. Verworfene
 Bilder verlieren sofort ihre Bytes. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht, Testbilder nach einem Tag (stündliche
-Pflege); Firmensitze bleiben, bis die Firma von der Börse geht oder schließt; Regionsfotos, Szenen und Firmenszenen bleiben immer, Ortsbilder einer Stadt,
+Pflege); Firmensitze bleiben, bis die Firma von der Börse geht oder schließt; Regionsfotos, Szenen und gemeinsame Firmenbilder bleiben immer, Ortsbilder einer Stadt,
 bis dort keine Firma mehr ihren Sitz hat. Meldungen und Zeitungsartikel, deren Bild nicht mehr da ist, zeigen wieder die Zeichnung. `gimg`/`gtod` stehen an der Meldung bzw. am Artikel im
 Spielstand und überstehen einen Neustart.
 
