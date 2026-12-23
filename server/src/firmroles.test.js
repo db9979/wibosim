@@ -145,12 +145,12 @@ test('Entscheidungen: by = Spieler-ID, Mein Tag beim Zuständigen, verpasste Fri
   const f = await firm3(g);
   const ines = await cofounder(g, f, 'Ines');
   await withStage(4, async () => {
-    g.firm.scRole(f.p, { op: 'assign', role: 'vertrieb', pid: ines.id });
     const x = f.pf.sc;
-    // Vertriebsentscheidung abwarten
+    // Vertriebsentscheidung abwarten; erst dann zuweisen, sonst können beim Warten schon zwei Fristen verstreichen (Rolle frei)
     let d = null;
     for (let i = 0; i < 300 && !d; i++) { scDays(g, [f.pf], 1); d = (x.dec ?? []).find((y) => y.area === 'vertrieb'); }
     assert.ok(d, 'eine Vertriebsentscheidung');
+    g.firm.scRole(f.p, { op: 'assign', role: 'vertrieb', pid: ines.id });
     const tI = g.todo.items(ines).filter((t) => t.id.startsWith('firm-sc'));
     assert.ok(tI.some((t) => t.group !== 'watch'), 'Mein Tag: Zuständige entscheidet');
     const tF = g.todo.items(f.p).filter((t) => t.id.startsWith('firm-sc') && t.title.includes(d.title ?? ''));
