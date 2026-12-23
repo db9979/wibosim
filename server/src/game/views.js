@@ -77,6 +77,7 @@ export function portfolio(g, acc) {
   return {
     accountId: acc.id, kind: acc.kind ?? (isMain ? 'main' : 'battle'), rules: acc.rules ?? null, name: acc.name ?? acc.name,
     cash: acc.cash, available: m.buyingPower - res.cash, equity: eqAll, fundValue, firmValue, startCash: start,
+    ...(acc.owner ? {} : (() => { const x = g.firm?.softOf?.(acc.id); return x ? { firmSoft: x } : {}; })()),   // Paket 10: Anteilswert mit verteilter Wertminderung
     returnPct: (eqAll / start - 1) * 100, realized: acc.realized, fees: acc.fees, trades: acc.trades ?? 0,
     dayPnL: eqAll - dayStart, dayPnLPct: (eqAll / Math.max(1, dayStart) - 1) * 100, daySince: db.since,
     longValue: ex.long, shortValue: ex.short, shortCapacity: m.shortCapacity, marginUsage: m.usage,

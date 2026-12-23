@@ -450,7 +450,7 @@ export function topUp(F, p, o = {}) {
   const cap = (g.equity(p) * (cfg.firmMaxCapitalPct ?? 50)) / 100;
   if ((h.paid ?? 0) + amount > cap + 1e-6) throw new Error(`Alle Einlagen zusammen höchstens ${cfg.firmMaxCapitalPct ?? 50} % deines Depotwerts (noch ${fmt(Math.max(0, Math.floor(cap - (h.paid ?? 0))))} €)`);
   const s = F.stockOf(pf);
-  const bps = Math.max(0.01, s.fund.bs.eq / s.shares);
+  const bps = Math.max(0.01, F.unitPrice(pf));   // Anteilswert je Aktie (Paket 10: mit verteilter Wertminderung, sonst Buchwert)
   const real = amount * pf.scale;
   const n = Math.round(real / bps);
   // wie beim Einstieg eines Mitgründers: Kapital und Gewinnkraft wachsen, die anderen werden nicht verwässert
@@ -482,7 +482,7 @@ export function financeView(F, pf, p) {
     why: s?.fund ? preDivWhy(F, pf, s) : null, skip: pf.preDivSkip ?? null, paidOut: pf.preDivs ?? 0,
     topUpMin: F.cfg.firmTopUpMin ?? 1000, topUpMax: Math.max(0, Math.floor(Math.min(g.freeCash(p), cap - (h?.paid ?? 0)))), topUpDone: pf.topUps?.[p.id] === pf.reports,
     topUpBlocked: pf.lastPreDiv === pf.reports, hold: preHold(F), lastTopUp: pf.lastTopUp ?? null, reports: pf.reports,
-    bps: s?.fund ? s.fund.bs.eq / s.shares : null,
+    bps: s?.fund ? s.fund.bs.eq / s.shares : null, ps: s?.fund ? F.unitPrice(pf) : null,
     divRcf: s?.fund ? ACC.divRcfOf(pf, (pf.levers.payout ?? 0) * Math.max(0, C.qE(s))) : 0,   // Paket 6
   };
 }

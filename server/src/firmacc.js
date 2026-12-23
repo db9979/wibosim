@@ -1799,6 +1799,8 @@ function close4(F, pf, s, ni, extra) {
   if (p5) treasury5(F, pf, s, { e: extra?.e ?? 0, day }); else treasury3(F, pf, s, { e: extra?.e ?? 0, day });
   // Paket 7: Werthaltigkeitstest des Firmenwerts (Einmaleffekt ohne Zahlung, nur Spielerfirmen mit Paket 6)
   let wm = 0;
+  // Paket 10: Anteilswert nicht notierter Firmen – frühere Wertminderungen um einen Abschluss weiter durchreichen
+  if (a.p6?.soft) ageSoft(a.p6);
   if (p5 && a.p6) { try { wm = impair6(F, pf, s, q, day); } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/wertminderung]', pf.id, e.message); } }
   once -= wm;
   // Umsatz je Linie (für Bericht und Anzeige)
@@ -2249,6 +2251,8 @@ function impair6(F, pf, s, q, day) {
   // Ertragskraft für die Note (credit.js) wie vor der Wertminderung; das KBV führt close4 nach (pbRefWm)
   const b = s.fund?.bs;
   if (b) b.wmAdd = (b.wmAdd ?? 0) + x;
+  // Paket 10: im Anteilswert einer nicht notierten Firma über WM_SOFT.q Abschlüsse verteilt (softStake)
+  if (pf.status !== 'listed' && F.cfg?.firmAccWmSoft !== false) p6.soft = [...(p6.soft ?? []), { x: Math.round(x), n: 0, day }];
   const WMT = TXT_WM[why];
   p6.wm = { sum: Math.round((p6.wm?.sum ?? 0) + x), hist: [{ day, label: q?.label ?? null, why, x: Math.round(x), book: Math.round(book), rec: Math.round(rec), gw: Math.round(gw) }, ...(p6.wm?.hist ?? [])].slice(0, 6) };
   const mioX = mioT(x);
@@ -2263,6 +2267,28 @@ function impair6(F, pf, s, q, day) {
 function pbRefWm(pf, s, x) {
   const b = s.fund?.bs, eq1 = equity(pf.acc) - clearNet(pf.acc);
   if (b && b.pbRef > 0 && eq1 > 0) b.pbRef *= (eq1 + x) / eq1;
+}
+/** Paket 10: ein Abschluss weiter; ganz durchgereichte Wertminderungen fallen aus der Liste */
+function ageSoft(p6) {
+  const list = (p6.soft ?? []).map((y) => ({ ...y, n: (y.n ?? 0) + 1 })).filter((y) => y.n < R.WM_SOFT.q);
+  if (list.length) p6.soft = list; else delete p6.soft;
+}
+/**
+ * Paket 10 (Abschnitt 25): Anteilswert einer nicht notierten Spielerfirma. Der Beteiligungswert ist der Buchwert je Aktie;
+ * eine Wertminderung des Firmenwerts (ohne Zahlung) senkt ihn nicht auf einen Schlag, sondern je Quartalsabschluss um
+ * ein Achtel (R.WM_SOFT), höchstens bis zum Buchwert vor der Wertminderung (bs.wmAdd). Notierte Firmen (Kurs) und
+ * Firmen ohne Wertminderung: add 0. Liefert { book, add, value, left, q, list } in € (Firmenmaßstab) oder null.
+ */
+export function softStake(F, pf, s = F?.stockOf?.(pf)) {
+  const p6 = pf?.acc?.p6;
+  if (!p6?.soft?.length || pf.status === 'listed' || pf.status === 'closed' || F?.cfg?.firmAccWmSoft === false) return null;
+  const b = s?.fund?.bs;
+  if (!b) return null;
+  const book = Math.max(0, b.eq ?? 0);
+  const add = Math.max(0, Math.min(R.softOf(p6.soft), Math.max(0, b.wmAdd ?? 0)));
+  if (!(add > 0) || !(book > 0)) return null;
+  const left = Math.max(...p6.soft.map((y) => R.WM_SOFT.q - (y.n ?? 0)));
+  return { book, add, value: book + add, left, q: R.WM_SOFT.q, list: p6.soft.map((y) => ({ x: y.x, n: y.n, day: y.day ?? null, rest: Math.round(y.x * Math.max(0, 1 - y.n / R.WM_SOFT.q)) })) };
 }
 /** Anlass des Werthaltigkeitstests in Worten */
 const TXT_WM = { jahr: 'zum Jahresabschluss', verluste: 'nach Verlustquartalen in Folge', wert: 'nach einem starken Rückgang des Werts', folge: 'zum Folgeabschluss (die Lücke bestand schon zum Jahresabschluss)' };
@@ -2558,7 +2584,7 @@ export function view(F, pf, s = F.stockOf(pf)) {
     aktiva: AKT.map(row).filter(keep), passiva: PAS.map(row).filter(keep),
     sum: { aktiva: Math.round(bl.aktiva), passiva: Math.round(bl.passiva), prevAktiva: prev ? Math.round(prev.bilanz.aktiva) : null, prevPassiva: prev ? Math.round(prev.bilanz.passiva) : null },
     anl: a.anl.filter((x) => x.book > 0).slice(0, 8).map((x) => ({ what: x.what, book: Math.round(x.book), left: x.left ?? x.life, life: x.life, ...(x.keep ? { keep: true } : {}), ...(x.wm > 0 ? { wm: Math.round(x.wm) } : {}) })),
-    wm: wmView(F, a),
+    wm: wmView(F, a, pf, s),
     kf: {
       now: { lfd: Math.round(kf.direct.lfd), inv: Math.round(kf.direct.inv), fin: Math.round(kf.direct.fin), from: Math.round(a.q.bal0.KASSE ?? 0), to: Math.round(a.bal.KASSE ?? 0) },
       last: last ? { label: prev.label, lfd: Math.round(last.direct.lfd ?? 0), inv: Math.round(last.direct.inv ?? 0), fin: Math.round(last.direct.fin ?? 0), from: Math.round(prev.kasse?.from ?? 0), to: Math.round(prev.kasse?.to ?? 0), rows: cashRows(prev.bridge?.kasse) } : null,
@@ -2572,12 +2598,19 @@ export function view(F, pf, s = F.stockOf(pf)) {
   };
 }
 /** Paket 7: Werthaltigkeitstest für die Karte „Bilanz“ (Firmenwert, letzter Test, Wertminderungen) */
-function wmView(F, a) {
+function wmView(F, a, pf, s) {
   if (!a?.p6) return null;
+  const soft = softStake(F, pf, s);
   const gw = gwOf(a), wt = a.p6.wt ?? null, wm = a.p6.wm ?? null;
   if (!(gw > 0) && !wm) return null;
   return { gw: Math.round(gw), last: wt?.last ?? null, sum: wm?.sum ?? 0, hist: wm?.hist ?? [], mat: R.WM_RULE.mat, lossQ: R.WM_RULE.lossQ, drop: R.WM_RULE.drop, n: R.WM_RULE.n, keep: R.WM_RULE.keep ?? 1,
-    viu: F.cfg?.firmAccViu === false ? null : { years: R.VIU_RULE.years, real: R.VIU_RULE.real, mkt: R.VIU_RULE.mkt } };
+    viu: F.cfg?.firmAccViu === false ? null : { years: R.VIU_RULE.years, real: R.VIU_RULE.real, mkt: R.VIU_RULE.mkt },
+    soft: soft ? softPub(soft, s) : null, softQ: R.WM_SOFT.q, listed: pf?.status === 'listed' };
+}
+/** Paket 10: Anteilswert mit verteilter Wertminderung für die Anzeige (gerundet; je Aktie mit den Aktien der Firma) */
+export function softPub(x, s) {
+  const sh = Math.max(1, s?.shares ?? 1);
+  return { book: Math.round(x.book), add: Math.round(x.add), value: Math.round(x.value), left: x.left, q: x.q, bps: r2(x.book / sh), ps: r2(x.value / sh), list: x.list };
 }
 /** Posten der GuV in einheitlicher Form (Bericht aus dem Journal bzw. Plan-GuV aus den Treibern), gerundet auf € */
 const GUV_KEYS = ['ERL', 'MAT', 'PERS', 'ENER', 'LOG', 'FUE', 'MKT', 'STO', 'SBA', 'KAL', 'SBE', 'ebitda', 'AFA', 'WM', 'ebit', 'FIN_E', 'FIN_A', 'ebt', 'STEU', 'ni'];

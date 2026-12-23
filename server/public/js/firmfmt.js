@@ -100,3 +100,13 @@ export function cashRowsHtml(c, reports = 0) {
 }
 
 export const help = (text, label = 'So funktioniert es') => `<details class="firm-help"><summary><span class="firm-help-q" aria-hidden="true">?</span> ${esc(label)}</summary><p class="small">${text}</p></details>`;
+/**
+ * Paket 10: Hinweis zum Anteilswert einer nicht notierten Firma nach einer Wertminderung des Firmenwerts (Server:
+ * firmacc.softStake/softPub). soft: { book, add, value, left, q }; leer, wenn nichts verteilt wird. short: ein Satz.
+ */
+export function softNote(soft, { short = false } = {}) {
+  if (!soft || !(soft.add > 0)) return '';
+  const q = int(soft.q ?? 8), left = int(soft.left ?? 0);
+  if (short) return `Darin ${mio(soft.add)} Wertminderung des Firmenwerts, verteilt über ${q} Quartalsabschlüsse (noch ${left}).`;
+  return `Anteilswert = Buchwert des Eigenkapitals ${mio(soft.book)} + noch nicht verteilte Wertminderung ${mio(soft.add)} = ${mio(soft.value)}. Bei einer nicht notierten Firma geht eine Wertminderung des Firmenwerts nicht auf einen Schlag in den Anteilswert ein, sondern je Quartalsabschluss zu einem ${q === '8' ? 'Achtel' : `${q}. Teil`} – ${left === '1' ? 'noch ein Abschluss' : `noch ${left} Abschlüsse`}, dann gilt wieder der Buchwert. Höchstens zählt der Buchwert vor der Wertminderung; wer einsteigt oder nachschießt, zahlt diesen Anteilswert je Aktie, beim Auflösen wird der Buchwert ausgezahlt.`;
+}

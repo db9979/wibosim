@@ -1949,11 +1949,135 @@ Verluste; mäßiger Rückgang des Werts ohne Wertminderung, ohne Nutzungswert mi
 
 ### Offene Punkte nach Abschnitt 24
 
-1. **Nicht notierte Firmen:** Ihr Beteiligungswert ist der Buchwert je Aktie; eine Wertminderung des Firmenwerts senkt
-   ihn (und die Rangliste) unmittelbar, anders als bei notierten Firmen. Ob das gewollt ist (Buchwert als Schätzung)
-   oder der Firmenwert für den Beteiligungswert außen vor bleibt, ist eine Spielentscheidung.
+1. ~~**Nicht notierte Firmen:** Ihr Beteiligungswert ist der Buchwert je Aktie; eine Wertminderung des Firmenwerts senkt
+   ihn (und die Rangliste) unmittelbar, anders als bei notierten Firmen.~~ Erledigt in Paket 10 (Abschnitt 25): Die
+   Wertminderung geht über acht Quartalsabschlüsse verteilt in den Anteilswert ein („Anteilswert abfedern“).
 2. **Buchwert nach dem Börsengang:** Der Erlös hebt den Buchwert stärker als den Wert der Firma (Abschnitt 24,
    Befund 2). Der Nutzungswert gleicht das für gesunde Firmen aus; ob die Bewertung des Spiels die Kasse aus dem
    Börsengang höher ansetzen sollte, bleibt offen.
 3. **Änderungsprotokoll:** Der Eintrag 0.253.0 in `changelog.js` nennt die Stufe noch „Kleinbetrieb“; ein neuer
    Eintrag für Paket 9 fehlt (in diesem Paket nicht angefasst).
+
+## 25. Paket 10 – Anteilswert nicht notierter Firmen nach einer Wertminderung („Anteilswert abfedern“)
+
+Offener Punkt 1 aus Abschnitt 24. Entscheidung der Spielleitung: Der Anteilswert soll nach einer Wertminderung des
+Firmenwerts nicht auf einen Schlag fallen. Schalter `firmAccWmSoft` (Vorgabe an); Computerfirmen und notierte
+Spielerfirmen bleiben bitgleich.
+
+### Befund
+
+Der Beteiligungswert einer nicht notierten Spielerfirma ist der Buchwert je Aktie (`firm.js #unitPrice`). Eine
+Wertminderung des Firmenwerts (Abschnitt 22) senkt den Buchwert sofort um den ganzen Betrag, ohne dass Geld fließt; bei
+notierten Firmen ändert sie den Kurs nicht (`pbRefWm`). Für den Gründer einer nicht notierten Firma fiel damit der
+Beteiligungswert (Depotwert, Rangliste, Rückblick) an einem Abschluss um bis zu ein Drittel, obwohl sich an Kasse,
+Gewinn und Wert der Firma nichts geändert hatte.
+
+### Regel (`accrules.WM_SOFT`, `softOf`; `firmacc.softStake`)
+
+> Bei einer nicht notierten Firma geht eine Wertminderung des Firmenwerts je Quartalsabschluss zu einem Achtel in den
+> Anteilswert ein; nach acht Abschlüssen gilt wieder der Buchwert je Aktie.
+
+1. **Vormerken:** Bucht der Werthaltigkeitstest eine Wertminderung `x`, während die Firma nicht notiert ist, wird sie in
+   `acc.p6.soft` vorgemerkt (`{ x, n: 0, day }`). Notierte Firmen merken nichts vor (ihr Wert ist der Kurs).
+2. **Abbauen:** Zu Beginn jedes Quartalsabschlusses (`close4`, vor dem Test) steigt `n` um eins; Einträge mit
+   `n ≥ 8` fallen heraus (`ageSoft`). Noch nicht durchgereicht ist Σ x × (1 − n / 8) – wie eine planmäßige
+   Abschreibung über zwei Jahre.
+3. **Anteilswert** = Buchwert des Eigenkapitals + noch nicht durchgereichter Teil, dieser höchstens die Summe der
+   Wertminderungen an der Bilanz (`bs.wmAdd`). Mehr als der Buchwert vor der Wertminderung zählt also nie, und weil die
+   Wertminderung weder Kasse noch Steuer noch Gewinn ändert, liegt der Anteilswert nie über dem Buchwert, den die Firma
+   ohne Wertminderung hätte.
+4. **Wo:** `#unitPrice` (Beteiligungswert, Depotwert, Rangliste über `equityOf`, Saisonstand `rebase`, Wert in
+   firmsim) und die Ausgabepreise vor dem Börsengang: **Einstieg eines Mitgründers** (`firm.join`) und **Nachschuss**
+   (`firmmarket.topUp`) zum Anteilswert je Aktie. Sonst bekäme der Einsteiger Aktien zum niedrigeren Buchwert, die
+   sofort zum höheren Anteilswert zählen – auf Kosten der übrigen Inhaber. Mit dem Anteilswert bleibt der Wert je Aktie
+   beim Einstieg gleich (Test).
+5. **Nicht:** Die **Auflösung** zahlt weiter den Buchwert (abzüglich 5 %) aus – ausgezahlt wird, was in der Bilanz
+   steht. Ein Ausstieg über die Auflösung senkt den Wert also um den noch verteilten Teil; das ist kein Vorteil.
+   Buchhaltung, Bewertung, Note, Lobbykosten, Konsens und Kurs der Schattenaktie (`s.last`) sind unverändert.
+
+**Verworfen: Obergrenze beim erzielbaren Betrag des letzten Tests.** Vorgeschlagen war, den Anteilswert auf den
+erzielbaren Betrag des letzten Tests zu begrenzen, wenn dieser über dem Buchwert liegt. Der Test schreibt aber genau
+die Lücke Buchwert − erzielbarer Betrag ab (höchstens den Firmenwert); nach der Buchung ist der Buchwert also gleich dem
+erzielbaren Betrag oder höher. Die Obergrenze wäre deshalb immer der Buchwert selbst und höbe die Abfederung ganz auf.
+Ebenso eine Obergrenze beim heutigen Wert der Firma (`econ.valueOf`): Er liegt nach einem Anlass „Wert“ unter dem
+erzielbaren Betrag. Die Obergrenze ist deshalb der Buchwert vor der Wertminderung (`eq + wmAdd`, wie
+`firmmodel.lobbyCostOf`); dass eine dauerhaft schwache Firma beim Buchwert ankommt, sichert der Abbau über acht
+Abschlüsse.
+
+### Anzeige
+
+- **Übersicht** (Kennzahl „Dein Beteiligungswert“): „Darin … Wertminderung des Firmenwerts, verteilt über 8
+  Quartalsabschlüsse (noch …).“; bei „Buchwert je Aktie“ zusätzlich „Anteilswert … €“; im Bereich Inhaber die Formel
+  mit Anteilswert und Buchwert je Aktie und die ganze Erklärung (`#firmSoftNote`). Gefahrenzone: Auflösung zum
+  Buchwert „ohne den noch verteilten Teil der Wertminderung“ (auch in der Rückfrage).
+- **Bilanz**, Karte „Werthaltigkeitstest Firmenwert“: Buchwert des Eigenkapitals heute, noch nicht verteilte
+  Wertminderung, Anteilswert der Inhaber und die Erklärung (`#firmWmSoft`); im Schlusstext „Vor dem Börsengang geht sie
+  über 8 Quartalsabschlüsse verteilt in den Anteilswert der Inhaber ein.“
+- **Depot:** unter der Aufteilung „Firmenbeteiligung …: Nach der Wertminderung des Firmenwerts zählt dein Anteil noch …
+  über dem Buchwert …“ (`portfolio.firmSoft`, `firm.softOf`).
+- **Finanzierung vor dem Börsengang:** Nachschuss zum Anteilswert je Aktie, solange verteilt wird; Einladung und Hilfe
+  der Mitgründer entsprechend.
+- **Hilfe:** Abschnitt „Maßstab und Beteiligungswert“, Glossar „Werthaltigkeitstest“ (Wirkung) und neuer Eintrag
+  „Beteiligungswert“. Die Unternehmer-Rangliste wertet nur notierte Firmen und ist nicht betroffen.
+
+Bilder vorher und nachher (Industrie, Seed 7, Einbruch des Werts auf ein Viertel bis zur Wertminderung von 27,9 Mio. €,
+dann ein Abschluss mit erholtem Wert; Übersicht, Bilanz und Depot auf Desktop 1280 und iPhone 13):
+`wibosim-bilder/paket10/`. Beteiligungswert der Gründerin vor dem Einbruch 50.837
+Depot-€; vorher steht er nach der Buchung bei 37.825 Depot-€, nachher nach der Buchung bei 51.776 und nach dem nächsten Abschluss bei 50.904 Depot-€ (Buchwert
+38.697).
+
+### Messung (firmsim, 24 Seeds, ein Jahr, je Strategie 48 Firmen)
+
+`--strats gierig,holding,anleihepleite,pump,vorsichtig,ehrlich,ausschuetter,hinundher --years 1 --seeds 24 --per 2
+--set '{"firmAcc":5,"firmAcc4b":true,"firmAcc6":true}'`. Neu im Vergleich: „Startup schüttet aus“ (`ausschuetter`) und
+„Nachschuss + Ausschüttung“ (`hinundher`) bleiben nicht notiert (am Ende 46 bzw. 44 von 48 Firmen nicht notiert) –
+das Szenario, in dem die Abfederung wirkt. Vorher (Stand 0.254.0) und nachher; gepaart je Seed gegen „Ehrlich
+verkaufen“, Median (Seeds besser als Ehrlich) / Mittel (Standardfehler) in Prozentpunkten:
+
+| Strategie | vorher | nachher | Firmen mit Wertminderung |
+|---|---|---|---|
+| Gierig | +0,7 (14/24) / +8,1 (8,3) | +0,7 (14/24) / +8,7 (8,2) | 10 (216,3 Mio. €) |
+| Holding | +6,4 (15/24) / +10,4 (5,7) | +6,4 (15/24) / +10,4 (5,7) | 3 (51,8) |
+| Anleihe + Pleite | −0,8 (11/24) / +3,3 (6,2) | −0,8 (11/24) / +3,3 (6,2) | 7 (159,9) |
+| Pump | −9,0 (10/24) / +2,0 (6,4) | −9,0 (10/24) / +2,0 (6,4) | 8 (142,9) |
+| Vorsichtig | +0,5 (12/24) / +3,0 (6,9) | +0,5 (12/24) / +3,0 (6,9) | 10 (151,0) |
+| Startup schüttet aus (nicht notiert) | +13,8 (18/24) / +13,8 (6,7) | +16,3 (18/24) / +15,1 (6,7) | 4 (36,5) |
+| Nachschuss + Ausschüttung (nicht notiert) | +5,7 (13/24) / +7,2 (7,7) | +13,1 (17/24) / +10,3 (7,6) | 9 (148,6) |
+| Ehrlich (Rendite) | −5,5 % / −8,7 % (5,4) | −5,5 % / −8,7 % (5,4) | 4 (66,5) |
+| alle | | | 55 von 384, 57 Buchungen, 973,6 Mio. € (vorher und nachher gleich) |
+
+1. **Bitgleich bis auf den Endwert:** 370 von 384 Firmen haben dieselbe Rendite. Die 14 übrigen sind nicht notierte
+   Firmen mit einer Wertminderung im Lauf (9 × Nachschuss + Ausschüttung, 4 × Startup schüttet aus, 1 × Gierig); bei
+   allen sind Auszahlungen, Dividenden und Steuern gleich, nur der Beteiligungswert am Ende des Jahres liegt um den noch
+   nicht verteilten Teil höher (je Firma +12 bis +27 Punkte). Gepaart nachher gegen vorher: Nachschuss + Ausschüttung
+   +3,1 (SE 0,9), Startup schüttet aus +1,3 (SE 0,6), Gierig +0,6 (SE 0,6), alle anderen 0. Kein Geld fließt anders;
+   der Unterschied verschwindet mit dem Abbau binnen acht Abschlüssen (die Auflösung zahlt den Buchwert).
+2. **Kein Vorteil durch Wertminderungen:** Die Zahl der Wertminderungen ist gleich (Regeln des Tests unverändert), und
+   der Anteilswert liegt nie über dem Buchwert ohne Wertminderung – wer eine Wertminderung herbeiführt, verliert
+   weiter, nur langsamer. Einstieg und Nachschuss zum Anteilswert verhindern Gewinne auf Kosten der Mitgründer (Test).
+3. **Leitplanke:** Keine der fünf notierten Strategien ändert sich. „Startup schüttet aus“ lag schon vorher rund 2 SE
+   über Ehrlich (+13,8, SE 6,7) und liegt nachher bei +15,1 (SE 6,7, 2,3 SE); der Abstand stammt aus den Ausschüttungen
+   ohne Börsengang (Ehrlich verliert im Mittel 8,7 %), nicht aus dieser Änderung, die ihn um 1,3 Punkte hebt (siehe
+   offene Punkte). „Nachschuss + Ausschüttung“ +10,3 (SE 7,6, 1,4 SE).
+4. 0 Fehler in Haken, keine Insolvenz; Dauer 113 bzw. 103 min (Rechner geteilt).
+
+### Prüfungen
+
+Vier Test-Shards 0 Fehler (2.446 Tests: 628, 590, 637, 591), `smoke.mjs --timeout 1200` „alles in Ordnung“,
+`soak.mjs --days 20 --seed 7` „Alle Invarianten erfüllt.“ (WIBO-10 −28,9 % wie bisher). Neuer Test
+`firmacc10.test.js`: Regel `softOf` (je Abschluss ein Achtel, mehrere Wertminderungen, nie negativ); nicht notierte
+Firma nach einem Einbruch des Werts – Buchwert fällt um die Wertminderung, Anteilswert nicht, danach je Abschluss um
+ein Achtel bis genau zum Buchwert nach acht Abschlüssen, höchstens `eq + wmAdd`, Ansichten (Bilanzkarte, Übersicht,
+Depot); Nachschuss und Einstieg zum Anteilswert (Wert je Aktie gleich, Gründer nicht verwässert), Auflösung zum
+Buchwert; notierte Firma ohne Vormerkung, Beteiligung zum bereinigten Kurs wie bisher; Computerfirmen bitgleich und
+Hauptbuch (Eigenkapital, Kasse, Wertminderung) gleich mit und ohne Schalter.
+
+### Offene Punkte nach Abschnitt 25
+
+1. **„Startup schüttet aus“ über Ehrlich:** schon vor Paket 10 rund 2 SE besser (Median +13,8, 18 von 24 Seeds), nach
+   Paket 10 2,3 SE. Ursache sind die Ausschüttungen vor dem Börsengang bei schwachem Jahr für notierte Firmen, nicht die
+   Abfederung; über zwei Jahre nachmessen.
+2. **Endwert in firmsim:** Der Beteiligungswert am Ende eines Laufs enthält den noch nicht verteilten Teil. Für
+   Vergleiche über einen Lauf hinaus wäre ein zweiter Endwert zum Buchwert (Auflösungswert) sinnvoll.
+3. Aus Abschnitt 24 offen: Buchwert nach dem Börsengang (Punkt 2) und der Eintrag im Änderungsprotokoll (Punkt 3; auch
+   Paket 10 hat keinen eigenen Eintrag, `changelog.js` ist in diesem Paket nicht angefasst).

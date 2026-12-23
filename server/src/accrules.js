@@ -199,6 +199,18 @@ export function cashMinOf(sector, costQ) { return ((BRANCH[sector]?.cashMin ?? B
  */
 export const WM_RULE = { n: 4, mat: 0.1, lossQ: 2, drop: 0.3, keep: 2 };
 /**
+ * Paket 10: Anteilswert nicht notierter Spielerfirmen nach einer Wertminderung (Abschnitt 25). Der Beteiligungswert ist
+ * der Buchwert je Aktie; eine Wertminderung des Firmenwerts senkt ihn nicht auf einen Schlag, sondern verteilt über q
+ * Quartalsabschlüsse (linear, wie eine planmäßige Abschreibung über zwei Jahre). Höchstens der Buchwert vor der
+ * Wertminderung (bs.wmAdd); die Auszahlung bei einer Auflösung bleibt beim Buchwert.
+ */
+export const WM_SOFT = { q: 8 };
+/** Noch nicht in den Anteilswert durchgereichter Teil der Wertminderungen (reine Rechnung; list: [{ x, n }], n Abschlüsse seit der Buchung) */
+export function softOf(list, q = WM_SOFT.q) {
+  if (!Array.isArray(list) || !(q > 0)) return 0;
+  return list.reduce((t, y) => t + Math.max(0, Number(y?.x) || 0) * Math.max(0, 1 - (Number(y?.n) || 0) / q), 0);
+}
+/**
  * Wertminderung aus dem Test (reine Rechnung): Buchwert des Eigenkapitals book, erzielbarer Betrag rec, Firmenwert gw.
  * Abgeschrieben wird die ganze Lücke book − rec, höchstens der Firmenwert, und nur, wenn sie wesentlich ist.
  */

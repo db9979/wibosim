@@ -329,8 +329,20 @@ export class Firms {
     if (!s) return 0;
     // Prognose-Aufschlag und Ad-hoc-Meldungen des laufenden Quartals herausrechnen (erst die Zahlen zählen) – wie die Rangliste (firmgov.cleanPrice)
     if (pf.status === 'listed') return s.delisted ? 0 : G.cleanPrice(pf, s, markPrice(this.g, s));   // abends: Mitte des Market Makers (offex.js markPrice)
-    const eq = s.fund?.bs?.eq ?? 0;
+    // Paket 10: eine Wertminderung des Firmenwerts geht über acht Quartalsabschlüsse in den Anteilswert ein (firmacc.softStake)
+    const soft = ACC.softStake(this, pf, s);
+    const eq = soft ? soft.value : s.fund?.bs?.eq ?? 0;
     return s.shares > 0 ? Math.max(0, eq / s.shares) : 0;
+  }
+  /** Paket 10: Anteilswert einer nicht notierten Firma mit verteilter Wertminderung (Anzeige), sonst null */
+  softStake(pf) { const s = this.stockOf(pf); const x = ACC.softStake(this, pf, s); return x ? ACC.softPub(x, s) : null; }
+  /** Paket 10: Hinweis für Depot und Ranglisten – eigener Anteil am noch verteilten Teil in Depot-€ (null ohne) */
+  softOf(pid) {
+    const pf = this.firmOf(pid), h = pf?.holders[pid];
+    if (!pf || !h || pf.status === 'listed') return null;
+    const x = this.softStake(pf), s = this.stockOf(pf);
+    if (!x || !(s?.shares > 0)) return null;
+    return { ...x, name: pf.name, symbol: pf.symbol, mine: r2((x.add * h.shares) / s.shares / pf.scale) };
   }
   /** Beteiligungswert eines Inhabers in € (Spielerkonto) */
   stakeValue(pf, pid) { const h = pf.holders[pid]; return h ? (h.shares * this.#unitPrice(pf)) / pf.scale : 0; }
@@ -557,7 +569,9 @@ export class Firms {
     if (!(amount >= min)) throw new Error(`Mindestens ${fmt(min)} €`);
     if (amount > max + 1e-6) throw new Error(`Höchstens ${fmt(Math.floor(max))} € (frei verfügbar, höchstens ${cfg.firmMaxCapitalPct ?? 50} % deines Depotwerts und nicht mehr als die Gründereinlage)`);
     const s = this.sh.get(pf.id);
-    const bps = Math.max(0.01, s.fund.bs.eq / s.shares);
+    // zum Anteilswert je Aktie: Buchwert, nach einer Wertminderung mit dem noch verteilten Teil (Paket 10) – sonst gewänne
+    // der Einsteiger auf Kosten der übrigen Inhaber
+    const bps = Math.max(0.01, this.#unitPrice(pf));
     const real = amount * pf.scale;
     const n = Math.round(real / bps);
     // neue Aktien zum Buchwert: Eigenkapital und Kasse wachsen, Gewinnkraft wächst mit dem Kapital
@@ -1731,7 +1745,7 @@ export class Firms {
       status: pf.status, isFounder: pf.owner === p.id, founder: pf.ownerName, scale: pf.scale, foundedDay: pf.foundedDay, foundedAt: pf.foundedAt ?? null, founded: pf.founded,
       holders: Object.entries(pf.holders).map(([pid, h]) => ({ name: h.name, role: ROLE[h.role], shares: h.shares, pct: s ? h.shares / s.shares : 0, paid: h.paid ?? 0, value: this.stakeValue(pf, pid), me: pid === p.id })),
       invites: pf.invites.map((x) => ({ name: x.name, day: x.day })),
-      mine: me ? { shares: me.shares, paid: me.paid ?? 0, value: this.stakeValue(pf, p.id), base: me.baseSeason === g.season.n ? me.base ?? 0 : 0, divs: me.divs ?? 0, role: ROLE[me.role] } : null,
+      mine: me ? { shares: me.shares, paid: me.paid ?? 0, value: this.stakeValue(pf, p.id), base: me.baseSeason === g.season.n ? me.base ?? 0 : 0, divs: me.divs ?? 0, role: ROLE[me.role], soft: listed ? null : this.softStake(pf) } : null,
       levers: pf.levers, expanded: pf.expanded, neighbors: M.neighbors(pf.sector),
       // Anzeigenamen der Nachbarbranchen (Auswahl „Expansion“) – Branchen ohne Gründungsprofil fehlen im Katalog
       sectorNames: Object.fromEntries([...M.neighbors(pf.sector), pf.expanded].filter(Boolean).map((k) => [k, SECTORS[k]?.name ?? k])),
