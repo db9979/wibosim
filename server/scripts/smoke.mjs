@@ -640,17 +640,27 @@ try {
         for (const ar of areas) {
           await goFirm(ar);
           fmCheck(ar, await fmGeo(fp));
+          // auch mit allen aufgeklappten Abschnitten nichts breiter als der Bildschirm
+          await fp.evaluate(() => document.querySelectorAll('#v-gruender details').forEach((d) => { d.dataset.zu = d.open ? '' : '1'; d.open = true; }));
+          await fp.waitForTimeout(250);
+          fmCheck(`${ar} aufgeklappt`, await fmGeo(fp));
+          await fp.evaluate(() => document.querySelectorAll('#v-gruender details[data-zu="1"]').forEach((d) => { d.open = false; }));
+          await fp.waitForTimeout(50);
           if (await here() !== ar) errors.push(`[${where}] Bereich ${ar} öffnet ${await here()}`);
           heights.push(`${ar} ${await fp.evaluate(() => document.documentElement.scrollHeight)}`);
           if (ar === 'uebersicht' && !await fp.evaluate(() => !!document.querySelector('#firmNext'))) errors.push(`[${where}] nächste Entscheidung (#firmNext) fehlt`);
         }
         // alte Adressen (Posteingang, Lesezeichen): führen in den neuen Bereich, die Adresszeile zeigt den neuen Pfad
-        for (const [old, want] of [['geld', 'finanzen/kasse'], ['team', 'personal/belegschaft'], ['kapitalmarkt', 'vorstand/kapitalmarkt'], ['strategie/tarif', 'personal/tarif'], ['geschaeft/marke', 'geschaeft/kunden'], ['chronik', 'berichte/chronik'], ['berichte', 'berichte/quartale']]) {
+        for (const [old, want, sec] of [['geld', 'finanzen/kasse'], ['team', 'personal/belegschaft'], ['kapitalmarkt', 'vorstand/aufsicht'], ['strategie/tarif', 'personal/belegschaft', 'tarif'], ['geschaeft/marke', 'geschaeft/kunden', 'marke'], ['chronik', 'berichte/quartale', 'chronik'], ['berichte', 'berichte/quartale'], ['geschaeft/partner', 'geschaeft/lage', 'partner'], ['finanzen/finanzierung', 'finanzen/kasse', 'finanzierung'], ['personal/fuehrung', 'personal/fuehrung']]) {
           await goFirm(old);
-          // Startup ohne Strategie-Paket bzw. ohne Börsengang: unsichtbare Reiter fallen auf den Einstieg zurück
           const got = await here();
-          const ok = got === want || got.split('/')[0] === want.split('/')[0] || (!navAreas.includes(want.split('/')[0]) && got === 'uebersicht');
-          if (!ok) errors.push(`[${where}] alte Adresse ${old} öffnet ${got} (erwartet ${want})`);
+          if (got !== want) errors.push(`[${where}] alte Adresse ${old} öffnet ${got} (erwartet ${want})`);
+          // der frühere Abschnitt ist aufgeklappt und im Bild
+          if (sec) {
+            await fp.waitForTimeout(500);
+            const r = await fp.evaluate((id) => { const e = document.getElementById(id), t = e?.getBoundingClientRect(); return e ? { open: e.tagName !== 'DETAILS' || e.open, seen: t.top > -4 && t.top < innerHeight } : null; }, `fsec-${sec}`);
+            if (!r?.open || !r.seen) errors.push(`[${where}] ${old}: Abschnitt ${sec} ${r ? (r.open ? 'nicht im Bild' : 'zugeklappt') : 'fehlt'}`);
+          }
           const h = await fp.evaluate(() => location.hash);
           if (/#gruender\/(geld|team|kapitalmarkt|strategie|chronik)\b/.test(h)) errors.push(`[${where}] Adresse nicht umgeschrieben: ${h}`);
         }

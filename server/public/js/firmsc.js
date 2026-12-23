@@ -42,7 +42,7 @@ export function prodBadgesHtml(x) {
     <span class="sc-store s-${esc(x.store)}" title="${esc(`Lagerart ${x.storeLabel}${x.storeNote ? ` – ${x.storeNote}` : ''}`)}">${icon(STORE_ICON[x.store] ?? 'archive', { size: 12 })}${esc(x.storeLabel)}</span>`;
 }
 
-/** Stückrechnung, Qualität, Stückliste und Nachfolger eines Produkts (Reiter „Produkte“) */
+/** Stückrechnung, Qualität, Stückliste und Nachfolger eines Produkts (Seite „Produkte“) */
 export function prodScHtml(x) {
   if (!x.cls || !x.unit) return '';
   const unitTxt = (v) => `${qty(v)} ${esc(Math.round(v) === 1 ? x.unit : x.units)}`;
@@ -96,32 +96,13 @@ export function succSelectHtml(f) {
     <small class="muted">Bei der Markteinführung fällt der Vorgänger sofort auf seinen Rest und wird abgelöst; der Nachfolger übernimmt die Hälfte seines restlichen Absatzes (läuft in vier Quartalen aus).</small></div>`;
 }
 
-/** Hinweis auf den Reiter Einkauf (Entscheidungen des Einkaufs stehen nur dort) */
-function buyHint(n) {
-  return `<p class="small sc-buyhint">${icon('alarm', { size: 14 })} ${int(n)} ${plural(n, 'Entscheidung', 'Entscheidungen')} im Einkauf offen – <button type="button" class="link-btn" data-act="firmTab" data-tab="geschaeft/einkauf">zum Reiter Einkauf</button></p>`;
-}
-/** offene Entscheidungen der Lieferkette außerhalb des Einkaufs und Protokoll (Reiter Produkte); Einkauf nur als Hinweis */
-export function scDecHtml(f) {
-  const sc = f.depth?.sc;
-  if (!sc) return '';
-  const buyN = (sc.dec ?? []).filter((d) => d.area === 'einkauf').length;
-  const logN = (sc.dec ?? []).filter((d) => d.area === 'logistik').length;   // Stufe 2: Reiter Lager & Logistik
-  const salN = (sc.dec ?? []).filter((d) => d.area === 'vertrieb').length;   // Stufe 3: Reiter Vertrieb
-  const own = (sc.dec ?? []).filter((d) => d.area !== 'einkauf' && d.area !== 'logistik' && d.area !== 'vertrieb');
-  const logs = (sc.log ?? []).filter((l) => l.area !== 'einkauf' && l.area !== 'logistik' && l.area !== 'vertrieb').slice(0, 10);
-  if (!own.length && !logs.length && !buyN && !logN && !salN) return '';
-  const dec = own.map((d, i) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">${esc(d.areaLabel)} · ${d.left <= 0 ? 'Frist heute' : `noch ${int(d.left)} ${plural(d.left, 'Handelstag', 'Handelstage')}`}</span>
-      ${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}
-      ${choiceHtml(scChoice(f, d), { lead: i === 0 })}</li>`).join('');
-  const logHint = logN ? `<p class="small sc-buyhint">${icon('alarm', { size: 14 })} ${int(logN)} ${plural(logN, 'Entscheidung', 'Entscheidungen')} in der Logistik offen – <button type="button" class="link-btn" data-act="firmTab" data-tab="geschaeft/logistik">zum Reiter Lager &amp; Logistik</button></p>` : '';
-  const salHint = salN ? `<p class="small sc-buyhint">${icon('alarm', { size: 14 })} ${int(salN)} ${plural(salN, 'Anfrage', 'Anfragen')} im Vertrieb offen – <button type="button" class="link-btn" data-act="firmTab" data-tab="geschaeft/vertrieb">zum Reiter Vertrieb</button></p>` : '';
-  return `${dec ? `<h3 class="h4">Entscheidungen der Lieferkette</h3><ul class="sc-decs">${dec}</ul>` : ''}${buyN ? buyHint(buyN) : ''}${logHint}${salHint}${logHtml(logs, 'Protokoll der Lieferkette')}`;
-}
+/** Protokoll der Lieferkette außerhalb von Einkauf, Logistik und Vertrieb (Seite „Produkte“) */
+export const scLogHtml = (f) => logHtml((f.depth?.sc?.log ?? []).filter((l) => !['einkauf', 'logistik', 'vertrieb'].includes(l.area)).slice(0, 10), 'Protokoll der Lieferkette');
 function logHtml(list, title) {
   return list.length ? `<details><summary class="small">${esc(title)} (${int(list.length)})</summary><ul class="small firm-dec">${list.map((l) => `<li>Tag ${int(l.day)}: ${esc(l.text)}</li>`).join('')}</ul></details>` : '';
 }
 
-// ================================================================ Stufe 1: Einkauf (Reiter „Geschäft → Einkauf“)
+// ================================================================ Stufe 1: Einkauf (Seite „Geschäft, Einkauf & Lager“)
 const AMP = { gruen: ['ok', 'Versorgung gesichert'], gelb: ['warn', 'Störung, gedeckt'], rot: ['bad', 'Produktion gedrosselt'] };
 const POSTEN = { preis: 'Preise', ausfall: 'Ausfälle', nacharbeit: 'Nacharbeit', lager: 'Lager', gebuehr: 'Rahmenverträge (Plan)' };
 const pctX = (x, d = 1) => (Number.isFinite(x) ? `${x >= 0 ? '+' : '−'}${num(Math.abs(x) * 100, d)} %` : '–');
@@ -152,13 +133,14 @@ function buyHeadHtml(f, b, sc) {
         <button type="button" class="chip${mode === 'ruhe' ? ' on' : ''}" data-act="firmScAutoSet" data-area="einkauf" data-mode="ruhe" aria-pressed="${mode === 'ruhe'}"${dis}>Ruhe</button></div>
     </div>`;
 }
-/** offene Entscheidungen des Einkaufs, Empfehlung vorausgewählt, Frist */
-function buyDecHtml(f, sc) {
-  const list = (sc.dec ?? []).filter((d) => d.area === 'einkauf');
-  if (!list.length) return '';
-  return `<ul class="sc-decs">${list.map((d, i) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)}</span>
-      ${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}
-      ${choiceHtml(scChoice(f, d), { lead: i === 0 })}</li>`).join('')}</ul>`;
+/**
+ * Offene Entscheidungen der Lieferkette (area: einkauf, logistik, vertrieb; ohne: alles Übrige) als Karten zum Vergleichen:
+ * [{id, title, due, html}]; lead: die erste hebt die Empfehlung hervor
+ */
+export function scDecs(f, areas) {
+  const list = (f.depth?.sc?.dec ?? []).filter((d) => (areas ? areas.includes(d.area) : !['einkauf', 'logistik', 'vertrieb'].includes(d.area)));
+  return list.map((d, i) => ({ id: d.id, area: d.area, title: d.title, left: d.left, due: d.left == null ? `bis Tag ${int(d.due)}` : d.left <= 0 ? 'heute' : d.left === 1 ? 'morgen' : `noch ${int(d.left)} Tage`,
+    html: `<div class="sc-dec" id="scDec-${esc(d.id)}">${d.text ? `<p>${esc(d.text)}</p>` : ''}${choiceHtml(scChoice(f, d), { lead: i === 0 })}</div>` }));
 }
 /** Karte je Vorprodukt: Index, Bedarf, Lieferanten, Bestand, Zweitlieferant */
 function inputCardHtml(f, b, x) {
@@ -207,26 +189,20 @@ function invLedHtml(f) {
   if (!v) return '';
   return `<div class="sc-unit"><div><small>Vorräte in der Bilanz</small><b>${mio(v.stock ?? 0)}</b><span class="muted">Ziel ${mio(v.T ?? 0)}${v.days != null ? `, Reichweite ${int(Math.round(v.days))} Tage` : ''}</span></div><div><small>Eingekauft im Quartal</small><b>${mio(v.in ?? 0)}</b></div><div><small>Verbraucht im Quartal</small><b>${mio(v.out ?? 0)}</b></div></div>`;
 }
-/** Reiter „Einkauf“ (Stufe 1) */
-export function einkaufTabHtml(f) {
+/** Seite „Einkauf & Lager“, Teil Einkauf (Stufe 1): Karten für das Quartal, Vorprodukte, Lieferanten und die Erklärung */
+export function einkaufParts(f) {
   const sc = f.depth?.sc;
   const b = sc?.buy;
-  if (!b) return '<div class="card"><h2 class="card-h">Einkauf</h2><div class="body"><p class="small muted">Der Einkauf der Lieferkette ist derzeit nicht aktiv.</p></div></div>';
+  if (!b) return null;
   const frames = b.sups.filter((y) => y.con.kind === 'rahmen').length;
-  return `<div class="card sc-buy" id="firmScBuy"><h2 class="card-h">Einkauf <span class="muted small">${int(b.sups.length)} Lieferanten · ${int(frames)} im Rahmenvertrag</span></h2><div class="body">
-      ${buyHeadHtml(f, b, sc)}
-      ${buyDecHtml(f, sc)}
-      ${invLedHtml(f)}
-      <h3 class="h4">Vorprodukte</h3>
-      <ul class="sc-ins">${b.inputs.map((x) => inputCardHtml(f, b, x)).join('')}</ul>
-      <h3 class="h4">Lieferanten</h3>
-      <ul class="sc-ins">${b.sups.map((y) => supCardHtml(f, b, y)).join('')}</ul>
-      ${logHtml((sc.log ?? []).filter((l) => l.area === 'einkauf').slice(0, 10), 'Protokoll des Einkaufs')}
-      ${areaNote(f, 'einkauf')}
-      <details class="small"><summary>So wirkt der Einkauf</summary>
+  const c = (id, title, body) => `<div class="card sc-buy" id="${id}"><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
+  return { amp: (AMP[b.amp] ?? AMP.gruen)[0], short: (AMP[b.amp] ?? AMP.gruen)[1], mode: sc.auto?.einkauf ?? 'vorschlag',
+    quarter: c('firmScBuy', 'Einkauf im Quartal', `${buyHeadHtml(f, b, sc)}${invLedHtml(f)}${logHtml((sc.log ?? []).filter((l) => l.area === 'einkauf').slice(0, 10), 'Protokoll des Einkaufs')}${areaNote(f, 'einkauf')}`),
+    inputs: c('firmScInputs', 'Vorprodukte und Bestand', `<ul class="sc-ins">${b.inputs.map((x) => inputCardHtml(f, b, x)).join('')}</ul>`),
+    sups: c('firmScSups', `Lieferanten <span class="muted small">${int(b.sups.length)}, davon ${int(frames)} im Rahmenvertrag</span>`, `<ul class="sc-ins">${b.sups.map((y) => supCardHtml(f, b, y)).join('')}</ul>`),
+    help: `<h3 class="h4">So wirkt der Einkauf</h3>
         <p>Preise der Vorprodukte schwanken um ihren üblichen Wert (Einkaufsindex). Was über dem Plan liegt, kostet Kasse, was darunter liegt, bringt Kasse – im Mittel gleicht sich das aus. Absicherung kostet etwa so viel, wie sie im Mittel erspart; sie lohnt sich, wenn ihr mehr wisst als der Durchschnitt.</p>
-        <p><b>Rahmenvertrag:</b> fester Preis (der erwartete Durchschnittspreis der Laufzeit), Gebühr ${num(b.opts.frameFee * 100, 2)} % des gedeckten Einkaufs je Quartal Laufzeit (beim Abschluss bezahlt), Vorrang bei Engpässen, bessere Bonität. <b>Spot:</b> Tagespreis, keine Gebühr. <b>Zweitlieferant:</b> 30 % zu einem zweiten Lieferanten, etwas teurer, Einrichtung ${mio(b.opts.setup)} aus dem Quartalsbudget. <b>Sicherheitsbestand:</b> überbrückt Ausfälle und mildert die Krise „Lieferengpass“, kostet ${num(b.opts.holdRate * 100, 2)} % des Bestandswerts je Quartal (Lagerart ${esc(b.opts.storeLabel)}). Bei Lücken kauft der Autopilot am Spotmarkt zu (+${num(b.opts.spotPrem * 100, 0)} %), wenn das billiger ist als Produktion zu drosseln.</p></details>
-    </div></div>`;
+        <p><b>Rahmenvertrag:</b> fester Preis (der erwartete Durchschnittspreis der Laufzeit), Gebühr ${num(b.opts.frameFee * 100, 2)} % des gedeckten Einkaufs je Quartal Laufzeit (beim Abschluss bezahlt), Vorrang bei Engpässen, bessere Bonität. <b>Spot:</b> Tagespreis, keine Gebühr. <b>Zweitlieferant:</b> 30 % zu einem zweiten Lieferanten, etwas teurer, Einrichtung ${mio(b.opts.setup)} aus dem Quartalsbudget. <b>Sicherheitsbestand:</b> überbrückt Ausfälle und mildert die Krise „Lieferengpass“, kostet ${num(b.opts.holdRate * 100, 2)} % des Bestandswerts je Quartal (Lagerart ${esc(b.opts.storeLabel)}). Bei Lücken kauft der Autopilot am Spotmarkt zu (+${num(b.opts.spotPrem * 100, 0)} %), wenn das billiger ist als Produktion zu drosseln.</p>` };
 }
 /** Kachel „Einkauf“ (Übersicht der Firma): Ampel und offene Punkte */
 export function einkaufTileHtml(f) {

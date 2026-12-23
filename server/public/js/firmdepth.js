@@ -8,9 +8,9 @@ import { esc, $, int, num, frac, plural } from './util.js';
 import { paint, lineChart } from './charts.js';
 import { burstFrom } from './celebrate.js';
 import { art } from './art.js';
-import { pplPic, orgChartHtml } from './art/pplui.js';   // Porträts der Bewerber und Organigramm
+import { pplPic } from './art/pplui.js';   // Porträts der Bewerber
 import { productPicHtml } from './firmscene.js';   // großes Bild je Produkt
-import { prodBadgesHtml, prodScHtml, prodScHelp, relaunchClsHtml, scDecHtml } from './firmsc.js';   // Lieferkette: Stückrechnung, Preisklasse, Qualität
+import { prodBadgesHtml, prodScHtml, prodScHelp, relaunchClsHtml } from './firmsc.js';   // Lieferkette: Stückrechnung, Preisklasse, Qualität
 
 /** Beträge: gemeinsame Skala (firmfmt.js) – ab 50 Tsd. € in Mio. €, darunter Tsd. € bzw. € */
 import { mio, help, tidy, fold } from './firmfmt.js';   // eine Skala für alle Firmenbeträge; Erklärungen aufklappbar am Kartenende
@@ -56,43 +56,42 @@ export function inboundHtml(f) {
   </div></div>`;
 }
 
-// ================================================================ Reiter „Produkte“
-function productsCard(f) {
-  const d = f.depth;
-  const row = (x) => { const pic = productPicHtml(f, x); return `<li class="fd-prod ${PHASE_CLS[x.phase] ?? ''}${pic ? ' pic' : ''}" id="fdProd-${esc(x.id)}">${pic}<div class="fd-prod-b">
-      <div class="fd-prod-h"><b>${esc(x.name)}</b>${x.jv ? ' <span class="badge-s">Joint Venture</span>' : ''}${x.start ? ' <span class="badge-s" title="Aus dem Stammgeschäft der Gründung">Startprodukt</span>' : ''}${prodBadgesHtml(x)} <span class="fd-phase">${esc(x.phaseLabel)}</span></div>
+// ================================================================ Seite „Produkte“
+export const PHASES = PHASE_ORDER.map((p) => PHASE_LBL[p]);
+export const phaseNo = (x) => Math.max(0, PHASE_ORDER.indexOf(x.phase));
+/** Inhalt eines Produkts (Klappe auf der Seite „Produkte“): Bild, Beschreibung, Stückrechnung, Relaunch, Umbenennen */
+export function productBodyHtml(f, x) {
+  const pic = productPicHtml(f, x);
+  return `<div class="fd-prod ${PHASE_CLS[x.phase] ?? ''}${pic ? ' pic' : ''}">${pic}<div class="fd-prod-b">
+      <div class="fd-prod-h">${x.jv ? '<span class="badge-s">Joint Venture</span>' : ''}${x.start ? ' <span class="badge-s" title="Aus dem Stammgeschäft der Gründung">Startprodukt</span>' : ''}${prodBadgesHtml(x)}</div>
+      ${f.isFounder && (x.phase === 'reife' || x.phase === 'rueckgang') ? `<div class="row-actions">${relaunchClsHtml(x)}<button type="button" class="btn small${x.phase === 'rueckgang' ? '' : ' ghost'}" data-act="firmProdCare" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-cost="${esc(mio(x.careCost))}"${x.canCare ? '' : ' disabled'}>Relaunch (${mio(x.careCost)})</button></div>` : ''}
       ${x.desc || x.code ? `<p class="small fd-prod-desc">${x.desc ? esc(x.desc) : ''}${x.code && !x.start ? ` <span class="muted">(aus dem Projekt ${esc(x.code)})</span>` : ''}</p>` : ''}
-      <div class="fd-curve" role="img" aria-label="Lebenszyklus: ${esc(x.phaseLabel)}, ${int(x.age)} Quartale am Markt">${PHASE_ORDER.map((p) => `<span class="${p === x.phase ? 'on' : ''}">${esc(PHASE_LBL[p])}</span>`).join('')}</div>
       <p class="small muted">${int(x.age)} ${plural(x.age, 'Quartal', 'Quartale')} am Markt · Beitrag <b>${mio(x.eur ?? 0)}</b> je Quartal (Höchstwert ${mio(x.eurPeak ?? 0)})${x.phase === 'reife' && x.left != null ? ` · Reife noch ${int(x.left)} ${plural(x.left, 'Quartal', 'Quartale')}` : ''}${x.care ? ` · ${int(x.care)} Relaunch(es)` : ''}</p>
-      ${x.start ? '<p class="small muted fd-start">Startprodukt aus dem Stammgeschäft: Sein Lebenszyklus ist im Gewinnniveau schon eingeplant – das Stammgeschäft fängt den Rückgang auf. Ein Relaunch oder ein Nachfolgeprojekt bringt Gewinn über diesem Plan.</p>' : ''}
       ${prodScHtml(x)}
-      ${f.isFounder && (x.phase === 'reife' || x.phase === 'rueckgang') ? `${relaunchClsHtml(x)}<button type="button" class="btn small${x.phase === 'rueckgang' ? '' : ' ghost'}" data-act="firmProdCare" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-cost="${esc(mio(x.careCost))}"${x.canCare ? '' : ' disabled'}>Relaunch (${mio(x.careCost)})</button>` : ''}
+      ${x.start ? '<p class="small muted fd-start">Startprodukt aus dem Stammgeschäft: Sein Lebenszyklus ist im Gewinnniveau schon eingeplant – das Stammgeschäft fängt den Rückgang auf. Ein Relaunch oder ein Nachfolgeprojekt bringt Gewinn über diesem Plan.</p>' : ''}
       ${f.isFounder ? `<button type="button" class="btn small ghost" data-act="firmProdRename" data-id="${esc(x.id)}" data-name="${esc(x.name)}">Umbenennen …</button>` : ''}
-    </div></li>`; };
-  return card(`Produkte <span class="muted small">${int(d.products.length)} von höchstens ${int(d.prodMax)}</span>`, `
-    ${d.products.length ? `<ul class="fd-prods">${d.products.map(row).join('')}</ul>` : '<p class="muted">Noch kein Produkt am Markt. Ein erfolgreich abgeschlossenes Projekt (Abschnitt „Projekte“ weiter unten) wird zum Produkt.</p>'}
-    ${scDecHtml(f)}
-    ${d.products.some((x) => x.cls) ? prodScHelp() : ''}
-    <p class="small">Jedes Produkt durchläuft <b>Anlauf → Wachstum → Reife → Rückgang</b>. Seine Wirkung auf das Gewinnniveau folgt der Kurve und wird mit jedem Quartalsbericht nachgeführt. Ein <b>Relaunch</b> kostet Geld aus der Firmenkasse und verlängert die Reife (höchstens zweimal je Produkt, im Rückgang zurück in die Reife). Bei mehr als ${int(d.prodMax)} Produkten nimmt die Firma das älteste vom Markt.${d.products.some((x) => x.start) ? ' <b>Startprodukte</b> bringt die Firma von der Gründung mit; sie zählen nicht zur Marktsättigung neuer Projekte und nicht für die Meilensteine.' : ''}</p>
-    ${d.prodOld.length ? `<details><summary class="small">Frühere Produkte (${int(d.prodOld.length)})</summary><ul class="small firm-dec">${d.prodOld.map((x) => `<li>${esc(x.name)} – ${esc(x.how)} (Tag ${int(x.day)})</li>`).join('')}</ul></details>` : ''}
-    ${onlyFounder(f)}`, ' id="firmProductsCard"');
+    </div></div>`;
 }
-function shareCard(f, { chart = true } = {}) {
+/** Erklärung zu Produkten und frühere Produkte */
+export function productsHelpHtml(f) {
+  const d = f.depth;
+  return `${d.products.some((x) => x.cls) ? prodScHelp() : ''}
+    <p class="small">Jedes Produkt durchläuft <b>Anlauf → Wachstum → Reife → Rückgang</b>. Seine Wirkung auf das Gewinnniveau folgt der Kurve und wird mit jedem Quartalsbericht nachgeführt. Ein <b>Relaunch</b> kostet Geld aus der Firmenkasse und verlängert die Reife (höchstens zweimal je Produkt, im Rückgang zurück in die Reife). Bei mehr als ${int(d.prodMax)} Produkten nimmt die Firma das älteste vom Markt.${d.products.some((x) => x.start) ? ' <b>Startprodukte</b> bringt die Firma von der Gründung mit; sie zählen nicht zur Marktsättigung neuer Projekte und nicht für die Meilensteine.' : ''}</p>
+    ${d.prodOld.length ? `<h3 class="h4">Frühere Produkte (${int(d.prodOld.length)})</h3><ul class="small firm-dec">${d.prodOld.map((x) => `<li>${esc(x.name)} – ${esc(x.how)} (Tag ${int(x.day)})</li>`).join('')}</ul>` : ''}`;
+}
+/** Marktanteil mit Verlauf und Anbietern (eine starke Marke verschiebt den Anteil langsam) */
+export function shareCard(f) {
   const s = f.depth.share;
   const dl = s.delta != null && Math.abs(s.delta) >= 0.0005 ? ` <span class="${s.delta > 0 ? 'up' : 'down'}">${s.delta > 0 ? '+' : '−'}${num(Math.abs(s.delta) * 100, 1)} Pkt.</span>` : '';
   return card('Marktanteil in der Branche', `
     <div class="kpis"><div><small>Anteil am Branchenumsatz</small><b>${pc(s.now)}</b><small>Umsatz ${mio(s.rev)} von ${mio(s.total)} (erwartet, je Jahr) · seit dem letzten Bericht${dl || ' unverändert'}</small></div><div><small>Platz</small><b>${s.rank ? int(s.rank) : '–'}</b><small>von ${int(s.n)} Anbietern</small></div><div><small>Jahresumsatz</small><b>${mio(s.year ?? s.rev)}</b><small>${s.yearN >= 4 ? 'Summe der letzten vier Quartale' : s.yearN > 0 ? `hochgerechnet aus ${int(s.yearN)} ${plural(s.yearN, 'Quartal', 'Quartalen')}` : 'erwartet, noch keine Quartalszahlen'}</small></div></div>
-    ${chart ? `<div class="chart-wrap fd-chart"><canvas id="fdShareChart" role="img" aria-label="Marktanteil je Quartal"></canvas></div>` : ''}
+    <div class="chart-wrap fd-chart"><canvas id="fdShareChart" role="img" aria-label="Marktanteil je Quartal"></canvas></div>
     <div class="scroll-x"><table class="mini-t"><thead><tr><th>Anbieter</th><th class="num">Anteil</th></tr></thead><tbody>
       ${s.top.map((r) => `<tr${r.me ? ' class="me"' : ''}><td>${esc(r.name)}${r.player && !r.me ? ' <span class="badge-s">Spielerfirma</span>' : ''}</td><td class="num">${pc(r.share)}</td></tr>`).join('')}</tbody></table></div>
     <p class="small muted">Aus den Umsätzen der Branche abgeleitet (Computerfirmen, Rivalen und Mitspieler). Massenpreise, eine starke Marke, Vertriebsleitung und ein Preiskampf verschieben den Anteil; neue Produkte heben den Umsatz.</p>`, ' id="firmShareCard"');
 }
-export function productsTabHtml(f) {
-  if (!f.depth) return '';
-  return `${productsCard(f)}${shareCard(f)}`;
-}
 
-// ================================================================ Schlüsselpersonen (Reiter „Personal & Standorte“)
+// ================================================================ Schlüsselpersonen (Personal, „Führung“)
 const loyCls = (l) => (l >= 55 ? 'up' : l >= 35 ? '' : 'down');
 /** Stärke als kleine Leiste aus drei Stufen */
 const meter = (n) => `<span class="fd-meter" role="img" aria-label="Stärke ${int(n)} von 3">${[1, 2, 3].map((i) => `<i${i <= n ? ' class="on"' : ''}></i>`).join('')}</span>`;
@@ -153,7 +152,7 @@ export function candsCardHtml(f) {
     ${help(`Vergleicht Stärke, Schwerpunkt, Gehalt und Wirkung – jeder Schwerpunkt hat einen Vorteil und einen Nachteil. Ein <b>Gespräch</b> kostet nichts, geht aber nur einmal je Firmenmonat; es zeigt, wie wechselbereit jemand ist (wer eher geht, lässt sich leichter abwerben). Ist eine Stelle besetzt, bleiben die übrigen Bewerbungen bis zum nächsten Firmenmonat sichtbar. Das Gehalt richtet sich nach dem Band eurer Umsatzklasse${d.band ? ` (${esc(d.band.label)}: ${fine(d.band.lo)} bis ${fine(d.band.hi)} im Jahr)` : ''}; Antrittsgeld (bis zu einem Jahresgehalt) und Personalberater (${d.band ? pc(d.band.hunterK, 0) : '30 %'} des Jahresgehalts) ziehen beim Einstellen aus dem Quartalsbudget.`)}
     ${rows}`, ' id="firmCandsCard"');
 }
-export function keysCardHtml(f, { cands = true } = {}) {
+export function keysCardHtml(f) {
   const d = f.depth;
   if (!d) return '';
   if (!d.keysOn) return card('Schlüsselpersonen', '<p class="muted">Schlüsselpersonen sind derzeit abgeschaltet.</p>');
@@ -166,16 +165,15 @@ export function keysCardHtml(f, { cands = true } = {}) {
   const targets = d.poachTargets.flatMap((q) => q.keys.filter((k) => !k.busy && k.free).map((k) => ({ v: `${q.symbol}|${k.role}`, l: `${k.name} – ${k.title} bei ${q.name} (Stärke ${k.str})` })));
   const out = d.poachOut ? `<p class="note small">Euer Angebot an <b>${esc(d.poachOut.name)}</b> (${esc(d.poachOut.toName)}) läuft bis Handelstag ${int(d.poachOut.due)}; Ablöse ${mio(d.poachOut.abl)}.</p>` : '';
   return `${card(`Schlüsselpersonen <span class="muted small">${int(d.keys.length)} von 3</span>`, `
-    ${orgChartHtml(f)}
     ${d.keys.length ? `<ul class="fd-keys">${keys}</ul>` : '<p class="muted small">Noch keine Führungskraft eingestellt.</p>'}
     ${help(`Höchstens drei: <b>Technik</b> (bessere Projektchancen), <b>Finanzen</b> (günstigere Anleihen und Absicherung) und <b>Vertrieb</b> (Marke und Absatz). Gehälter sind Jahresbeträge in Euro nach Umsatzklasse und mindern laufend den Gewinn (Beträge unter „Gehälter und Personalkosten“); wer stark ist, bringt mehr, als er kostet. Eine Person kann <b>Sprecher/in des Vorstands</b> werden (${pc(d.band?.chairK ?? 0.3, 0)} mehr Gehalt): Sie vertritt nach der Geschäftsordnung, wo keine Rolle zuständig ist. Trennung kostet ein halbes Jahresgehalt. Die Loyalität folgt der Stimmung der Belegschaft, dem Gewinn und Gehaltserhöhungen; andere Firmen können abwerben – die Ablöse geht an die Firma, höchstens das gezahlte Antrittsgeld.`)}
     ${out}
     ${f.isFounder && d.poachOn ? `<form id="firmPoachForm" class="firm-form"><div class="field"><label for="fkPoach">Abwerben (einmal je Firmenmonat)</label><select id="fkPoach"${targets.length && !d.poachUsed ? '' : ' disabled'}>${targets.length ? targets.map((x) => `<option value="${esc(x.v)}">${esc(x.l)}</option>`).join('') : '<option value="">niemand für eine freie Stelle</option>'}</select></div>
       <div class="row-actions"><button type="submit" class="btn ghost"${targets.length && !d.poachUsed ? '' : ' disabled'}>Angebot machen</button></div>${d.poachUsed ? '<p class="small muted">In diesem Quartal schon versucht.</p>' : ''}</form>` : ''}
     ${d.keyLog.length ? `<details><summary class="small">Verlauf</summary><ul class="small firm-dec">${d.keyLog.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.text)}</li>`).join('')}</ul></details>` : ''}
-    ${onlyFounder(f)}`, ' id="firmKeysCard"')}${cands ? candsCardHtml(f) : ''}`;
+    ${onlyFounder(f)}`, ' id="firmKeysCard"')}`;
 }
-/** Gehälter und Personalkosten (Reiter „Personal & Standorte“): Führungskräfte, Belegschaft, Bewerber im Vergleich */
+/** Gehälter und Personalkosten (Personal, „Führung“): Führungskräfte, Belegschaft, Bewerber im Vergleich */
 export function payCardHtml(f) {
   const d = f.depth;
   if (!d?.keysOn || !d.pay) return '';
@@ -197,7 +195,7 @@ export function payCardHtml(f) {
   const wage = `<p class="small" id="fdPayStaff"><b>Belegschaft:</b> ${st.employees != null ? `${int(st.employees)} Beschäftigte, ` : ''}Lohnniveau <b>${esc(st.label)}</b> – ${st.extra ? `${st.extra > 0 ? 'kostet' : 'spart'} gegenüber Tarif etwa <b>${mio(Math.abs(st.extra))}</b> je Quartal` : 'keine Abweichung vom Tarif'}.</p>
     ${st.lohnEst === false
     ? `<p class="small" id="fdPayLohn">Lohn der Belegschaft <b>${mio(st.lohnQ)} je Quartal</b> im Plan <span class="muted">(${int(st.employees)} Beschäftigte, Jahreslohn je Kopf etwa ${mio(st.yearWage)})</span>; Personal in der GuV zusammen mit Führungskräften ${mio(st.persQ)} je Quartal${st.last != null ? `, im Quartal ${esc(st.lastLabel ?? '')} gebucht ${mio(st.last)}` : ''}.</p>
-    <p class="muted small">Die Lohnsumme steht im Hauptbuch: Zeile „Personal“ der GuV (Finanzen, Reiter „Ergebnis“), Beschäftigte und Lohn je Einheit in der Karte „Euro-Treiber“. Das gewählte Lohnniveau wirkt gegenüber Tarif wie oben angegeben.</p>`
+    <p class="muted small">Die Lohnsumme steht im Hauptbuch: Zeile „Personal“ der GuV (Finanzen, „Ergebnis & Bilanz“), Beschäftigte und Lohn je Einheit in der Karte „Euro-Treiber“. Das gewählte Lohnniveau wirkt gegenüber Tarif wie oben angegeben.</p>`
     : `${st.lohnQ != null ? `<p class="small" id="fdPayLohn">Lohnsumme der Belegschaft etwa <b>${mio(st.lohnQ)} je Quartal</b> <span class="muted">(Schätzung: ${int(st.employees)} Beschäftigte × etwa ${mio(st.lohnKopf)} Personalkosten je Kopf und Quartal${st.extra > 0 ? ', dazu der Aufschlag über Tarif' : ''})</span></p>` : ''}
     <p class="muted small">Vor der Buchhaltung mit Euro-Treibern ist die Lohnsumme eine Schätzung; genau gerechnet wird, was das gewählte Lohnniveau gegenüber Tarif ausmacht.</p>`}`;
   const kpi = `<div class="kpis fd-pay-kpis">
@@ -220,20 +218,11 @@ export function payCardHtml(f) {
   const band = d.band ? `<p class="small" id="fdPayBand"><b>Gehaltsband:</b> ${esc(d.band.label)} – Jahresgehalt ${fine(d.band.lo)} (Stärke 1) bis ${fine(d.band.hi)} (Stärke 3), Sprecher/in +${pc(d.band.chairK, 0)}. Wächst der Umsatz in die nächste Klasse, verlangen neue Bewerbungen mehr; wer schon da ist, behält sein Gehalt.</p>` : '';
   return card('Gehälter und Personalkosten', `${kpi}${band}${keys}${wage}${cands}`, ' id="firmPayCard"');
 }
-/** kompakte Marktanteils-Karte (Reiter „Marke“) */
-/** Kurzfassung unter „Marke“ (die Anbieter-Tabelle steht nur einmal: unter „Produkte“) */
-export function shareMiniHtml(f) {
-  const s = f.depth?.share;
-  if (!s) return '';
-  return card('Marktanteil', `<div class="kpis"><div><small>Anteil am Branchenumsatz</small><b>${pc(s.now)}</b></div><div><small>Platz</small><b>${s.rank ? int(s.rank) : '–'}</b><small>von ${int(s.n)} Anbietern</small></div></div>
-    <p class="small muted">Eine starke Marke verschiebt den Anteil langsam. <button type="button" class="linkish" data-act="firmTab" data-tab="geschaeft/produkte">Alle Anbieter unter „Produkte & Projekte“</button></p>`, ' id="firmShareMini"');
-}
-
 // ================================================================ Reiter „Zukäufe“
 export function buyTabHtml(f) {
   const b = f.buy;
   if (!b) return '';
-  if (!b.on) return `<div class="grid2">${card('Zukäufe', '<p class="muted">Firmenkäufe sind derzeit abgeschaltet.</p>')}</div>`;
+  if (!b.on) return card('Zukäufe', '<p class="muted">Firmenkäufe sind derzeit abgeschaltet.</p>');
   const p = b.pending;
   const status = p ? `<div class="note"><p><b>Laufend:</b> ${esc(p.name)} (${p.kind === 'ai' ? 'Computerfirma' : 'nicht notierte Spielerfirma'}) für ${mio(p.total)} – ${pc(p.prem, 0)} Aufschlag. ${esc(p.statusText)}, noch ${int(Math.max(0, p.left))} ${plural(Math.max(0, p.left), 'Handelstag', 'Handelstage')}.${p.kind === 'ai' ? ` Annahmechance etwa ${pc(p.p, 0)}.` : ''}</p>
     ${f.isFounder ? '<button type="button" class="btn small ghost" data-act="firmBuyCancel">Angebot zurückziehen</button>' : ''}</div>` : '';
@@ -250,26 +239,15 @@ export function buyTabHtml(f) {
       <div class="row-actions"><button type="submit" class="btn">Kaufangebot abgeben …</button></div></form>` : '';
   const done = b.done.length ? `<h3 class="h4">Bisherige Zukäufe</h3><ul class="small firm-dec">${b.done.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.name)} für ${mio(x.total)} (${pc(x.prem ?? 0, 0)} Aufschlag, fairer Wert ${mio(x.fair)})</li>`).join('')}</ul>` : '';
   const integ = b.integ ? `<p class="small">Integration von ${esc(b.integ.name)}: noch ${int(b.integ.left)} ${plural(b.integ.left, 'Quartal', 'Quartale')} Synergien.</p>` : '';
-  return `<div class="grid2">${card(`Zukäufe <span class="muted small">${int(b.used)} von ${int(b.perSeason)} je Saison</span>`, `
-    ${status || (form ? '' : `<p class="muted small">Kein Kaufangebot offen – Kaufziele und Gründe stehen ${b.listed ? 'daneben' : 'nach dem Börsengang hier'}.</p>`)}
+  return `${card(`Zukäufe <span class="muted small">${int(b.used)} von ${int(b.perSeason)} je Saison</span>`, `
+    ${status || (form ? '' : `<p class="muted small">Kein Kaufangebot offen – Kaufziele und Gründe stehen ${b.listed ? 'darunter' : 'nach dem Börsengang hier'}.</p>`)}
     ${help(`Eine notierte Firma kann eine <b>nicht notierte Spielerfirma</b> (Mitspieler oder Rivale) oder eine <b>kleine Computerfirma</b> (Börsenwert bis ${mio(b.maxMcap)}) derselben oder einer benachbarten Branche kaufen. Der Preis ist ein Aufschlag auf den fairen Wert bzw. den Kurs. Die nicht notierte Firma muss zustimmen, danach prüft die Börsenaufsicht ${int(b.review)} ${plural(b.review, 'Handelstag', 'Handelstage')}; bei einer Computerfirma entscheiden die Aktionäre, die dann Bargeld zum Angebotspreis erhalten.`)}
     ${help(`Bezahlt wird aus der Kasse und mit Krediten: Bonität mindestens BB− (jetzt ${esc(b.rating ?? '–')}), Kaufpreis höchstens ${pc(b.maxPct, 0)} des eigenen Werts (${mio(b.value * b.maxPct)}), Verschuldung danach höchstens ${num(b.maxLev, 1)}-faches EBITDA. Der Aufschlag über dem fairen Wert ist bezahlter Firmenwert – er senkt den Wert eurer Firma; Synergien zeigen sich erst über zwei Quartale. Zwischen Freunden und Clan höchstens ${pc(b.friendMax, 0)} Aufschlag.`)}
     ${form}${integ}${done}${onlyFounder(f)}`, ' id="firmBuyCard"')}
-    ${card('Kaufziele', list, ' id="firmBuyTargets"')}</div>`;
+    ${card('Kaufziele', list, ' id="firmBuyTargets"')}`;
 }
 
 // ================================================================ Öffentlich: Unternehmensansicht und Porträt
-/** Kasten in der Unternehmensansicht (trade.js) */
-export function publicDepthHtml(d) {
-  if (!d) return '';
-  const parts = [];
-  if (d.products?.length) parts.push(`<p class="small">Produkte: ${d.products.map((x) => `${esc(x.name)} (${esc([x.phase, x.cls, x.store ? `Lager ${x.store}` : null].filter(Boolean).join(', '))})`).join(', ')}</p>`);
-  if (d.share) parts.push(`<p class="small">Marktanteil in der Branche: <b>${pc(d.share.now)}</b>${d.share.rank ? `, Platz ${int(d.share.rank)} von ${int(d.share.n)}` : ''}</p>`);
-  if (d.keys?.length) parts.push(`<p class="small muted">Führung: ${d.keys.map((k) => `${esc(k.name)} (${esc(k.title)})`).join(', ')}</p>`);
-  if (d.buy?.pending) parts.push(`<p class="small">Zukauf: ${esc(d.buy.pending.name)} für ${mio(d.buy.pending.total)} – ${esc(d.buy.pending.status)}</p>`);
-  if (d.miles?.length) parts.push(`<ul class="fd-badges" aria-label="Meilensteine">${d.miles.map((m) => `<li title="${esc(m.label)}">${art(m.art, { cls: 'fd-badge-art', label: m.label })}<span>${esc(m.label)}</span></li>`).join('')}</ul>`);
-  return parts.length ? `<div class="fd-pub">${parts.join('')}</div>` : '';
-}
 /** Abschnitt im Firmenporträt (portrait.js übergibt seine Abschnittsfunktion) */
 export function firmDepthSecHtml(d, sec) {
   const x = d?.firmDepth;

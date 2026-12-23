@@ -149,7 +149,7 @@ export function quarter(F, pf, s) {
   for (const c of x.list) {
     if (c.renew || c.end > pf.reports) continue;
     c.renew = { due: g.day + days, p: Math.min(CL.keep.max, keepP(c.sat, 'halten', pf.levers?.price === 'premium') + loyalty(F, pf)) };
-    F.tell(pf, `Vertrag läuft aus: ${c.name}`, `Großkunde ${c.name} (${pctS(c.share)} des Umsatzes, Zufriedenheit ${c.sat}) – verlängern mit „halten“, „Rabatt“ oder „Zusatzleistung“ bis Handelstag ${c.renew.due} (sonst „halten“). Unter „Geschäft → Großkunden“.`);
+    F.tell(pf, `Vertrag läuft aus: ${c.name}`, `Großkunde ${c.name} (${pctS(c.share)} des Umsatzes, Zufriedenheit ${c.sat}) – verlängern mit „halten“, „Rabatt“ oder „Zusatzleistung“ bis Handelstag ${c.renew.due} (sonst „halten“). Unter „Geschäft → Kunden“.`);
   }
   // Neukunden
   const tender = (F.tenders?.done ?? []).some((t) => t.winner?.firm === pf.id && g.day - (t.awarded ?? 0) <= qd);

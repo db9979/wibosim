@@ -92,8 +92,11 @@ export function choiceHtml(c, { lead = true } = {}) {
   const vals = c.opts.map((o) => o.val).filter(Number.isFinite);
   const scale = { max: Math.max(0, ...vals.map(Math.abs)), mixed: vals.some((v) => v < 0) && vals.some((v) => v > 0) };
   const li = (o) => optHtml(o, c, scale, tags.get(o.id) ?? [], lead);
+  // am Handy steht zuerst nur die Empfehlung; die übrigen holt eine Zeile darunter (Stil .fo-all, am PC unsichtbar)
+  const fold = c.rec != null && top[0]?.id === c.rec && top.length > 1;
   return `<div class="fo">
     <ul class="fo-list plain n${top.length}">${top.map(li).join('')}</ul>
+    ${fold ? `<details class="tm-fold fo-all" data-k="fa-${esc(c.key ?? c.act)}"><summary>Mit ${int(c.opts.length - 1)} anderen vergleichen</summary></details>` : ''}
     ${rest.length ? `<details class="tm-fold fo-more" data-k="fo-${esc(c.key ?? c.act)}"><summary>${esc(c.more ?? 'Alle Möglichkeiten')} <small class="muted">(${int(rest.length)} weitere)</small></summary><div class="tm-fold-b"><ul class="fo-list plain n${Math.min(TOP, rest.length)}">${rest.map(li).join('')}</ul></div></details>` : ''}
     ${c.fall || c.who ? `<p class="fo-fall">${c.fall ? esc(nb(c.fall)) : ''}${c.who ? ` <b>${esc(c.who)}</b>` : ''}</p>` : ''}
   </div>`;

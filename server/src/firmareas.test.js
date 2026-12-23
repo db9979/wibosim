@@ -13,31 +13,34 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const valid = (c) => c === 'uebersicht' || (c && SUBS[c.split('/')[0]]?.some(([k]) => k === c.split('/')[1]));
 
-test('Aufteilung: sechs Bereiche, Geschäft höchstens 5, Finanzen höchstens 4 Unterreiter, Schlüssel eindeutig', () => {
+test('Aufteilung: sechs Bereiche, zusammen höchstens 13 Seiten, Schlüssel eindeutig', () => {
   assert.deepEqual(AREAS.map(([k]) => k), ['uebersicht', 'vorstand', 'geschaeft', 'personal', 'finanzen', 'berichte']);
   assert.deepEqual(AREAS.map(([, l]) => l), ['Cockpit', 'Vorstand & Aufsicht', 'Geschäft', 'Personal', 'Finanzen', 'Wachstum & Berichte']);
-  assert.ok(SUBS.geschaeft.length <= 5);
-  assert.ok(SUBS.finanzen.length <= 4);
+  assert.ok(1 + Object.values(SUBS).reduce((n, l) => n + l.length, 0) <= 13, 'höchstens 13 Seiten samt Cockpit');
   for (const [a, l] of Object.entries(SUBS)) {
     assert.ok(AREAS.some(([k]) => k === a), a);
     assert.equal(new Set(l.map(([k]) => k)).size, l.length, `${a}: doppelte Unterreiter`);
-    assert.ok(l.length <= 5, `${a}: höchstens fünf Unterreiter`);
+    assert.ok(l.length <= 4, `${a}: höchstens vier Unterreiter`);
   }
 });
 
 test('Alte Adressen: jeder Alias und jeder frühere Bereich/Reiter führt auf einen gültigen Unterreiter', () => {
   for (const [k, v] of Object.entries(ALIAS)) assert.ok(valid(canonArea(k)), `${k} → ${v}`);
+  // Adresse → Seite#Abschnitt
   const old = {
-    uebersicht: 'uebersicht', vorstand: 'vorstand/sitzung', kapitalmarkt: 'vorstand/kapitalmarkt', team: 'personal/belegschaft', geld: 'finanzen/kasse',
-    strategie: 'berichte/wachstum', chronik: 'berichte/chronik', berichte: 'berichte/quartale',
-    'geschaeft/projekte': 'geschaeft/produkte', 'geschaeft/produkte': 'geschaeft/produkte', 'geschaeft/einkauf': 'geschaeft/einkauf', 'geschaeft/logistik': 'geschaeft/einkauf',
-    'geschaeft/vertrieb': 'geschaeft/kunden', 'geschaeft/lage': 'geschaeft/lage', 'geschaeft/partner': 'geschaeft/partner', 'geschaeft/marke': 'geschaeft/kunden',
-    'geschaeft/patente': 'geschaeft/partner', 'geschaeft/kunden': 'geschaeft/kunden',
-    'strategie/verantwortung': 'vorstand/verantwortung', 'strategie/tarif': 'personal/tarif', 'strategie/ausland': 'berichte/ausland',
-    'strategie/toechter': 'berichte/ausland', 'strategie/wachstum': 'berichte/wachstum',
-    einkauf: 'geschaeft/einkauf', logistik: 'geschaeft/einkauf', vertrieb: 'geschaeft/kunden', personal: 'personal/belegschaft', zukaeufe: 'finanzen/finanzierung', hv: 'vorstand/hv',
+    uebersicht: 'uebersicht', vorstand: 'vorstand/sitzung', kapitalmarkt: 'vorstand/aufsicht#kapitalmarkt', team: 'personal/belegschaft', geld: 'finanzen/kasse',
+    strategie: 'berichte/wachstum', chronik: 'berichte/quartale#chronik', berichte: 'berichte/quartale',
+    'geschaeft/projekte': 'geschaeft/produkte#projekte', 'geschaeft/logistik': 'geschaeft/einkauf#logistik', 'geschaeft/vertrieb': 'geschaeft/kunden#vertrieb', 'geschaeft/marke': 'geschaeft/kunden#marke', 'geschaeft/patente': 'geschaeft/produkte#patente',
+    'strategie/verantwortung': 'vorstand/aufsicht#verantwortung', 'strategie/tarif': 'personal/belegschaft#tarif', 'strategie/ausland': 'berichte/wachstum#ausland', 'strategie/toechter': 'berichte/wachstum#toechter', 'strategie/wachstum': 'berichte/wachstum',
+    einkauf: 'geschaeft/einkauf', logistik: 'geschaeft/einkauf#logistik', vertrieb: 'geschaeft/kunden#vertrieb', personal: 'personal/belegschaft', zukaeufe: 'finanzen/kasse#zukaeufe', hv: 'vorstand/sitzung#hv',
+    // die 23 Unterseiten bis 0.260.0
+    'vorstand/sitzung': 'vorstand/sitzung', 'vorstand/aufsicht': 'vorstand/aufsicht', 'vorstand/verantwortung': 'vorstand/aufsicht#verantwortung', 'vorstand/hv': 'vorstand/sitzung#hv', 'vorstand/kapitalmarkt': 'vorstand/aufsicht#kapitalmarkt',
+    'geschaeft/produkte': 'geschaeft/produkte', 'geschaeft/kunden': 'geschaeft/kunden', 'geschaeft/einkauf': 'geschaeft/einkauf', 'geschaeft/lage': 'geschaeft/lage', 'geschaeft/partner': 'geschaeft/lage#partner',
+    'personal/belegschaft': 'personal/belegschaft', 'personal/fuehrung': 'personal/fuehrung', 'personal/tarif': 'personal/belegschaft#tarif',
+    'finanzen/kasse': 'finanzen/kasse', 'finanzen/ergebnis': 'finanzen/ergebnis', 'finanzen/bilanz': 'finanzen/ergebnis#bilanz', 'finanzen/finanzierung': 'finanzen/kasse#finanzierung',
+    'berichte/quartale': 'berichte/quartale', 'berichte/verlauf': 'berichte/quartale#note', 'berichte/wachstum': 'berichte/wachstum', 'berichte/ausland': 'berichte/wachstum#ausland', 'berichte/chronik': 'berichte/quartale#chronik',
   };
-  for (const [k, v] of Object.entries(old)) assert.equal(canonArea(k), v, k);
+  for (const [k, v] of Object.entries(old)) { const an = resolveArea(k).anchor; assert.equal(`${canonArea(k)}${an ? `#${an}` : ''}`, v, k); }
   // Abschnitte in zusammengelegten Reitern
   assert.equal(resolveArea('geschaeft/marke').anchor, 'marke');
   assert.equal(resolveArea('logistik').anchor, 'logistik');
@@ -49,7 +52,7 @@ test('Alte Adressen: jeder Alias und jeder frühere Bereich/Reiter führt auf ei
   assert.equal(areaPath('geld'), 'finanzen/kasse');
   assert.equal(areaPath(''), '');
   assert.equal(resolveArea('gibtsnicht'), null);
-  assert.equal(canonArea('#gruender/strategie/tarif'), 'personal/tarif');
+  assert.equal(canonArea('#gruender/strategie/tarif'), 'personal/belegschaft');
   assert.equal(canonArea('strategie/unbekannt'), 'berichte/wachstum');
 });
 
@@ -78,15 +81,14 @@ test('Adressen aus dem Server (Jetzt entscheiden, Meldungen, Kalender, Coach) un
   assert.deepEqual(bad, [], `nicht auflösbar: ${bad.map(([v, w]) => `${v} (${w})`).join(', ')}`);
 });
 
-test('Sichtbarkeit: ohne Steuerung vier Bereiche, Hauptversammlung/Kapitalmarkt nur notiert, Bilanz nur mit Hauptbuch', () => {
+test('Sichtbarkeit: ohne Steuerung vier Bereiche, Wachstum erst mit der Steuerung', () => {
   assert.deepEqual(visibleAreas({}).map(([k]) => k), ['uebersicht', 'vorstand', 'finanzen', 'berichte']);
   assert.equal(visibleAreas({ ctl: {} }).length, 6);
   const sub = (f, a) => visibleSubs(f, a).map(([k]) => k);
-  assert.deepEqual(sub({ status: 'startup', ctl: {} }, 'vorstand'), ['sitzung', 'aufsicht']);
-  assert.deepEqual(sub({ status: 'listed', ctl: {}, plus: {} }, 'vorstand'), ['sitzung', 'aufsicht', 'verantwortung', 'hv', 'kapitalmarkt']);
-  assert.deepEqual(sub({}, 'finanzen'), ['kasse', 'ergebnis', 'finanzierung']);
-  assert.deepEqual(sub({ acc: {} }, 'finanzen'), ['kasse', 'ergebnis', 'bilanz', 'finanzierung']);
-  assert.deepEqual(sub({}, 'berichte'), ['quartale', 'verlauf']);
+  for (const f of [{ status: 'startup', ctl: {} }, { status: 'listed', ctl: {}, plus: {} }]) assert.deepEqual(sub(f, 'vorstand'), ['sitzung', 'aufsicht']);
+  assert.deepEqual(sub({}, 'finanzen'), ['kasse', 'ergebnis']);
+  assert.deepEqual(sub({}, 'berichte'), ['quartale']);
+  assert.deepEqual(sub({ ctl: {} }, 'berichte'), ['quartale', 'wachstum']);
   assert.deepEqual(sub({ ctl: {} }, 'personal'), ['belegschaft', 'fuehrung']);
   // der Einstieg jedes Bereichs ist immer sichtbar
   for (const a of Object.keys(SUBS)) assert.equal(visibleSubs({}, a)[0]?.[0], SUBS[a][0][0], a);
@@ -100,31 +102,20 @@ test('Deep-Links: Adresse #gruender/<bereich>/<unter> auch mit langen und alten 
   assert.match(read('public', 'app.js'), /areaPath\(opt\.area\)/, 'Adresszeile zeigt den neuen Pfad');
 });
 
-test('Jede verschobene Karte steht genau einmal (keine Karte verloren, keine doppelt)', () => {
-  const firm = read('public', 'js', 'firm.js'), ctl = read('public', 'js', 'firmctl.js'), info = read('public', 'js', 'firminfo.js');
+test('Jede Karte steht genau einmal (keine Karte verloren, keine doppelt)', () => {
+  const firm = read('public', 'js', 'firm.js'), pages = read('public', 'js', 'firmpages.js'), info = read('public', 'js', 'firminfo.js');
   const area = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
-  const views = [
-    area(firm, 'function cockpitHtml(', '// ================================================================ Vorstand'),
-    area(firm, 'function vorstandHtml(', '// ================================================================ Kapitalmarkt'),
-    area(firm, 'function kapitalmarktHtml(', '// ================================================================ Finanzen'),
-    area(firm, 'function finanzenHtml(', 'function berichteHtml('),
-    area(firm, 'function berichteHtml(', '// ================================================================ Darstellung'),
-    area(ctl, 'export function tabHtml(', 'export function finCtlHtml('),
-    area(ctl, 'export function finCtlHtml(', '/** Aufsichtsrat'),
-  ].join('\n');
+  const views = area(firm, 'function cockpitHtml(', '// ================================================================ Vorstand') + pages.slice(pages.indexOf('// ================================================================ Vorstand'));
   const calls = (name) => (views.match(new RegExp(`\\b${name}\\(`, 'g')) ?? []).length;
-  for (const n of ['boardHtml', 'ipoHtml', 'budgetHtml', 'lobbyHtml', 'offerHtml', 'profileHtml', 'dangerHtml', 'supervisoryHtml', 'agmHtml', 'actCardHtml', 'callCardHtml', 'dealHtml', 'adhocHtml', 'credCardHtml', 'publicGovHtml', 'marketGlanceHtml',
-    'gradeHtml', 'coachHtml', 'monthlyHtml', 'milesCardHtml', 'historyHtml', 'quartersHtml', 'reportsHtml', 'growthTabHtml', 'legacyAreaHtml',
-    'dailyHtml', 'guvHtml', 'driversHtml', 'bilanzHtml', 'kapitalflussHtml', 'liqHtml', 'cashHtml', 'cashQuarterHtml', 'kapitalCardHtml', 'inboundHtml', 'financeHtml', 'bankHtml', 'buyTabHtml',
-    'staffHtml', 'sitesHtml', 'rolesCardHtml', 'keysCardHtml', 'payCardHtml', 'candsCardHtml', 'projectsHtml', 'longProjHtml', 'productsTabHtml', 'clientsTabHtml', 'vertriebTabHtml', 'brandHtml', 'shareMiniHtml', 'idayHtml', 'pressHtml',
-    'einkaufTabHtml', 'logistikTabHtml', 'anlassHtml', 'crisisHtml', 'tendersHtml', 'energyHtml', 'partnerHtml', 'b2bCardHtml', 'netPartnerHtml', 'competitionHtml', 'patentsTabHtml',
+  for (const n of ['boardHtml', 'ipoHtml', 'lobbyHtml', 'offerHtml', 'profileHtml', 'dangerHtml', 'arCardHtml', 'goCardHtml', 'votesHtml', 'agmHtml', 'actCardHtml', 'callCardHtml', 'dealHtml', 'adhocHtml', 'credCardHtml', 'publicGovHtml', 'marketGlanceHtml',
+    'esgHtml', 'umbauHtml', 'reportHtml', 'gradeHtml', 'coachHtml', 'monthlyHtml', 'milesCardHtml', 'historyHtml', 'quartersHtml', 'reportParts', 'tierHtml', 'indexHtml', 'themeHtml', 'longStartHtml', 'tradHtml', 'divHtml', 'saleHtml', 'chronHtml',
+    'dailyParts', 'guvHtml', 'driversHtml', 'bilanzHtml', 'kapitalflussHtml', 'liqHtml', 'cashHtml', 'cashQuarterHtml', 'kapitalCardHtml', 'inboundHtml', 'preFinanceHtml', 'hedgeHtml', 'subsidyHtml', 'bondsHtml', 'resHtml', 'bankHtml', 'buyTabHtml',
+    'staffHtml', 'hrCardHtml', 'councilHtml', 'sitesHtml', 'rolesCardHtml', 'keysCardHtml', 'payCardHtml', 'candsCardHtml', 'projectsHtml', 'productBodyHtml', 'productsHelpHtml', 'shareCard', 'patentParts', 'clientParts', 'vertriebParts', 'brandHtml', 'idayHtml', 'pressHtml',
+    'einkaufParts', 'logistikParts', 'tendersHtml', 'energyHtml', 'partnerHtml', 'b2bCardHtml', 'mentorHtml', 'supplyHtml', 'councilHint', 'competitionHtml', 'marketsHtml', 'countriesHtml', 'subsHtml', 'groupHtml',
     'heroHtml', 'decideHtml', 'flowHtml', 'recentHtml', 'nextHtml', 'loopHtml', 'stepsHtml', 'tilesHtml']) {
-    assert.equal(calls(n), 1, `${n}: ${calls(n)}× in den Bereichen`);
+    assert.equal(calls(n), 1, `${n}: ${calls(n)}×`);
   }
-  assert.ok(!/\broadHtml\(/.test(firm), 'Weg zur Börse nur noch als Karte „Börsengang“ (Vorstand)');
-  // plusTabHtml: Verantwortung (Vorstand), Tarif (Personal), Ausland und Töchter (Wachstum & Berichte)
-  for (const k of ['verantwortung', 'tarif', 'ausland', 'toechter']) assert.match(firm + ctl, new RegExp(`plusTabHtml\\(f, '${k}'\\)`), k);
   // „Kasse im Quartal“ nur unter Finanzen; die Berichte verweisen darauf
-  const rep = area(info, 'export function reportsHtml(', 'export function cashQuarterHtml(');
-  assert.ok(!/cashFlowHtml\(/.test(rep) && /finanzen\/kasse/.test(rep));
+  const rep = area(info, 'export function reportParts(', 'export function cashQuarterHtml(');
+  assert.ok(!/cashFlowHtml\(/.test(rep));
 });

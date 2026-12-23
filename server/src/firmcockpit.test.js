@@ -148,6 +148,7 @@ test('Meldungen und Termine: drei sichtbar, der Rest aufklappbar; eigener Firmen
   assert.equal(ownTitle(`Quartalszahlen Q4/1: ${name}`, name), 'Quartalszahlen Q4/1');
   assert.equal(ownTitle(`Tarifrunde ${name}: Forderung 2 %`, name), 'Tarifrunde: Forderung 2 %');
   assert.equal(ownTitle(`Krise: Kunde springt ab bei ${name}`, name), 'Krise: Kunde springt ab');
+  assert.equal(ownTitle(`Rede zur Hauptversammlung von ${name}`, name), 'Rede zur Hauptversammlung');
   assert.equal(ownTitle(name, name), name);
   const f = firm();
   f.info.recent = Array.from({ length: 5 }, (_, i) => ({ day: 90 + i, title: `M${i}`, text: 't', tone: 'info', area: 'vorstand' }));

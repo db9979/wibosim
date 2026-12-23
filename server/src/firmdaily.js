@@ -1,4 +1,4 @@
-// Spielerfirmen: Tageszahlen – Umsatz, Kosten und Ergebnis je Handelstag (Finanzen, Reiter „Ergebnis“, Zeile im Cockpit).
+// Spielerfirmen: Tageszahlen – Umsatz, Kosten und Ergebnis je Handelstag (Finanzen, Reiter „Ergebnis & Bilanz“, Zeile im Cockpit).
 //
 // Grundsatz: keine zweite Rechnung neben dem Quartal. Das Spiel bestimmt das Quartal so (fundamentals.dailyFundamentals,
 // margins.deriveRevenue, firminfo.reportEnd):
@@ -334,7 +334,7 @@ export function hints(F, pf, s, ctx) {
     const umbauGain = U0 ? (ESG.payK * U0.k * sk / VQ_REF) * E : 0;
     out.push({ k: 'energie', lvl: 'hint', area: esgOn ? 'vorstand/verantwortung' : 'finanzen/finanzierung', gain: Math.round(umbauGain),
       title: 'Energiepreise über normal',
-      text: `${en.daily ? `Die Mehrkosten für Energie werden täglich zum Tagespreis gebucht, bis zum Bericht noch etwa ${eur(en.cost)}.` : `Mit dem nächsten Bericht werden voraussichtlich etwa ${eur(en.cost)} Mehrkosten für Energie gebucht.`} Eine Absicherung (Finanzen, Reiter „Finanzierung“) hält den Terminpreis für künftige Quartale fest.${U0 ? ` Ein ${U0.label} (einmalig etwa ${eur(U0.k * E)}) senkt die Energiekosten ab etwa ${ESG.payQ} Quartalen um rund ${eur(umbauGain)} je Quartal.` : ''}` });
+      text: `${en.daily ? `Die Mehrkosten für Energie werden täglich zum Tagespreis gebucht, bis zum Bericht noch etwa ${eur(en.cost)}.` : `Mit dem nächsten Bericht werden voraussichtlich etwa ${eur(en.cost)} Mehrkosten für Energie gebucht.`} Eine Absicherung (Finanzen, Reiter „Kasse & Finanzierung“) hält den Terminpreis für künftige Quartale fest.${U0 ? ` Ein ${U0.label} (einmalig etwa ${eur(U0.k * E)}) senkt die Energiekosten ab etwa ${ESG.payQ} Quartalen um rund ${eur(umbauGain)} je Quartal.` : ''}` });
   }
   // Zinsen: deutlich über der Branche bei hohem Verschuldungsziel
   if (own && sec?.zins != null && own.zins > Math.max(0.002, sec.zins * 1.5) && (l.debt === 'mittel' || l.debt === 'hoch')) {
@@ -346,7 +346,7 @@ export function hints(F, pf, s, ctx) {
   if (q?.plan && q.n >= 2 && q.u < q.plan.uToDate * 0.97) {
     const open = (F.tenders?.open ?? []).filter((t) => !t.sector || t.sector === pf.sector).length;
     const due = (pf.clients?.list ?? []).filter((c) => c.renew && !c.renew.done).length;
-    const parts = [open ? `${open} offene Staatsaufträge (Reiter „Geschäft“ → „Lage & Krisen“)` : '', due ? `${due} Großkunden mit auslaufendem Vertrag` : ''].filter(Boolean);
+    const parts = [open ? `${open} offene Staatsaufträge („Geschäft → Lage & Partner“)` : '', due ? `${due} Großkunden mit auslaufendem Vertrag` : ''].filter(Boolean);
     out.push({ k: 'umsatz', lvl: 'hint', area: open ? 'geschaeft/lage' : due ? 'geschaeft/kunden' : 'geschaeft/projekte', gain: null, title: 'Umsatz hinter dem Plan',
       text: `Bisher ${eur(q.u)} statt geplant ${eur(q.plan.uToDate)} (${pctS(q.u / q.plan.uToDate - 1)}).${parts.length ? ` Mehr Umsatz bringen: ${parts.join(', ')}.` : ' Mehr Umsatz bringen neue Produkte (Projekte), Auslandsmärkte und Großkunden.'}` });
   }

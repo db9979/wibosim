@@ -1631,7 +1631,7 @@ Rivalen-Beschreibung „…-Startup aus …“ wegen `placemigrate.js`).
 
 ### Reserve freigeben (`firmacc.resRelease`, Aktion `firmRes`)
 
-Vorstandsbeschluss in Finanzen → Finanzierung (Karte „Reserve aus dem Börsengang“, nur notiert, nur Gründer): 25, 50,
+Vorstandsbeschluss in Finanzen → Kasse & Finanzierung (Karte „Reserve aus dem Börsengang“, nur notiert, nur Gründer): 25, 50,
 75 oder 100 % der Reserve werden freigegeben, mit Erklärung und Rückfrage (nicht umkehrbar). Der Betrag bleibt in der
 Kasse, zählt aber nicht mehr als Reserve: Über der Mindestkasse bezahlt er im nächsten Abschluss zuerst Erweiterungen
 (statt eines Investitionskredits, Regel 4 und 5 aus Abschnitt 21) und tilgt Kredite, wie jede freie Kasse.

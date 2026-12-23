@@ -263,7 +263,7 @@ export function mentorAct(F, p, o = {}) {
     if (pairsOf(F, mf.owner).length >= cfg.mentorMax) throw new Error(`${mf.ownerName} betreut schon ${cfg.mentorMax} Firmen`);
     const r = { id: uid(3), fromPid: p.id, fromName: p.name, firm: pf.id, firmName: pf.name, toPid: mf.owner, toFirm: mf.id, toName: mf.ownerName, day: g.day };
     net.mentor.reqs.push(r);
-    g.notify?.(mf.owner, { kind: 'firm', title: `Mentoring-Anfrage von ${p.name}`, text: `${pf.name} bittet dich, die Firma bis zum Börsengang als Mentor zu begleiten. Annehmen oder ablehnen unter „Meine Firma“ → Geschäft → Partner.`, action: { view: 'gruender' } });
+    g.notify?.(mf.owner, { kind: 'firm', title: `Mentoring-Anfrage von ${p.name}`, text: `${pf.name} bittet dich, die Firma bis zum Börsengang als Mentor zu begleiten. Annehmen oder ablehnen unter „Geschäft → Lage & Partner“.`, action: { view: 'gruender' } });
   } else if (op === 'accept' || op === 'decline') {
     const r = net.mentor.reqs.find((x) => x.id === String(o.id ?? '') && x.toPid === p.id);
     if (!r) throw new Error('Anfrage nicht gefunden');
@@ -280,7 +280,7 @@ export function mentorAct(F, p, o = {}) {
       net.mentor.pairs.push(pair);
       net.mentor.reqs = net.mentor.reqs.filter((x) => x.firm !== pf.id);
       F.logDecision(pf, { kind: 'partner', text: `${p.name} (${mf.name}) begleitet die Firma als Mentor` });
-      g.notify?.(pf.owner, { kind: 'firm', title: 'Mentor zugesagt', text: `${p.name} begleitet ${pf.name} als Mentor. Tipps aus den Kennzahlen der ${mf.name} stehen unter „Meine Firma“ → Geschäft → Partner.`, action: { view: 'gruender' } });
+      g.notify?.(pf.owner, { kind: 'firm', title: 'Mentor zugesagt', text: `${p.name} begleitet ${pf.name} als Mentor. Tipps aus den Kennzahlen der ${mf.name} stehen unter „Geschäft → Lage & Partner“.`, action: { view: 'gruender' } });
     } else g.notify?.(r.fromPid, { kind: 'firm', title: 'Mentoring abgelehnt', text: `${p.name} kann ${r.firmName} derzeit nicht begleiten.` });
   } else if (op === 'withdraw') {
     const before = net.mentor.reqs.length;

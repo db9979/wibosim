@@ -1,30 +1,27 @@
-// Meine Firma, Schritt C: Bereiche Geschäft (Projekte, Produkte, Lage & Krisen, Partner, Marke), Team und Geld,
-// dazu Kacheln auf der Übersicht und der öffentliche Teil in der Unternehmensansicht (Aufsichtsrat, Anleihen,
-// Investorentag). Die Regeln stehen auf dem Server (firmrules.js, firmops.js, firmmarket.js); hier nur Darstellung.
+// Meine Firma, Schritt C: Karten der Steuerung (Projekte, Krisen, Staatsaufträge, Energie, Personal, Finanzierung, Partner,
+// Marke; auf die Seiten verteilt sie firmpages.js), Bereichsleiste, Kacheln auf der Übersicht und der öffentliche Teil in
+// der Unternehmensansicht (Aufsichtsrat, Anleihen, Investorentag). Die Regeln stehen auf dem Server (firmrules.js, firmops.js, firmmarket.js); hier nur Darstellung.
 import { request } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, int, num, eur, frac, plural } from './util.js';
-import { depthTilesHtml, productsTabHtml, keysCardHtml, candsCardHtml, payCardHtml, shareMiniHtml, buyTabHtml } from './firmdepth.js';   // Tiefe: Produkte, Schlüsselpersonen, Zukäufe
-import { reportsHtml, pressHtml, publicInfoHtml } from './firminfo.js';   // Berichte, Pressemitteilungen (Überblick & Kommunikation)
+import { depthTilesHtml } from './firmdepth.js';   // Kachel Produkte, Zukäufe
+import { publicInfoHtml } from './firminfo.js';
 import { icon } from './icons.js';
 import { AREAS, SUBS, resolveArea, canonArea, visibleAreas, visibleSubs } from './firmareas.js';   // Paket 2: sechs Bereiche, Aliase
 import { dayLbl } from './days.js';
 import { mio, sMio, help, tidy, levelE } from './firmfmt.js';   // eine Skala für alle Firmenbeträge; Erklärungen aufklappbar am Kartenende
-import { p1TilesHtml, patentsTabHtml, clientsTabHtml } from './firmpaket1.js';   // Paket 1: Patente, Großkunden
-import { plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Paket Strategie] Verantwortung, Tarif, Ausland, Töchter (Paket 2: verteilt auf Vorstand, Personal, Wachstum)
-import { growthTabHtml, growthTileHtml, longProjHtml } from './firmgrowth.js';   // Wachstum über Saisons
-import { netPartnerHtml } from './firmnet.js';   // Mentoring, Liefernetz, Hinweis Wirtschaftsrat
-import { anlassHtml, bankHtml, pickHtml, riskAct } from './firmrisk.js';   // Vorstandsanlässe, Bank und Preisrisiko, Stufenwahl
+import { p1TilesHtml } from './firmpaket1.js';   // Kacheln Patente, Großkunden
+import { plusTilesHtml } from './firmplus.js';
+import { growthTileHtml } from './firmgrowth.js';
+import { pickHtml, riskAct } from './firmrisk.js';   // Stufenwahl im Projekt
 import { choiceHtml, crisisChoice } from './firmchoice.js';   // Entscheidung zum Vergleichen
-import { succSelectHtml, einkaufTabHtml, einkaufTileHtml } from './firmsc.js';   // Lieferkette: Nachfolger eines Produkts, Einkauf (Stufe 1)
-import { logistikTabHtml, logistikTileHtml, kapitalCardHtml } from './firmlog.js';   // Lieferkette Stufe 2: Lager und Logistik, Kapitalbindung
-import { vertriebTabHtml, vertriebTileHtml } from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb
-import { texteHtml } from './firmtexte.js';   // Paket 4: Texte des Vorstands (Personal, Lage & Krisen, Produkte)
-import { rolesCardHtml, b2bCardHtml, b2bTileHtml } from './firmroles.js';   // Lieferkette Stufe 4: Zuständigkeiten, Handel mit Spielerfirmen
-import { hrCardHtml, arCardHtml, goCardHtml } from './firmpersonal.js';   // Paket 5: Personalplan, Aufsichtsrat ab der Gründung, Geschäftsordnung
+import { succSelectHtml, einkaufTileHtml } from './firmsc.js';   // Lieferkette: Nachfolger eines Produkts, Kachel Einkauf
+import { logistikTileHtml } from './firmlog.js';
+import { vertriebTileHtml } from './firmsales.js';
+import { b2bTileHtml } from './firmroles.js';
 
-// Bereiche (Paket 2 „Sechs Bereiche“): Cockpit, Vorstand & Aufsicht, Geschäft, Personal, Finanzen, Wachstum & Berichte –
-// Aufteilung, Unterreiter und alte Adressen (Aliase) stehen rein in firmareas.js.
+// Bereiche: Cockpit, Vorstand & Aufsicht, Geschäft, Personal, Finanzen, Wachstum & Berichte – Aufteilung, Unterreiter und
+// alte Adressen (Aliase) stehen rein in firmareas.js.
 export { AREAS, SUBS };
 export const TABS = AREAS;   // ältere Aufrufer
 let tab = 'uebersicht';
@@ -127,38 +124,6 @@ export function tilesSplitHtml(html) {
   return `<details class="tm-fold ck-tiles" id="firmTilesMore"><summary>Alle Bereiche im Überblick <small class="muted">(${int(tiles.length)}${open ? ` · ${int(open)} mit Handlungsbedarf` : ''})</small></summary><div class="tm-fold-b"><div class="firm-tiles" id="firmTiles">${[...main, ...rest].map((x) => x.html).join('')}</div></div></details>`;
 }
 
-/** Abschnitt in einem zusammengelegten Unterreiter (Ziel alter Adressen: #fsec-<abschnitt>) */
-export const secHtml = (id, title, body) => (body ? `<section class="fm-sec" id="fsec-${esc(id)}" aria-labelledby="fsec-${esc(id)}-h"><h2 class="fm-sec-h" id="fsec-${esc(id)}-h">${title}</h2>${body}</section>` : '');
-/** Inhalt der Bereiche Geschäft und Personal (Teil Steuerung); Cockpit, Vorstand, Finanzen und Berichte baut firm.js */
-export function tabHtml(f, v) {
-  const cat = v.ctlCatalog;
-  if (!cat || !f.ctl) return '';
-  const k = sub[tab];
-  if (tab === 'personal') {
-    if (k === 'fuehrung') return `<div class="grid2">${rolesCardHtml(f)}${keysCardHtml(f, { cands: false })}</div>${payCardHtml(f)}${f.depth?.keysOn ? candsCardHtml(f) : ''}`;   // Bewerbungen in voller Breite (Vergleich nebeneinander)
-    if (k === 'tarif') return plusTabHtml(f, 'tarif');
-    return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}</div>${hrCardHtml(f)}${texteHtml(f, 'personal/belegschaft')}`;
-  }
-  if (tab !== 'geschaeft') return '';
-  if (k === 'kunden') return `${clientsTabHtml(f)}${f.depth?.sc?.sl ? secHtml('vertrieb', 'Vertrieb', vertriebTabHtml(f)) : ''}${secHtml('marke', 'Marke und Investorentag', `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`)}`;   // Großkunden, Vertrieb (Lieferkette Stufe 3), Marke
-  if (k === 'einkauf') return `${einkaufTabHtml(f)}${f.depth?.sc?.lg ? secHtml('logistik', 'Lager und Logistik', logistikTabHtml(f)) : ''}`;   // Lieferkette Stufe 1 und 2
-  if (k === 'lage') return `<div class="grid2">${anlassHtml(f)}${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>${texteHtml(f, 'geschaeft/lage')}`;
-  if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${b2bCardHtml(f)}${netPartnerHtml(f)}${competitionHtml(f)}</div>${secHtml('patente', 'Patente und Lizenzen', patentsTabHtml(f))}`;
-  return `${productsTabHtml(f)}${texteHtml(f, 'geschaeft/produkte')}${secHtml('projekte', 'Projekte', `<div class="grid2">${projectsHtml(f, cat)}${longProjHtml(f)}</div>`)}`;   // Produkte & Projekte
-}
-/** Karten der Finanzierung aus der Steuerung (auch vor dem Freischalten: Ausschüttung und Nachschuss) */
-export function finCtlHtml(f, v) {
-  const cat = v.ctlCatalog;
-  return `<div class="grid2">${cat ? financeHtml(f, cat) : ''}${bankHtml(f)}</div>${f.ctl ? buyTabHtml(f) : ''}`;
-}
-/** Aufsichtsrat (Bereich Vorstand & Aufsicht) */
-export function supervisoryHtml(f) {
-  // Paket 5: Aufsichtsrat ab der Gründung und Geschäftsordnung; die Abstimmungen der Aktionäre (boardHtml) nach dem Börsengang
-  return `${arCardHtml(f)}${goCardHtml(f)}${f.mkt && (f.status === 'listed' || !f.ar) ? boardHtml(f) : ''}`;
-}
-export { kapitalCardHtml, plusTabHtml, growthTabHtml };
-export { reportsHtml };
-
 // ================================================================ 1. Projekte
 function stageBar(x) {
   return `<ol class="firm-stages">${x.stages.map((s, i) => `<li class="${i < x.stage ? 'done' : i === x.stage ? 'now' : ''}">${esc(s)}</li>`).join('')}</ol>`;
@@ -197,7 +162,7 @@ function projDoneHtml(c) {
   const item = (x, j) => `<li class="fpt-done-i ${x.ok ? 'ok' : x.how === 'gescheitert' ? 'fail' : 'stop'}" id="fpDone-${int(j)}">
       <div class="fpt-done-h"><b>${esc(x.name)}</b> <span class="badge-s${x.ok ? ' up' : x.how === 'gescheitert' ? ' halt' : ''}">${esc(x.how)}</span> <small class="muted">${esc(dayLbl(x.day, { year: false }))}${x.spent ? ` · ${mio(x.spent)}` : ''}</small></div>
       <ol class="fpt-mini" aria-label="${esc(x.ok ? `${x.name}: alle Stufen bestanden, eingeführt` : `${x.name}: ${x.how} in der Stufe ${x.stages[x.at] ?? ''}`)}">${x.stages.map((s, i) => `<li class="${cls(x, i)}"><span>${esc(s)}</span></li>`).join('')}${x.ok ? `<li class="launch"><span>${icon('rocket', { size: 11 })} Markt</span></li>` : ''}</ol>
-      ${x.product ? `<button type="button" class="btn small ghost fpt-prod" data-act="firmTab" data-tab="produkte">${icon('go', { size: 13 })} Zum Produkt ${esc(x.product.name)}</button>` : x.ok ? '<small class="muted">Produkt nicht mehr am Markt</small>' : ''}</li>`;
+      ${x.product ? `<button type="button" class="btn small ghost fpt-prod" data-act="firmGo" data-area="produkte">${icon('go', { size: 13 })} Zum Produkt ${esc(x.product.name)}</button>` : x.ok ? '<small class="muted">Produkt nicht mehr am Markt</small>' : ''}</li>`;
   const first = c.projDone.slice(0, 2), rest = c.projDone.slice(2);
   return `<h3 class="h4">Abgeschlossen</h3><ul class="fpt-done plain" id="firmProjDone">${first.map(item).join('')}</ul>
     ${rest.length ? `<details class="tm-fold" id="firmProjDoneMore"><summary>${int(rest.length)} ältere Projekte</summary><div class="tm-fold-b"><ul class="fpt-done plain">${rest.map((x, j) => item(x, j + 2)).join('')}</ul></div></details>` : ''}`;
@@ -210,7 +175,7 @@ function stageDaysHtml(f, cat) {
   const days = q.map((x) => Math.round(x * qd));
   return `<p class="small muted" id="fpDays">Laufzeit je Stufe bei mittlerem Umfang und normalem Budget: ${names.map((n, i) => `${esc(n)} etwa ${int(days[i])}`).join(', ')} Handelstage (± ${int(Math.round((cat.stageT?.jitter ?? 0.2) * 100))} %). Klein und erhöhtes Budget gehen schneller, groß und knappes Budget dauern länger.</p>`;
 }
-function projectsHtml(f, cat) {
+export function projectsHtml(f, cat) {
   const c = f.ctl;
   const list = c.projects.length ? c.projects.map((x) => `<div class="firm-proj" id="fpProj-${esc(x.id)}">
       <p><b>${esc(x.name)}</b>${x.jv ? ` <span class="badge-s">Joint Venture mit ${esc(x.jv.partner)} (${pc(x.jv.share)})</span>` : ''}${x.fast ? ` <span class="badge-s" title="Erstes Projekt der Firma: jede Stufe läuft kürzer, Kosten und Chancen wie sonst">Startbonus: Stufen ${pc(1 - x.fast, 0)} kürzer</span>` : ''} <span class="muted small">${esc(cat.sizes.find((s) => s.id === x.size)?.label ?? x.size)}, Budget ${esc(cat.budgets.find((s) => s.id === x.budget)?.label ?? x.budget)}${x.accel ? ', beschleunigt' : ''}</span></p>
@@ -239,17 +204,17 @@ function projectsHtml(f, cat) {
 }
 
 // ================================================================ 2. Lage & Krisen, Ausschreibungen, Energie
-function crisisHtml(f) {
+export function crisisHtml(f) {
   const c = f.ctl, k = c.crisis;
   const hist = c.crises?.length ? `<h3 class="h4">Bisherige Krisen</h3><ul class="small firm-dec">${c.crises.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.title)} – ${x.auto ? '<span class="down">Frist verpasst</span>, ' : ''}„${esc(x.choice)}“</li>`).join('')}</ul>` : '';
-  if (!k) return card('Lage', `<p class="muted small">Gerade gibt es keine Krise.</p>${help('Krisen kommen im Mittel etwa alle vier Spielmonate (selten öfter als einmal im Quartal); dann habt ihr wenige Handelstage Zeit. Verpasst der Vorstand die Frist, gilt automatisch die schlechteste Reaktion.')}${c.fx ? `<p class="small muted">${int(c.fx)} ${plural(c.fx, 'Folge', 'Folgen')} früherer Entscheidungen ${plural(c.fx, 'zeigt', 'zeigen')} sich mit dem nächsten Quartalsbericht.</p>` : ''}${hist}`);
+  if (!k) return card('Krisen', `<p class="muted small">Gerade gibt es keine Krise.</p>${help('Krisen kommen im Mittel etwa alle vier Spielmonate (selten öfter als einmal im Quartal); dann habt ihr wenige Handelstage Zeit. Verpasst der Vorstand die Frist, gilt automatisch die schlechteste Reaktion.')}${c.fx ? `<p class="small muted">${int(c.fx)} ${plural(c.fx, 'Folge', 'Folgen')} früherer Entscheidungen ${plural(c.fx, 'zeigt', 'zeigen')} sich mit dem nächsten Quartalsbericht.</p>` : ''}${hist}`);
   return card(`Krise: ${esc(k.title)} <span class="badge-s halt">Frist: noch ${int(Math.max(0, k.left))} Handelstag${k.left === 1 ? '' : 'e'}</span>`, `
     <p id="firmCrisisStory">${esc(k.story?.text ?? k.text)}</p>
     <p class="small muted">${k.pub ? 'Die Öffentlichkeit weiß davon.' : 'Bisher weiß nur der Vorstand davon.'} Die Folgen kommen teils sofort, teils erst mit dem nächsten Quartalsbericht.</p>
     ${choiceHtml(crisisChoice(f))}
     ${hist}`, ' id="firmCrisisCard"');
 }
-function tendersHtml(f, cat) {
+export function tendersHtml(f, cat) {
   const m = f.mkt;
   if (!m) return '';
   const t = m.tenders;
@@ -269,18 +234,18 @@ function exposureText(c) {
   const list = Object.keys(L).map((k) => `${L[k]} ${mio(c.exposure[k])}${min.has(k) ? '*' : ''}`).join(', ');
   return `Bezugsgröße eurer Firma je Jahr: ${list}.${min.size ? ' * Mindestgröße – eure Firma braucht davon (fast) nichts; jede Absicherung darauf ist im Kern eine Wette auf den Preis.' : ''}`;
 }
-function energyHtml(f) {
+export function energyHtml(f) {
   const e = f.ctl.energy, l = e.last;
   const fw = f.ctl.forwards;
   return card('Energie & Dollar', `
     <p class="small">Energie kostet etwa ${e.costQ ? `<b>${mio(e.costQ)} je Quartal</b> (${pc(e.need)} der Kosten)` : `${pc(e.need)} der Kosten`}${e.mix ? ` (Strom ${pc(e.mix.strom)}, Gas ${pc(e.mix.gas)}, Öl ${pc(e.mix.oel)})` : ''}. Steigen Strom-, Gas- oder Ölpreise in Wiborien, wird es teurer; ein teurer Dollar hilft Exporteuren. Abgerechnet wird mit jedem Quartalsbericht.</p>
     ${l ? `<div class="kpis"><div><small>Mehrkosten Energie (letztes Quartal)</small><b class="${l.cost > 0 ? 'down' : 'up'}">${mio(l.cost)}</b></div><div><small>Dollarwirkung</small><b class="${l.usd >= 0 ? 'up' : 'down'}">${mio(l.usd)}</b></div></div>` : '<p class="muted small">Noch kein Quartal abgerechnet.</p>'}
     <p class="small muted">Bezugspreise heute (in Klammern der Terminpreis in zwei Quartalen): Strom-Index ${num(fw.strom.now, 1)} (${num(fw.strom.q2, 1)}) · Gas ${num(fw.gas.now)} € (${num(fw.gas.q2)} €) · Öl ${num(fw.oel.now)} € (${num(fw.oel.q2)} €) · Dollar ${num(fw.usd.now)} (${num(fw.usd.q2)}).</p>
-    <p class="small muted">${BEZUG_HINT} Absichern unter „Finanzen“, Reiter „Finanzierung“.</p>`);
+    <p class="small muted">${BEZUG_HINT} <button type="button" class="linkish" data-act="firmGo" data-area="absicherung">Preise absichern</button></p>`);
 }
 
 // ================================================================ 3. Personal & Standorte
-function staffHtml(f, cat) {
+export function staffHtml(f, cat) {
   const s = f.ctl.staff;
   return card('Personal', `
     <div class="kpis"><div><small>Mitarbeitende</small><b>${int(s.employees)}</b><small>${s.staffLed ? 'laut Hauptbuch (Euro-Treiber)' : 'aus Umsatz und Branche'}</small></div><div><small>Stimmung</small><b>${int(s.mood)}</b><small>${esc(s.moodText)}</small></div><div><small>Streiks bisher</small><b>${int(s.strikes)}</b></div><div><small>Streikgefahr</small><b class="${s.strikeP > 0 ? 'down' : ''}">${pc(s.strikeP)}</b><small>je Quartal</small></div></div>
@@ -288,7 +253,7 @@ function staffHtml(f, cat) {
     ${f.isFounder ? `<form id="firmStaffForm" class="firm-form"><div class="field"><label for="fsWage">Lohnniveau</label><select id="fsWage"${s.changed ? ' disabled' : ''}>${opt(cat.wages, s.wage, (x) => `${x.label} – ${x.short}`)}</select></div>
       <div class="row-actions"><button type="submit" class="btn"${s.changed ? ' disabled' : ''}>Lohnniveau ändern</button></div>${s.changed ? '<p class="small muted">In diesem Quartal schon geändert.</p>' : ''}</form>` : onlyFounder(f)}`);
 }
-function sitesHtml(f, cat) {
+export function sitesHtml(f, cat) {
   const c = f.ctl;
   const free = cat.regions.filter((r) => !c.sites.some((x) => x.region === r.id));
   return card(`Standorte <span class="muted small">${int(c.sites.length)} von ${int(c.siteMax)}</span>`, `
@@ -299,17 +264,8 @@ function sitesHtml(f, cat) {
 }
 
 // ================================================================ 4.–6. Finanzierung
-function financeHtml(f, cat) {
-  const out = [];
-  if (f.fin) out.push(preFinanceHtml(f));
-  if (f.ctl) out.push(hedgeHtml(f, cat));
-  if (f.mkt) out.push(subsidyHtml(f));
-  if (f.mkt && f.status === 'listed') out.push(bondsHtml(f, cat));
-  if (f.status === 'listed') out.push(resHtml(f));
-  return out.join('');
-}
 /** Paket 7: Reserve aus dem Börsengang freigeben (Beschluss des Vorstands) */
-function resHtml(f) {
+export function resHtml(f) {
   const x = f.acc?.liq?.p6;
   if (!x || !(x.res > 0 || x.rel)) return '';
   const pcs = (x.relShares ?? [0.25, 0.5, 0.75, 1]);
@@ -322,7 +278,7 @@ function resHtml(f) {
 }
 /** eigener Anteil an der Firma (0…1) */
 const myShare = (f) => (f.shares > 0 ? (f.mine?.shares ?? 0) / f.shares : 0);
-function preFinanceHtml(f) {
+export function preFinanceHtml(f) {
   const x = f.fin;
   if (!x.on) return card('Finanzierung vor dem Börsengang', '<p class="muted">Derzeit abgeschaltet.</p>');
   return card('Finanzierung vor dem Börsengang', `
@@ -336,7 +292,7 @@ function preFinanceHtml(f) {
       <p class="small muted">Mindestens ${int(x.topUpMin)}, höchstens ${int(x.topUpMax)} Depot-€ – das sind ${mio(x.topUpMin * f.scale)} bis ${mio(x.topUpMax * f.scale)} in der Firmenkasse (frei verfügbar; alle Einlagen zusammen höchstens der erlaubte Anteil deines Depotwerts). Einmal je Quartal, nicht im Quartal einer Ausschüttung – danach ruht die Ausschüttung ${int(x.hold)} Quartalsberichte.</p>
       <div class="row-actions"><button type="submit" class="btn"${x.topUpDone || x.topUpBlocked || x.topUpMax < x.topUpMin ? ' disabled' : ''}>Nachschießen</button></div></form>`);
 }
-function hedgeHtml(f, cat) {
+export function hedgeHtml(f, cat) {
   const c = f.ctl;
   // schmale Tabelle (passt in die Karte): Richtung unter dem Instrument, Bezugspreis heute unter dem Terminpreis
   const open = c.hedges.length ? `<div class="scroll-x"><table class="mini-t hedge-t"><thead><tr><th>Instrument</th><th class="num">Nennwert</th><th class="num">Termin<small class="block">heute</small></th><th class="num">Stand</th><th class="num">fällig</th></tr></thead><tbody>${c.hedges.map((h) => `<tr><td>${esc(cat.hedges.find((x) => x.id === h.inst)?.label ?? h.inst)}<small class="block muted">${h.side === 'long' ? 'gegen Anstieg' : 'gegen Rückgang'}</small></td><td class="num">${mio(h.notional)}</td><td class="num">${num(h.lock)}<small class="block muted">${num(h.now)}</small></td><td class="num ${h.pnl >= 0 ? 'up' : 'down'}">${mio(h.pnl)}</td><td class="num">in ${int(h.left)} T.</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Keine offene Absicherung.</p>';
@@ -352,7 +308,7 @@ function hedgeHtml(f, cat) {
       <div class="row-actions"><button type="submit" class="btn">Absichern</button></div></form>` : ''}
     ${c.hedgeLog?.length ? `<details><summary>Abgerechnet</summary><ul class="small firm-dec">${c.hedgeLog.map((h) => `<li>Tag ${int(h.day)}: ${esc(cat.hedges.find((x) => x.id === h.inst)?.label ?? h.inst)} ${num(h.lock)} → ${num(h.now)}: <span class="${h.pnl >= 0 ? 'up' : 'down'}">${mio(h.pnl)}</span></li>`).join('')}</ul></details>` : ''}`);
 }
-function subsidyHtml(f) {
+export function subsidyHtml(f) {
   const m = f.mkt;
   if (!m.subsOn) return '';
   return card('Förderprogramme', `
@@ -362,7 +318,7 @@ function subsidyHtml(f) {
     <ul class="firm-dec">${m.programs.filter((x) => x.id !== m.subsidy?.id).map((x) => `<li><b>${esc(x.label)}</b> – ${mio(x.amount)}, Auflage ${int(x.quarters)} Quartale: ${esc(x.cond)} ${x.had ? '<span class="muted small">(schon erhalten)</span>' : f.isFounder && !m.subsidy ? `<button type="button" class="btn small${x.ok ? '' : ' ghost'}" data-act="firmSubsidy" data-id="${esc(x.id)}" data-label="${esc(x.label)}"${x.ok && !m.lobbyBlock ? '' : ' disabled'}>Beantragen</button>` : ''}${!x.ok && !x.had ? ' <span class="muted small">Auflage nicht erfüllt</span>' : ''}</li>`).join('')}</ul>
     ${m.subsHist.length ? `<p class="small muted">Bisher: ${m.subsHist.map((x) => `${esc(m.programs.find((y) => y.id === x.id)?.label ?? x.id)} (${esc(x.how)})`).join(', ')}</p>` : ''}`);
 }
-function bondsHtml(f, cat) {
+export function bondsHtml(f, cat) {
   const m = f.mkt;
   if (!m.bondsOn) return '';
   const live = m.bonds.filter((b) => b.status === 'live');
@@ -377,7 +333,7 @@ function bondsHtml(f, cat) {
 }
 
 // ================================================================ 7. Partner, Wettbewerb, Aufsichtsrat
-function partnerHtml(f, cat) {
+export function partnerHtml(f, cat) {
   const m = f.mkt;
   if (!m.partnersOn) return card('Partner', '<p class="muted">Partnerschaften sind derzeit abgeschaltet.</p>');
   const inc = m.jvIn.length ? `<h3 class="h4">Vorschläge an euch</h3>${m.jvIn.map((x) => `<div class="firm-proj"><p><b>${esc(x.fromName)}</b>: ${x.kind === 'jv' ? `Joint Venture (${esc(x.params.size)}), Partner trägt ${pc(x.params.share)} und erhält ${pc(x.params.share)}` : `Liefervertrag, Partner ${x.params.role === 'liefert' ? 'liefert an euch' : 'bezieht von euch'}, ${int(x.params.quarters)} Quartale, ${x.params.price ? `Preis ${x.params.price > 0 ? '+' : '−'}${pc(Math.abs(x.params.price))}` : 'Marktpreis'}`}</p>
@@ -396,19 +352,19 @@ function partnerHtml(f, cat) {
       <div class="field"><label for="fpaQ">Liefervertrag: Laufzeit</label><select id="fpaQ">${cat.supplyQ.map((x) => `<option value="${x}"${x === 4 ? ' selected' : ''}>${x} Quartale</option>`).join('')}</select></div>
       <div class="row-actions"><button type="submit" class="btn">Vorschlagen</button></div></form>` : !m.partners.length ? '<p class="muted small">Es gibt gerade keine andere Spielerfirma für eine Partnerschaft.</p>' : ''}`);
 }
-function competitionHtml(f) {
+export function competitionHtml(f) {
   const m = f.mkt, k = m.competition;
   const sh = f.depth?.share;
   // Die Anbieter-Tabelle steht unter „Produkte“ (Marktanteil aus den Umsätzen); hier nur die Spielerfirmen mit ihrer Marke
   const peers = k.rows.filter((r) => !r.me);
   return card('Wettbewerb in der Branche', `
-    ${sh ? `<p class="small">Euer Marktanteil: <b>${pc(sh.now, 1)}</b>${sh.rank ? `, Platz ${int(sh.rank)} von ${int(sh.n)}` : ''}. <button type="button" class="linkish" data-act="firmTab" data-tab="geschaeft/produkte">Alle Anbieter unter „Produkte & Projekte“</button></p>` : ''}
+    ${sh ? `<p class="small">Euer Marktanteil: <b>${pc(sh.now, 1)}</b>${sh.rank ? `, Platz ${int(sh.rank)} von ${int(sh.n)}` : ''}. <button type="button" class="linkish" data-act="firmGo" data-area="geschaeft/produkte#marktanteil">Alle Anbieter ansehen</button></p>` : ''}
     ${peers.length ? `<div class="scroll-x"><table class="mini-t"><thead><tr><th>Spielerfirma derselben Branche</th><th class="num">Marke</th></tr></thead><tbody>
       ${peers.map((r) => `<tr><td>${esc(r.name)}</td><td class="num">${int(r.brand)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Keine andere Spielerfirma in eurer Branche – ein Preiskampf träfe nur die Computerfirmen.</p>'}
     <p class="small">Preiskampf: Ihr senkt die Preise – das kostet einmalig etwa ${mio(m.warCost)}, bringt etwas Marktanteil und drückt die Marge der Spielerfirmen derselben Branche. Höchstens alle zwei Quartale.</p>
     ${f.isFounder ? `<div class="row-actions"><button type="button" class="btn ghost" data-act="firmPriceWar"${m.warOk ? '' : ' disabled'}>Preiskampf beginnen</button></div>` : ''}`);
 }
-function boardHtml(f) {
+export function boardHtml(f) {
   const m = f.mkt;
   return card('Aufsichtsrat', `
     ${help(`Die drei größten Aktionäre außerhalb der Gründergruppe (ab ${eur(m.boardMin, 0)} Aktienbesitz) bilden den Aufsichtsrat. Großprojekte, Anleihen, Joint Ventures und neue Standorte brauchen seine Zustimmung; ohne Mehrheit dagegen gilt ein Antrag nach Fristablauf als genehmigt.`)}
@@ -418,14 +374,14 @@ function boardHtml(f) {
 }
 
 // ================================================================ 8. Marke und Investorentag
-function brandHtml(f, cat) {
+export function brandHtml(f, cat) {
   const b = f.ctl.brand;
   return card('Marke', `
     <div class="kpis"><div><small>Markenwert</small><b>${int(b.value)}</b><small>${esc(b.text)}</small></div><div><small>Wirkung auf den Gewinn</small><b class="${b.mult >= 1 ? 'up' : 'down'}">${b.multE != null ? `${sMio(b.multE)}` : sgnP(b.mult - 1)}</b><small>${b.multE != null ? `je Quartal (${sgnP(b.mult - 1)})` : ''}</small></div><div><small>Werbekosten je Quartal</small><b>${mio(b.adCost)}</b></div><div><small>Konsumklima</small><b>${sgnP(b.climate, 0)}</b></div></div>
-    ${help(`Werbung baut den Markenwert über mehrere Quartale auf; sie wirkt stärker, wenn die Leute in Wiborien gern einkaufen. ${b.consumer ? 'Eure Branche verkauft nah am Endkunden – die Marke zählt hier besonders.' : 'In eurer Branche zählt die Marke weniger als bei Endkunden-Geschäften.'} Eine starke Marke hilft auch bei Ausschreibungen und der Belegschaft.`)}
+    ${help(`Werbung baut den Markenwert über mehrere Quartale auf; sie wirkt stärker, wenn die Leute in Wiborien gern einkaufen. ${b.consumer ? 'Eure Branche verkauft nah am Endkunden – die Marke zählt hier besonders.' : 'In eurer Branche zählt die Marke weniger als bei Endkunden-Geschäften.'} Eine starke Marke hilft auch bei Ausschreibungen und der Belegschaft und verschiebt den Marktanteil langsam.`)}
     ${f.isFounder ? `<form id="firmBrandForm" class="firm-form"><div class="field"><label for="fmAds">Werbebudget</label><select id="fmAds">${opt(cat.ads, b.ads)}</select></div><div class="row-actions"><button type="submit" class="btn">Übernehmen</button></div></form>` : ''}`);
 }
-function idayHtml(f, cat) {
+export function idayHtml(f, cat) {
   const c = f.ctl, d = c.iday;
   if (f.status !== 'listed') return card('Investorentag', '<p class="muted">Einen Investorentag gibt es nach dem Börsengang – einmal je Saison.</p>');
   const qa = d?.questions?.length ? `<ul class="firm-dec">${d.questions.map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.text)}${x.answer ? `<br><span class="small">Antwort: ${esc(x.answer)}</span>` : x.auto ? `<br><span class="small">Antwort aus dem Vorstandsbüro: ${esc(x.auto.text)}</span>` : f.isFounder && !d.report ? `<form class="inline-form firm-ans-f" data-id="${esc(x.id)}"><label class="sr" for="fqA-${esc(x.id)}">Antwort</label><input id="fqA-${esc(x.id)}" maxlength="300" placeholder="Antwort des Vorstands"><button type="submit" class="btn small">Antworten</button></form>` : ''}</li>`).join('')}</ul>` : '';

@@ -172,9 +172,21 @@ function watchDetails(el) {
 }
 
 /**
+ * Element sichtbar machen: alle umschließenden Klappen öffnen und das für das nächste Neuzeichnen merken (sonst klappt
+ * eine frühere Wahl „zu“ sie wieder ein). root: der mit patch() gezeichnete Bereich.
+ */
+export function openTo(el, root = el?.closest?.('main > *') ?? null) {
+  for (let d = el?.closest?.('details'); d; d = d.parentElement?.closest('details')) {
+    d.open = true;
+    if (root?._det && root.contains(d)) root._det.set(detKey(root, d), true);
+  }
+}
+
+/**
  * Kinder von `from` an die von `to` angleichen, ohne Unverändertes anzufassen: Gleiche Knoten (gleicher Typ
  * und Name an gleicher Stelle) bleiben erhalten, nur Texte und Attribute werden nachgezogen; Abweichendes
  * wird ersetzt. So laufen Animationen weiter, Bilder blinken nicht und Fokus/Markierung bleiben stehen.
+ * Ein Knoten mit anderem data-page (andere Seite) wird ganz ersetzt.
  * Der Zustand „aufgeklappt“ von <details>, eingesetzte Fremdknoten (data-inj) und Eingaben, in denen gerade getippt wird, bleiben unberührt.
  * @param {Node} from lebender Knoten @param {Node} to frisch erzeugter Knoten (wird dabei geleert)
  * @returns {number} Zahl der geänderten Stellen
@@ -186,9 +198,16 @@ export function morph(from, to) {
   let n = 0;
   const a = [...from.childNodes].filter((x) => !(x.nodeType === 1 && x.hasAttribute('data-inj'))), b = [...to.childNodes];
   for (let i = 0; i < b.length; i++) {
-    const x = a[i], y = b[i];
+    const y = b[i];
+    // Klappen mit eigener id wandern (z. B. nach vorn, sobald eine Frist läuft): den vorhandenen Knoten umsetzen, statt den
+    // Inhalt des Nachbarn hineinzuschreiben – offen bleibt offen, Eingaben bleiben stehen
+    if (y.nodeName === 'DETAILS' && y.id && a[i]?.id !== y.id) {
+      const j = a.findIndex((z, k) => k > i && z.nodeName === 'DETAILS' && z.id === y.id);
+      if (j > 0) { const z = a.splice(j, 1)[0]; from.insertBefore(z, a[i]); a.splice(i, 0, z); n++; } else { from.insertBefore(y, a[i] ?? null); a.splice(i, 0, y); n++; continue; }
+    }
+    const x = a[i];
     if (!x) { from.appendChild(y); n++; continue; }
-    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { x.replaceWith(y); n++; continue; }
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.dataset?.page ?? '') !== (y.dataset?.page ?? '')) { x.replaceWith(y); n++; continue; }
     if (x.nodeType !== 1) { if (x.data !== y.data) { x.data = y.data; n++; } continue; }
     const typing = (x.nodeName === 'INPUT' || x.nodeName === 'TEXTAREA' || x.nodeName === 'SELECT') && x.ownerDocument?.activeElement === x;
     for (const { name, value } of [...y.attributes]) {

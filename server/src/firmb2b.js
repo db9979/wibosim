@@ -183,7 +183,7 @@ export function trade(F, p, o = {}) {
     const days = Math.max(1, Math.round(Number(F.cfg.firmScDays ?? 5))) * 2;
     bq.inbox.push({ id: uid(4), from: pf.id, fromName: pf.name, sup: sup.id, buy: buy.id, in: c.input, share: c.share, price: c.price, quarters: c.quarters, day: g.day, due: g.day + days });
     const area = q === sup ? 'vertrieb' : buyArea(c.input === 'fracht' ? 'fracht' : 'ware');
-    tellArea(F, q, area, `Liefervertrag: Vorschlag von ${pf.name}`, `${sup.name} liefert ${buy.name} ${lbl(c.input)}: ${Math.round(c.share * 100)} % des Bedarfs für ${c.quarters} Quartale, Preis Index ${c.price ? pctS(c.price) : '(ohne Auf- oder Abschlag)'}. Annehmen oder ablehnen unter „Geschäft → Partner“.`);
+    tellArea(F, q, area, `Liefervertrag: Vorschlag von ${pf.name}`, `${sup.name} liefert ${buy.name} ${lbl(c.input)}: ${Math.round(c.share * 100)} % des Bedarfs für ${c.quarters} Quartale, Preis Index ${c.price ? pctS(c.price) : '(ohne Auf- oder Abschlag)'}. Annehmen oder ablehnen unter „Geschäft → Lage & Partner“.`);
     SC.logEntry(F, pf, roleMe === 'liefert' ? 'vertrieb' : buyArea(c.input === 'fracht' ? 'fracht' : 'ware'), 'b2b', `Vorschlag an ${q.name}: ${lbl(c.input)}, ${Math.round(c.share * 100)} %, ${c.quarters} Quartale, Index ${pctS(c.price)}`);
     F.logDecision?.(pf, { kind: 'partner', text: `Liefervertrag (Lieferkette) an ${q.name} vorgeschlagen` });
   } else if (op === 'accept' || op === 'decline') {

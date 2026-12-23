@@ -23,9 +23,9 @@ export const SCENE_LABEL = {
 };
 /** Kopfbild je Bereich/Unterreiter (das Cockpit zeigt den Firmensitz groß, „Produkte“ die Produktbilder) */
 export const AREA_SCENE = {
-  'vorstand/sitzung': 'vorstand', 'vorstand/hv': 'hv',
+  'vorstand/sitzung': 'vorstand',   // während der Hauptversammlung: Motiv 'hv'
   'geschaeft/kunden': 'markteinfuehrung', 'geschaeft/einkauf': 'logistik', 'geschaeft/lage': 'halle',
-  'personal/belegschaft': 'belegschaft', 'personal/tarif': 'halle', 'berichte/wachstum': 'spatenstich',
+  'personal/belegschaft': 'belegschaft', 'berichte/wachstum': 'spatenstich',
 };
 /** Angezeigte Breite je Verwendung (sizes); Produktbilder am Handy etwas kleiner angegeben: drei auf einer Seite */
 const SIZES = { banner: '100vw', prod: '(max-width: 760px) 66vw, 400px', big: '(max-width: 960px) 100vw, 1100px' };
@@ -131,7 +131,7 @@ export function sceneHtml(f, motif) {
 export function areaSceneHtml(f, path) {
   // „Produkte“: das gemeinsame Produktfoto der Branche nur, bis das erste eigene Produktbild da ist
   if (path === 'geschaeft/produkte') return ready(f) && !Object.values(SC.products).some((x) => firstFile(x?.refs)) && scenePhoto(f, 'produkt') ? sceneHtml(f, 'produkt') : '';
-  const m = AREA_SCENE[path];
+  const m = path === 'vorstand/sitzung' && f?.gov?.agmOpen ? 'hv' : AREA_SCENE[path];
   return m ? sceneHtml(f, m) : '';
 }
 

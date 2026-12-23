@@ -163,7 +163,7 @@ function grant(F, pf, s, prod) {
   x.list.push(pat);
   setOwn(F, pf, s, pat, true);
   F.logDecision(pf, { kind: 'ip', text: `Patent erteilt: ${name} (Stärke ${pctS(str)}, ${life} Quartale)` });
-  F.tell(pf, `Patent erteilt: ${name}`, `Aus dem Produkt ${prod.name} entsteht ein Patent (Stärke ${pctS(str)}, Laufzeit ${life} Quartale). Selbst genutzt hebt es die Marge um etwa ${pctS(IP.own * str, 1)} des Gewinnniveaus. Unter „Geschäft → Patente“ kannst du es lizenzieren, verkaufen oder Nachahmer verklagen.`);
+  F.tell(pf, `Patent erteilt: ${name}`, `Aus dem Produkt ${prod.name} entsteht ein Patent (Stärke ${pctS(str)}, Laufzeit ${life} Quartale). Selbst genutzt hebt es die Marge um etwa ${pctS(IP.own * str, 1)} des Gewinnniveaus. Unter „Geschäft → Produkte“, Abschnitt „Patente & Lizenzen“ kannst du es lizenzieren, verkaufen oder Nachahmer verklagen.`);
   if (pf.status === 'listed') F.g.chronicle?.add?.(pf.symbol, { kind: 'board', title: `Patent erteilt: ${name}` });
   askName(F, pf, pat);
   F.touch();
@@ -285,7 +285,7 @@ export function act(F, p, o = {}) {
       if (!IP.licQ.includes(quarters)) throw new Error('Laufzeit 2, 4 oder 6 Quartale');
       if (quarters > pat.end - pf.reports) throw new Error('Die Lizenz darf nicht länger laufen als das Patent');
       q.ip.offers.push({ id: uid(3), kind: 'license', from: pf.id, fromName: pf.name, pat: pat.id, name: pat.name, str: pat.str, fee, lvl, quarters, day: g.day });
-      F.tell(q, `Lizenzangebot von ${pf.name}`, `Patent „${pat.name}“ (Stärke ${pctS(pat.str)}): ${pctS(fee)} eures Quartalsgewinns je Quartal für ${quarters} Quartale. Nutzen etwa ${pctS(IP.licGain * pat.str, 1)} Gewinnniveau. Annehmen unter „Geschäft → Patente“ (${IP.offerDays} Handelstage).`);
+      F.tell(q, `Lizenzangebot von ${pf.name}`, `Patent „${pat.name}“ (Stärke ${pctS(pat.str)}): ${pctS(fee)} eures Quartalsgewinns je Quartal für ${quarters} Quartale. Nutzen etwa ${pctS(IP.licGain * pat.str, 1)} Gewinnniveau. Annehmen unter „Geschäft → Produkte“, Abschnitt „Patente & Lizenzen“ (${IP.offerDays} Handelstage).`);
       F.logDecision(pf, { kind: 'ip', text: `Lizenz für ${pat.name} an ${q.name} angeboten (${pctS(fee)} je Quartal, ${quarters} Quartale)` });
     } else {
       if (pat.lic.length) throw new Error('Ein lizenziertes Patent lässt sich erst nach Ende der Lizenzen verkaufen');
@@ -297,7 +297,7 @@ export function act(F, p, o = {}) {
       const price = Math.round(k * fairValue(pat.str, pat.end - pf.reports, Math.min(C.qE(s), C.qE(qs))));
       if (!(price > 0)) throw new Error('Das Patent hat keinen Wert mehr');
       q.ip.offers.push({ id: uid(3), kind: 'sell', from: pf.id, fromName: pf.name, pat: pat.id, name: pat.name, str: pat.str, left: pat.end - pf.reports, price, k, day: g.day });
-      F.tell(q, `Patent zu kaufen: ${pat.name}`, `${pf.name} bietet das Patent für ${mio(price)} an (Stärke ${pctS(pat.str)}, noch ${pat.end - pf.reports} Quartale). Annehmen unter „Geschäft → Patente“ (${IP.offerDays} Handelstage).`);
+      F.tell(q, `Patent zu kaufen: ${pat.name}`, `${pf.name} bietet das Patent für ${mio(price)} an (Stärke ${pctS(pat.str)}, noch ${pat.end - pf.reports} Quartale). Annehmen unter „Geschäft → Produkte“, Abschnitt „Patente & Lizenzen“ (${IP.offerDays} Handelstage).`);
       F.logDecision(pf, { kind: 'ip', text: `Patent ${pat.name} an ${q.name} angeboten (${mio(price)})` });
     }
   } else if (op === 'accept' || op === 'decline') {

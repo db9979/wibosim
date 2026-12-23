@@ -1338,7 +1338,7 @@ unverändert). Aktionen `firmRole` und `firmScB2b`, Admin-Aktion `firmScB2bEnd`,
 Diagnose (`rollen`, `handel`), Prüfregeln „Lieferkette“ (Zuständige beteiligt, höchstens zwei Bereiche; Verträge zwischen
 aktiven Firmen, Anteil und Aufschlag im Rahmen, keine Gegenrichtung), Mein Tag (Einträge eines Bereichs beim Zuständigen,
 beim Gründer als `watch` „… entscheidet“; „Zuständigkeit zurücknehmen?“ ab drei verpassten Fristen; Vorschläge anderer
-Firmen unter `today`), Karte **Team → Zuständigkeiten**, Karte **Geschäft → Partner → Handel mit Spielerfirmen**, Kachel
+Firmen unter `today`), Karte **Personal → Führung, Abschnitt „Zuständigkeiten“**, Karte **Geschäft → Lage & Partner → Handel mit Spielerfirmen**, Kachel
 „Handel“, Bereichsseiten mit „Zuständig: …“ und Knöpfen nach Bereichsrecht, Hilfe `firmarollen`, Begriffe
 **Zuständigkeit**, **Liefervertrag**, **Kreisgeschäft**, Einstellungsgruppe „Spielerfirmen: Rollen und Handel“, Messlauf
 `scripts/scsim.mjs --stage 4`. Tests: `src/firmroles.test.js`.

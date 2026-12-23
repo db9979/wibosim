@@ -140,7 +140,7 @@ export function quarter(F, pf, s, q) {
       return { id: `q${i + 1}`, topic: t.topic, bad: t.bad, by: 'vorlage', who, text, facts: t.facts };
     }) };
   x.cur.qs.forEach((qq, i) => askText(F, pf, x.cur, qq, offs[i]));
-  F.tell(pf, `Telefonkonferenz zu ${x.cur.label}: drei Analystenfragen`, `Antworte bis Handelstag ${x.cur.due} je Frage offen, vorsichtig oder ausweichend (sonst „vorsichtig“). Offenheit bei Problemen kostet kurz Erwartung, stärkt aber das Vertrauen; Ausweichen kostet Glaubwürdigkeit. Unter „Kapitalmarkt → Telefonkonferenz“.`);
+  F.tell(pf, `Telefonkonferenz zu ${x.cur.label}: drei Analystenfragen`, `Antworte bis Handelstag ${x.cur.due} je Frage offen, vorsichtig oder ausweichend (sonst „vorsichtig“). Offenheit bei Problemen kostet kurz Erwartung, stärkt aber das Vertrauen; Ausweichen kostet Glaubwürdigkeit. Unter „Vorstand & Aufsicht → Aufsicht & Kapitalmarkt“.`);
 }
 function askText(F, pf, cur, qq, off = null) {
   A.ask(F, {

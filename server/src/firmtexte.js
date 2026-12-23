@@ -150,10 +150,10 @@ export function quarter(F, pf, s, q) {
     }
   } catch (err) { console.warn('[firma/texte]', pf.id, err.message); }
   if (staff != null) t.staff = staff;
-  if (out.length) F.tell(pf, `Neue Texte des Vorstands zu ${q.label}`, `Bereit liegen: ${out.map((e) => e.title).join(', ')}. Zu finden unter ${[...new Set(out.map((e) => AREA_LBL[e.area]))].join(', ')} (jeweils unten, „mehr lesen“).`);
+  if (out.length) F.tell(pf, `Neue Texte des Vorstands zu ${q.label}`, `Bereit liegen: ${out.map((e) => e.title).join(', ')}. Zu finden unter ${[...new Set(out.map((e) => AREA_LBL[e.area]))].join(', ')} (Abschnitt „Texte des Vorstands“).`);
   return out;
 }
-const AREA_LBL = { 'berichte/quartale': 'Berichte / Quartale', 'vorstand/kapitalmarkt': 'Vorstand & Aufsicht / Kapitalmarkt', 'vorstand/hv': 'Vorstand & Aufsicht / Hauptversammlung', 'personal/belegschaft': 'Personal / Belegschaft', 'geschaeft/lage': 'Geschäft / Lage & Krisen', 'geschaeft/produkte': 'Geschäft / Produkte' };
+const AREA_LBL = { 'berichte/quartale': 'Wachstum & Berichte / Berichte & Chronik', 'vorstand/kapitalmarkt': 'Vorstand & Aufsicht / Aufsicht & Kapitalmarkt', 'vorstand/hv': 'Vorstand & Aufsicht / Sitzung & Hauptversammlung', 'personal/belegschaft': 'Personal / Team', 'geschaeft/lage': 'Geschäft / Lage & Partner', 'geschaeft/produkte': 'Geschäft / Produkte' };
 
 /** Daten des Quartalsausblicks (rein, getestet) */
 export function ausblickData(F, pf, s, q) {
@@ -378,7 +378,7 @@ export function hvSpeech(F, s, items) {
   const e = add(F, pf, 'hvrede', key, { title: `Rede zur Hauptversammlung (Saison ${F.g.season?.n ?? 1})`, text, pub: true });
   if (!e) return null;
   llm(F, pf, e, d, [d.umsatz]);
-  F.tell(pf, `Rede zur Hauptversammlung von ${pf.name}`, 'Der Vorstand hat eine kurze Rede mit den Zahlen der letzten Quartale und der Tagesordnung vorbereitet (Vorstand & Aufsicht / Hauptversammlung).');
+  F.tell(pf, `Rede zur Hauptversammlung von ${pf.name}`, 'Der Vorstand hat eine kurze Rede mit den Zahlen der letzten Quartale und der Tagesordnung vorbereitet (Vorstand & Aufsicht / Sitzung & Hauptversammlung, Abschnitt „Texte des Vorstands“).');
   return e;
 }
 

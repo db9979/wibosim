@@ -1,5 +1,5 @@
 // Meine Firma: Wachstum über Saisons – Firmenstufe und Weg in den WIBO-10, Saisonthema mit Branchenschwerpunkt,
-// Langzeitprojekte (Bereich Strategie → Wachstum und als Zeitleiste unter Geschäft → Projekte), dazu eine Kachel im
+// Langzeitprojekte (Seite „Wachstum & Ausland“ und als Zeitleiste unter „Produkte“), dazu eine Kachel im
 // Cockpit und ein Abschnitt im öffentlichen Firmenporträt. Regeln auf dem Server (firmgrowth.js); hier nur Darstellung.
 import { ask } from './ui.js';
 import { esc, int, frac } from './util.js';
@@ -23,20 +23,15 @@ export function growthTileHtml(f) {
   return `<button type="button" class="firm-tile" data-act="firmTab" data-tab="berichte/wachstum"><small>Wachstum</small><b>${esc(x.label)}</b><span>${x.index?.member ? 'im WIBO-10' : run ? `${int(run)} Langzeitprojekt${run === 1 ? '' : 'e'}` : x.theme?.fitNow ? 'passt zum Saisonthema' : 'Stufe der Firma'}</span></button>`;
 }
 
-// ================================================================ Bereich Strategie → Wachstum
-export function growthTabHtml(f) {
-  const x = f.growth;
-  if (!x) return '<p class="muted">Dieser Bereich ist derzeit abgeschaltet.</p>';
-  return `<div class="grid2">${tierHtml(x)}${indexHtml(x)}${themeHtml(f, x)}${x.on ? longStartHtml(f, x) : ''}</div>`;
-}
-function tierHtml(x) {
+// ================================================================ Seite „Wachstum & Ausland“
+export function tierHtml(x) {
   const steps = x.tiers.map((t, i) => `<li class="fpt-st ${t.reached ? 'done' : i === x.shown + 1 ? 'now' : 'open'}"><span class="fpt-dot" aria-hidden="true">${t.reached ? icon('check', { size: 12 }) : int(i + 1)}</span><b>${esc(t.label)}</b><small>${esc(t.opens)}</small></li>`).join('');
   const next = x.next ? `<h3 class="h4">Bis zur Stufe ${esc(x.next.label)}</h3>${checksHtml(x.next.checks, 'fgrNext')}` : '';
   return card('fgrTier', `Firmenstufe: ${esc(x.label)}`, `<ol class="fpt-tl" id="fgrTiers" aria-label="Firmenstufen">${steps}</ol>
     <p class="small muted">Jahresumsatz ${x.revN === 0 ? 'noch offen (keine Quartalszahlen)' : `${mio((x.revenue ?? 0) * 1e6)}${x.revN != null && x.revN < 4 ? ` (hochgerechnet aus ${int(x.revN)} ${x.revN === 1 ? 'Quartal' : 'Quartalen'})` : ''}`} · Wert ${mio(x.value)} · ${int(x.seasons)} Saisonwechsel seit der Gründung</p>${next}
     ${help('Die Stufe richtet sich nach Jahresumsatz (letzte vier Quartale), Wert (notiert: Börsenwert, sonst Eigenkapital) und Dauer. Mittelstand und Konzern bleiben erreicht; Indexkandidat ist, wer gerade alle Regeln für den WIBO-10 erfüllt. Jede Stufe schaltet etwas frei – Langzeitprojekte ab Mittelstand, zwei davon, die Auslandsniederlassung und ein zusätzlicher Projektplatz ab Konzern.')}`);
 }
-function indexHtml(x) {
+export function indexHtml(x) {
   const i = x.index;
   if (!i) return '';
   const last = i.last ? `<p class="small muted">Letzte Überprüfung (Saison ${int(i.last.season)}): ${i.last.inName ? `Aufnahme von ${esc(i.last.inName)}` : 'keine Aufnahme'}${i.last.out.length ? `, Herausnahme von ${esc(i.last.out.join(', '))}` : ''}.</p>` : '';
@@ -45,7 +40,7 @@ function indexHtml(x) {
   return card('fgrIndex', `<span class="ch-t">${icon('trophy', { size: 18 })} Weg in den WIBO-10</span>`, `${state}${checksHtml(i.checks, 'fgrIdxChecks')}${last}
     ${help('Indexüberprüfung zu jedem Saisonwechsel. Aufgenommen wird eine notierte Spielerfirma, die die Regeln bei zwei Überprüfungen in Folge erfüllt (Konzern seit einer Saison, Börsenwert, durchschnittlicher Tagesumsatz an der Börse, mindestens 25 % Streubesitz). Sie ersetzt den kleinsten Wert des Index. Der Indexstand springt dabei nicht (die Basis wird verkettet). Die Index-ETFs nehmen die Aktie in ihren Korb und kaufen über einige Zeit im Orderbuch nach. Fällt die Firma später unter 60 % der Mindestwerte, kehrt der größte Wert außerhalb des Index zurück und die ETFs verkaufen.')}`);
 }
-function themeHtml(f, x) {
+export function themeHtml(f, x) {
   const t = x.theme;
   if (!t) return '';
   const fitTxt = (v) => (v >= 1 ? '<span class="badge-s up">passt zum Saisonthema</span>' : v > 0 ? '<span class="badge-s up">passt über den Schwerpunkt</span>' : '<span class="badge-s">passt nicht</span>');
@@ -58,7 +53,7 @@ function themeHtml(f, x) {
     ${form}
     ${help(`Jede Saison begünstigt ein Thema zwei Branchen. Die Branchenstimmung dieser Branchen bekommt Rückenwind bis höchstens ${String(t.cap).replace('.', ',')} (Skala −1 bis 1) – das trifft alle Aktien der Branchen gleich. Spielerfirmen der Branche bekommen dazu für die Saison mehr Gewinn: ${levelE() ? `bei euch etwa ${mio(t.boost * levelE())} je Quartal (${pc(t.boost, 0)} des Quartalsgewinns)` : `${pc(t.boost, 0)} des Quartalsgewinns`}, über einen Schwerpunkt die Hälfte. Mit dem Saisonwechsel fällt der Rückenwind des alten Themas wieder weg.`)}`);
 }
-function longStartHtml(f, x) {
+export function longStartHtml(f, x) {
   const L = x.long;
   const kinds = x.kinds.map((k) => {
     const blocked = k.why;
@@ -73,7 +68,7 @@ function longStartHtml(f, x) {
     <ul class="plain fgr-kinds">${kinds}</ul>${L ? `<p class="small muted">Dauerhafte Wirkung bisher: Gewinn ${levelE() ? `+${mio(L.k * levelE())} je Quartal (+${pc(L.k, 1)}, höchstens ${mio(L.capK * levelE())} bzw. ${pc(L.capK)})` : `+${pc(L.k, 1)} (höchstens ${pc(L.capK)})`}, Wachstum +${pc(L.g, 1)} je Jahr.</p>` : ''}${founderNote(f)}`);
 }
 
-// ================================================================ Geschäft → Projekte: Langzeitprojekte als Zeitleiste
+// ================================================================ Geschäft → Produkte: Langzeitprojekte als Zeitleiste
 export function longProjHtml(f) {
   const L = f.ctl?.long;
   if (!L || (!L.list.length && !L.done.length)) return '';
@@ -84,7 +79,7 @@ export function longProjHtml(f) {
     ${f.isFounder && y.status === 'laeuft' ? `<button type="button" class="btn small ghost" data-act="fgrStop" data-id="${esc(y.id)}" data-name="${esc(y.name)}" data-spent="${esc(mio(y.spent))}">Abbrechen</button>` : ''}</div>`;
   const done = L.done.length ? `<h3 class="h4">Abgeschlossen</h3><ul class="small firm-dec">${L.done.map((y) => `<li>${esc(y.name)}: ${esc(ST[y.status] ?? y.status)}${y.eff ? ` – ${esc(y.eff)}` : ''}${y.endDay != null ? ` (${esc(dayLbl(y.endDay, { year: false }))})` : ''}</li>`).join('')}</ul>` : '';
   return card('fgrLongTl', `Langzeitprojekte <span class="muted small">${int(L.list.length)} von ${int(L.max)}</span>`, `${L.list.map(item).join('') || '<p class="muted small">Gerade läuft kein Langzeitprojekt.</p>'}${done}
-    <p class="small"><button type="button" class="linkish" data-act="firmTab" data-tab="berichte/wachstum">Neues Langzeitprojekt im Reiter „Wachstum“</button></p>`);
+    <p class="small"><button type="button" class="linkish" data-act="firmGo" data-area="berichte/wachstum#langzeit">Neues Langzeitprojekt unter „Wachstum & Ausland“</button></p>`);
 }
 
 // ================================================================ Öffentliches Firmenporträt

@@ -80,7 +80,7 @@ export function decideHtml(f, open = null) {
   }
   const cur = list.find((x) => x.key === open && x.choice) ?? list[0];
   const rest = list.filter((x) => x !== cur);
-  const li = (x) => row({ ic: LV_IC[x.level] ?? 'info', cls: `lv-${x.level}`, title: x.title, text: x.choice ? `${int(x.choice.opts.length)} Möglichkeiten, hier vergleichen` : x.text, meta: x.due, tail: x.choice ? 'plus' : 'go', li: x.choice ? 'has' : '',
+  const li = (x) => row({ ic: LV_IC[x.level] ?? 'info', cls: `lv-${x.level}`, title: x.title, text: x.level === 'idea' ? x.text : '', meta: x.due, tail: x.choice ? 'plus' : 'go', li: x.choice ? 'has' : '',
     attrs: x.choice ? `data-act="firmDecOpen" data-k="${esc(x.key)}"` : goAttr(x.area) });
   const more = rest.slice(ROWS);
   return `<section class="ck-dec lv-${esc(cur.level)}" id="firmNext"${cur.level === 'warn' ? ' role="alert"' : ''}>
@@ -140,7 +140,7 @@ export function flowHtml(f, daily = '') {
   const liq = l && LIQ[l.state] ? dt('Liquidität', LIQ[l.state][0], l.reserve != null ? `Reserve ${mio(l.reserve)}` : '', LIQ[l.state][1]) : b && Number.isFinite(b.netDebt) ? dt(b.netDebt < 0 ? 'Nettokasse' : 'Nettoschulden', mio(Math.abs(b.netDebt))) : '';
   const share = myPct(f) != null ? dt('Dein Anteil', frac(myPct(f), 1), f.scale ? `${mio((m.value ?? 0) * f.scale)} im Firmenmaßstab` : '') : '';
   const more = [
-    share.replace('<div>', '<div class="narrow">'),
+    share, a ? dt(LBL.adj, mio(a.op)) : '',
     dt('Deine Einlage', dep(m.paid)), m.divs ? dt('Dividenden erhalten', dep(m.divs)) : '',
     li ? dt('Börsenwert', mio(li.mcap), `Ausgabepreis ${num(li.ipoPrice)} €`) : '',
     m.soft ? dt('Anteilswert je Aktie', `${num(m.soft.ps)} €`) : '',
@@ -149,7 +149,7 @@ export function flowHtml(f, daily = '') {
   const soft = m.soft ? `<p class="small" id="firmSoftKpi">${esc(softNote(m.soft, { short: true }))}</p>` : '';
   const why = flowWhy(a);
   return `<section class="ck-flow${a ? '' : ' new'}" id="firmFlow"><div class="ck-flow-m"><h2>${nb(esc(flowSentence(f)))}</h2>${why ? `<p class="ck-lead">${nb(esc(why))}</p>` : ''}${flowChart(q)}</div>
-    <div class="ck-flow-s"><dl class="ck-facts">${a ? dt('Umsatz', `${num(a.revenue, 1)} Mio. €`, a.revenue > 0 && a.profit > 0 ? `davon bleiben ${pct(a.profit / (a.revenue * 1e6))}` : '') + dt(LBL.adj, mio(a.op)) : ''}${liq}${dt('Bonität', f.rating ?? '–', f.outlook ? `Ausblick ${f.outlook}` : '')}${share.replace('<div>', '<div class="wide">')}</dl>
+    <div class="ck-flow-s"><dl class="ck-facts">${a ? dt('Umsatz', `${num(a.revenue, 1)} Mio. €`, a.revenue > 0 && a.profit > 0 ? `davon bleiben ${pct(a.profit / (a.revenue * 1e6))}` : '') : ''}${liq}${dt('Bonität', f.rating ?? '–', f.outlook ? `Ausblick ${f.outlook}` : '')}</dl>
       <details class="tm-fold" data-k="ck-stake"><summary>Mehr zu deiner Beteiligung</summary><div class="tm-fold-b"><dl class="ck-facts">${more}</dl>${soft}</div></details></div>
     ${daily}</section>`;
 }
@@ -164,7 +164,7 @@ function listCard(id, title, rows, empty, moreLbl) {
   return `<section class="ck-list" id="${id}"><h2>${title}</h2>${rows.length ? `<ul class="ck-rows plain">${first.join('')}</ul>${rest.length ? `<details class="tm-fold" data-k="${id}-more"><summary>${esc(moreLbl(rest.length))}</summary><div class="tm-fold-b"><ul class="ck-rows plain">${rest.join('')}</ul></div></details>` : ''}` : `<p class="ck-empty">${esc(empty)}</p>`}</section>`;
 }
 /** Meldungstitel ohne den eigenen Firmennamen (steht schon groß im Kopf) */
-export const ownTitle = (t, name) => String(t).replace(`bei ${name}`, '').replace(name, '').replace(/\s+([:.,])/g, '$1').replace(/\s{2,}/g, ' ').replace(/[\s:,–]+$/, '').trim() || String(t);
+export const ownTitle = (t, name) => String(t).replace(`bei ${name}`, '').replace(`von ${name}`, '').replace(name, '').replace(/\s+([:.,])/g, '$1').replace(/\s{2,}/g, ' ').replace(/[\s:,–]+$/, '').trim() || String(t);
 export function recentHtml(f, dayLbl = (d) => `Tag ${int(d)}`) {
   const rows = (f.info?.recent ?? []).slice(0, 8).map((r) => row({ ic: TONE_IC[r.tone]?.[0] ?? 'info', cls: TONE_IC[r.tone]?.[1] ?? '', title: ownTitle(r.title, f.name), text: r.text, meta: dayLbl(r.day, { year: false }), attrs: goAttr(r.area) }));
   return listCard('firmRecent', 'Zuletzt passiert', rows, 'Noch keine Meldungen. Beschlüsse, Verträge und Zahlen erscheinen hier.', (n) => `${int(n)} ältere`);

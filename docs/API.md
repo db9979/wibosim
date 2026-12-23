@@ -947,8 +947,9 @@ Client `public/js/firm.js`, Ansicht „Meine Firma“ = `#gruender`).
   entscheiden“), `recent[] {day, title, text, tone: good|bad|info, area}` („Zuletzt passiert“, höchstens 12), `cash {from, to, op,
   rows[{key, label, v}], rest}` (Geldfluss seit dem letzten Bericht). `info.reports[]` haben `bk`/`prevBk` (Sondereffekte) und
   `cash`. `quarters[]` liefern `op` (operativ), `sp` (Sondereffekte) und `profit = op + sp`, festgeschrieben beim Bericht.
-- Bereiche in der Adresse: `#gruender/<bereich>[/<unterbereich>]` mit `uebersicht, vorstand, geschaeft/{projekte, produkte, lage,
-  partner, marke}, team, geld, berichte`. Benachrichtigungen (`action: {view: 'gruender', area}`) und Web-Push öffnen den Bereich.
+- Bereiche in der Adresse: `#gruender/<bereich>[/<unterbereich>]` mit `uebersicht, vorstand/{sitzung, aufsicht}, geschaeft/{produkte,
+  kunden, einkauf, lage}, personal/{belegschaft, fuehrung}, finanzen/{kasse, ergebnis}, berichte/{quartale, wachstum}`; ältere
+  Adressen (`vorstand/hv`, `finanzen/bilanz` …) leiten auf Seite und Abschnitt (`ALIAS` in `firmareas.js`). Benachrichtigungen (`action: {view: 'gruender', area}`) und Web-Push öffnen den Bereich.
 - `firm` (eigene Firma) zusätzlich: `adhoc[], notices[], lobby[], scandals, reputation, refused, payTotal, lastAgm, coverage, rank, tsr,
   rival, lobbyBills[]` und `gov` (nur notiert, vertraulich): `adhocLeft, adhocOpen, inside[], proj, agmPlan, payCap, agmOpen, agmHeld,
   agmEnabled, offer, withdraw, lobbyCost`. `firmInfo`/`company.firm` enthalten den öffentlichen Teil.

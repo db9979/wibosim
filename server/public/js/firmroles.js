@@ -17,7 +17,7 @@ export function areaNote(f, area) {
   const r = f?.depth?.sc?.roles?.areas?.find((x) => x.id === area);
   const who = r?.pid ? `${esc(r.name)} (Mitgründer)` : 'der Gründer (Vorstand)';
   if (canArea(f, area)) return r?.pid ? `<p class="note small">Zuständig für ${esc(LABEL[area])}: <b>${who}</b>${f.isFounder ? ' – ihr als Vorstand könnt weiter eingreifen.' : ' – das bist du.'}</p>` : '';
-  return `<p class="note small">Hier entscheidet ${who}${r ? '' : '; Mitgründer sehen alles mit'}. ${r && !r.pid ? 'Der Vorstand kann einem Mitgründer die Zuständigkeit geben (Personal, Reiter „Führung“).' : ''}</p>`;
+  return `<p class="note small">Hier entscheidet ${who}${r ? '' : '; Mitgründer sehen alles mit'}. ${r && !r.pid ? 'Der Vorstand kann einem Mitgründer die Zuständigkeit geben (Personal, „Führung“).' : ''}</p>`;
 }
 
 // ================================================================ Zuständigkeiten (Bereich Team)
@@ -36,12 +36,12 @@ export function rolesCardHtml(f) {
   }).join('');
   return `<div class="card" id="firmRoles"><h2 class="card-h">Zuständigkeiten <span class="muted small">${int(R.areas.filter((a) => a.pid).length)} von ${int(R.areas.length)} vergeben</span></h2><div class="body">
       <ul class="sc-ins rl-list">${rows}</ul>
-      ${!R.cofounders.length ? '<p class="small muted">Noch keine Mitgründer – alle Entscheidungen der Lieferkette liegen beim Vorstand. Mitgründer ladet ihr im Firmenkopf ein.</p>' : ''}
+      ${!R.cofounders.length ? '<p class="small muted">Noch keine Mitgründer – alle Entscheidungen der Lieferkette liegen beim Vorstand. Mitgründer lädst du unter „Aufsicht &amp; Kapitalmarkt“ im Steckbrief ein, solange die Firma nicht an der Börse ist.</p>' : ''}
       ${help(`Der Vorstand (Gründer) gibt Mitgründern Bereiche der Lieferkette: Einkauf, Lager & Logistik, Vertrieb – höchstens ${int(R.max)} je Person. Wer zuständig ist, bekommt die Entscheidungen des Bereichs mit Frist in „Mein Tag“ und entscheidet; der Vorstand sieht alles und kann jederzeit selbst eingreifen. Läuft eine Frist ab, setzt der Autopilot wie bisher die Empfehlung um. Nach ${int(R.warn)} verpassten Fristen fragt „Mein Tag“ den Vorstand, nach ${int(R.missMax)} geht der Bereich von selbst zurück. Zuständigkeit ändert keine Zahlen – sie regelt nur, wer entscheiden darf.`)}
     </div></div>`;
 }
 
-// ================================================================ Lieferverträge zwischen Spielerfirmen (Reiter Partner)
+// ================================================================ Lieferverträge zwischen Spielerfirmen (Geschäft → Lage & Partner)
 function contractHtml(f, b, c) {
   const can = c.role === 'liefert' ? b.can.liefert : c.kind === 'fracht' ? b.can.logistik : b.can.einkauf;
   const txt = c.role === 'liefert' ? `Ihr liefert ${esc(c.inLabel)} an <b>${esc(c.partner)}</b>` : `Ihr bezieht ${esc(c.inLabel)} von <b>${esc(c.partner)}</b>`;
