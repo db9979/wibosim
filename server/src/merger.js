@@ -88,6 +88,7 @@ export class Merger {
     if (!s || s.kind !== 'stock' || s.delisted || s.allDay || !(s.last > 0) || !(s.shares > 0)) return 'nicht handelbar';
     // Spielerfirmen (firmgov.js): nur als Ziel; die Gründergruppe stimmt in der Hauptversammlung nach ihrer Empfehlung ab
     if (s.firm && (role !== 'target' || this.cfg.firmTakeovers === false || g.firm?.bySymbol?.(s.symbol)?.status !== 'listed')) return 'Spielerfirma (nur als Übernahmeziel)';
+    if (s.fund?.ds) return 'verhandelt mit den Gläubigern (Zahlungsschwierigkeiten)';
     if (this.dealOf(s.symbol)) return 'steckt bereits in einer Fusion';
     if (s.firm && g.firm?.league?.reserved?.(s.symbol)) return 'Vorkaufsvorsprung eines Mitspielers läuft';   // firmleague.js
     if (g.spinoff?.badge?.(s.symbol)) return 'Abspaltung angekündigt';

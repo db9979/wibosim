@@ -212,6 +212,8 @@ export function live(g, p, prop, ctx = {}) {
         cost = Math.round(v.qty * x.hi * (1 + (g.cfg?.feeRate ?? 0)) * 100) / 100;
         const prev = x.orders?.[p.id] ?? 0;
         if (cost - prev * x.hi > g.freeCash(p) + 1e-6) warn.push(`Zu wenig Kaufkraft: reserviert wird der Höchstpreis ${fmt(x.hi)} € je Aktie.`);
+        const cap = g.ipo.capOf?.(p, x.id);
+        if (cap && v.qty > prev && v.qty * x.hi > cap.free + 1e-6) warn.push(`Zu viel: Zeichnen kannst du höchstens ${fmt(cap.pct)} % deines Depotwerts, hier bis zu ${Math.floor(cap.free / x.hi)} Aktien.`);
         if (prev) warn.push(`Ersetzt deine bisherige Zeichnung über ${prev} Stück.`);
       }
     } else if (prop.type === 'tip') {

@@ -123,7 +123,7 @@ test('Werthaltigkeitstest mit Nutzungswert: ein mäßiger Rückgang des Werts mi
 test('Werthaltigkeitstest: eine Lücke nur zum Jahresabschluss wird zum Folgeabschluss nachgeprüft, nicht sofort abgeschrieben', async () => {
   settings.game.firmAccViu = false;
   const { g, firms } = await setup([['Kiesel Werke', 'industry', 'mittel', 40_000]], { seed: 21 });
-  const k = [1];
+  const k = [1.2];   // Reserve: der Wert nicht notierter Firmen schwankt (firmvalue.dayNoise), bis zum dritten Abschluss soll keine Lücke entstehen
   squeeze(g, k);
   const pf = firms[0].pf, a = pf.acc;
   // bis kurz vor den vierten Abschluss ohne Lücke, dann knapp zwei Drittel weniger Wert (das Mittel des Jahres sinkt erst damit

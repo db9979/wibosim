@@ -33,7 +33,7 @@ async function ranked(g, name, eq) {
 test('Zeitung: Teil „Vom Parkett“ mit Tagessieger, Spitze und Wechsel an der Spitze', async () => {
   const { g } = setup();
   for (const p of [...g.players.values()]) p.trades = 0;   // Rivalen o. Ä. nicht in der Wertung
-  const a = await ranked(g, 'Aurelia', g.cfg.startCash * 1.08);
+  const a = await ranked(g, 'Aurelia', g.cfg.startCash * 1.05);
   await ranked(g, 'Bruno', g.cfg.startCash * 1.02);
   const issue = g.press.publish({ kind: 'vorab' });
   assert.ok(issue.players, 'Spielerteil vorhanden');

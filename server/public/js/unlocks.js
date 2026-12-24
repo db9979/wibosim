@@ -60,7 +60,7 @@ export const UNL_FEATURES = [
     text: 'Auf fallende Kurse setzen: geliehene Aktien verkaufen und später günstiger zurückkaufen. Das bindet Sicherheiten (Margin), kostet Leihzins und kann zum Margin Call führen.' },
   { id: 'derivs', title: 'Optionsscheine und Turbos', icon: 'bolt', level: 7, trades: 15, days: 7, help: 'hebel',
     text: 'Hebelprodukte vervielfachen Gewinne und Verluste. Turbos verfallen sofort wertlos, wenn die Knock-out-Schwelle berührt wird.' },
-  { id: 'firm', title: 'Meine Firma gründen', short: 'Eigene Firma', icon: 'briefcase', level: 8, trades: 0, days: 0, help: 'firma',
+  { id: 'firm', title: 'Meine Firma gründen', short: 'Eigene Firma', icon: 'briefcase', level: 8, trades: 10, days: 10, help: 'firma',
     text: 'Gründe eine eigene Aktiengesellschaft in Wiborien, führe sie als Vorstand und bring sie an die Börse. Mindestkapital und Höchstzahl je Saison gelten zusätzlich.' },
   { id: 'takeover', title: 'Übernahmen, Pflichtangebot und Squeeze-out', short: 'Übernahmen', icon: 'handshake', level: 9, trades: 30, days: 10, term: 'Pflichtangebot',
     text: 'Ab 30 % an einem Unternehmen übernimmst du die Kontrolle und musst allen anderen ein Angebot machen; mit sehr großer Mehrheit kannst du sie hinausdrängen.' },

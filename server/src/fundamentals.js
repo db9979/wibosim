@@ -90,14 +90,14 @@ export function fundamentalValue(s, ctx) {
   // Spielerfirmen (firm.js): Glaubwürdigkeitsabschlag nach verfehlten optimistischen Prognosen (f.credLog, log.),
   // Risikoabschlag für offene Preisrisiken und schwankende Gewinne (f.riskLog, firmrisk.js); NPC-Firmen: vorübergehende
   // Reaktion auf eine geänderte Jahresprognose (f.gdLog, npcguide.js, klingt ab); Abschlag einer offenen Leerverkäufer-Studie
-  // (f.srLog, npcshort.js: bis zur Auflösung eingepreist); NPC-Firmen kurz vor den Zahlen: ausgebliebene oder erfolgte
+  // (f.srLog, npcshort.js: bis zur Auflösung eingepreist); Ausfallchance während der Verhandlung mit den Gläubigern (f.dsLog, npcdistress.js); NPC-Firmen kurz vor den Zahlen: ausgebliebene oder erfolgte
   // Gewinnwarnung (f.wLog, preEarningsLog, nur mit growthAccrual)
   // Ausgezahlte Sonderdividenden (f.payLog, agm.js): das Geld hat die Firma verlassen, der Wert sinkt dauerhaft um den Betrag
   // Dauerhafter Anteil von Ereignissen (f.evLog: Wahl, Konjunkturdaten, Konsumklima, Branchen- und Firmenmeldungen, klingt
   // über ein Spieljahr ab) und Umstellung der Bewertung älterer Spielstände (f.valLog, migrateValuation)
   // Kursverlauf (economy.js, Abschnitt 60): dauerhafter Teil des Kursrauschens (f.nLog) und die im Handel eingelaufenen
   // Schätzungsänderungen des Tages (f.rwLog, zur Vorbörse in den Konsens übernommen)
-  const v = core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0) + (f.srLog ?? 0)
+  const v = core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0) + (f.srLog ?? 0) + (f.dsLog ?? 0)
     + (f.payLog ?? 0) + (f.evLog ?? 0) + (f.valLog ?? 0) + (f.nLog ?? 0) + (f.rwLog ?? 0) + (ctx.growthAccrual ? f.wLog ?? 0 : 0));
   // Spielerfirmen mit Hauptbuch (firmacc.js, Stufe 2): Wertbrücke über die Nettofinanzposition – nur wertrelevante
   // Zahlungen seit der Umstellung (z. B. Kupon über dem Kreditzins) ändern den Wert 1 : 1 (docs/FIRMA-BUCHHALTUNG.md 4)

@@ -6,16 +6,16 @@ const S = 100_000;
 const path = (rets) => { let v = S; return rets.map((r) => (v *= 1 + r)); };
 
 test('Wertungsrendite: ruhiges Depot ohne Abzug, Hebel-Glückstreffer fast ganz abgezogen', () => {
-  // 63 Tage gestreutes Depot, 1,2 % Tagesschwankung, +8 %: Wertung = Rendite
-  const calm = path(Array.from({ length: 63 }, (_, i) => (i % 2 ? 0.012 : -0.012) + 0.08 / 63));
+  // 63 Tage gestreutes Depot, 0,9 % Tagesschwankung, +8 %: Wertung = Rendite
+  const calm = path(Array.from({ length: 63 }, (_, i) => (i % 2 ? 0.009 : -0.009) + 0.08 / 63));
   const c = riskScore(calm, { startCash: S });
   assert.equal(c.days, 63);
   assert.equal(c.penaltyPct, 0);
   assert.equal(c.scorePct, c.returnPct);
-  // ein einziger Glückstag +40 %: Schwankung ≈ 40 %, Freibetrag 2 % · √20 ≈ 8,9 % → Abzug 2 · 31,1
+  // ein einziger Glückstag +40 %: Schwankung ≈ 40 %, Freibetrag 1,25 % · √20 ≈ 5,6 % → Abzug 3 · 34,4
   const lucky = riskScore(path([0.4]), { startCash: S });
   assert.ok(Math.abs(lucky.volPct - 40) < 1e-9);
-  assert.ok(Math.abs(lucky.freePct - 2 * Math.sqrt(20)) < 1e-9);
+  assert.ok(Math.abs(lucky.freePct - 1.25 * Math.sqrt(20)) < 1e-9);
   assert.ok(lucky.scorePct < 0, 'Lotterieschein bringt in der Wertung nichts');
   // Turbo-Streuung: große Tagesausschläge, am Ende +30 % – Wertung weit unter dem ruhigen Depot
   const wild = path(Array.from({ length: 40 }, (_, i) => (i % 2 ? 0.15 : -0.12)));

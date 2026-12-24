@@ -1,12 +1,12 @@
 // Weitere Anlageklassen: Staatsanleihen mit konstanter Laufzeit (Zinskurve), Rohstoffe und US-Dollar.
 // Alle Instrumente werden über dasselbe Orderbuch gehandelt wie Aktien (Market Maker, Auktionen, Leerverkauf).
 // Ihr „innerer Wert“ folgt der Makrolage: Anleihen der Zinskurve, Öl der Konjunktur und Angebotsschocks,
-// Erdgas der Heizsaison und dem Füllstand der Gasspeicher, Gold Realzins und Angst, der Dollar der Zinsdifferenz.
+// Erdgas dem Füllstand der Gasspeicher (die Heizsaison ist im Terminpreis enthalten), Gold Realzins und Angst, der Dollar der Zinsdifferenz.
 // Umgekehrt wirken Öl, Gas und Dollar auf Inflation, Wachstum und Unternehmensgewinne; der Risikoaufschlag aus dem
 // Staatshaushalt verteuert Kredite.
 import { TREND_GDP, yieldAt, longNeutralOf } from './world.js';
 import { CORP_BONDS } from './credit.js';
-import { Wheat, WHEAT_BASE } from './wheat.js';
+import { Wheat, WHEAT_BASE, wheatSeason } from './wheat.js';
 import { gauss, clamp, rnd, fmt } from './util.js';
 
 export const ASSET_CLASSES = { stock: 'Aktien', etf: 'ETFs (Indexfonds)', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
@@ -22,12 +22,12 @@ export const INSTRUMENTS = [
   { symbol: 'OEL',   kind: 'commodity', name: 'Rohöl (1 Barrel)', price: 72.4, shares: 4e8, vol: 0.34, pullDays: 2, misSd: 0.04, newsDay: 0.05, newsCap: 0.12,
     desc: 'Rohöl-Kontrakt, Preis in € je Barrel. Folgt der Weltkonjunktur und Förderentscheidungen des (fiktiven) Petrolia-Kartells. Teures Öl treibt die Inflation und belastet Auto, Industrie und Handel.' },
   { symbol: 'GAS',   kind: 'commodity', name: 'Erdgas (1 MWh)', price: 35.0, shares: 3e8, vol: 0.6, pullDays: 2, misSd: 0.05, newsDay: 0.06, newsCap: 0.15,
-    desc: 'Erdgas-Kontrakt, Preis in € je Megawattstunde. Im Winter teurer als im Sommer, dazu entscheidet der Füllstand der Gasspeicher: Sind sie vor oder im Winter knapp gefüllt, steigt der Preis. Teures Gas treibt die Inflation, belastet Haushalte, Industrie und Handel – Versorger profitieren.' },
+    desc: 'Erdgas-Terminkontrakt, Preis in € je Megawattstunde. Der Winteraufschlag ist eingepreist. Entscheidend ist der Füllstand der Gasspeicher: Sind sie vor oder im Winter knapper gefüllt als erwartet, steigt der Preis. Teures Gas treibt die Inflation, belastet Haushalte, Industrie und Handel – Versorger profitieren.' },
   { symbol: 'GOLD',  kind: 'commodity', name: 'Gold (10 g)', price: 742.0, shares: 6e7, vol: 0.16, pullDays: 3, misSd: 0.03, newsDay: 0.02, newsCap: 0.06,
     desc: 'Gold, Preis in € je 10 Gramm. Sicherer Hafen: steigt bei Angst, fallenden Realzinsen und Zweifeln an den Staatsfinanzen.' },
   // Weizen (wheat.js): Saison, Ernte, Wetter, Weltmarkt und Agrarpolitik
   { symbol: 'WEIZ',  kind: 'commodity', name: 'Weizen (1 Tonne)', price: WHEAT_BASE, shares: 3e8, vol: 0.24, pullDays: 2, misSd: 0.035, newsDay: 0.03, newsCap: 0.08,
-    desc: 'Weizen-Kontrakt, Preis in € je Tonne. Nach der Ernte im Sommer reichlich und billiger, bis zum Frühsommer teurer. Wetter in der Wachstumszeit, der Erntebericht, Ausfuhrstopps auf dem Weltmarkt und die Agrarpolitik Wiboriens bewegen den Preis. Teurer Weizen treibt die Lebensmittelpreise und belastet Konsumwerte – die Landbevölkerung freut sich über gute Erzeugerpreise.' },
+    desc: 'Weizen-Terminkontrakt, Preis in € je Tonne. Der übliche Verlauf über das Erntejahr ist eingepreist. Wetter in der Wachstumszeit, der Erntebericht, Ausfuhrstopps auf dem Weltmarkt und die Agrarpolitik Wiboriens bewegen den Preis. Teurer Weizen treibt die Lebensmittelpreise und belastet Konsumwerte – die Landbevölkerung freut sich über gute Erzeugerpreise.' },
   { symbol: 'USD',   kind: 'fx', name: 'US-Dollar (100 $)', price: 92.5, shares: 5e8, vol: 0.08, pullDays: 3, misSd: 0.015, newsDay: 0.01, newsCap: 0.03,
     desc: 'Preis von 100 US-Dollar in Euro. Steigt, wenn der Euro schwächer wird – etwa bei sinkender Zinsdifferenz. Ein teurer Dollar hilft Exporteuren und erhöht die Inflation.' },
   // Krypto: rund um die Uhr handelbar (auch nachts und am Wochenende), keine Auktionen, keine Leerverkäufe, kein innerer Wert
@@ -64,6 +64,27 @@ const GAS_EVENTS = [
 export const NEWS_KINDS = new Set(['commodity', 'fx', 'bond']);
 /** Halbwertszeit der eingepreisten Nachrichtenwirkung in Handelstagen (Echtzeit: als Kalenderzeit, rund 14,5 Tage) */
 export const NEWS_HL_DAYS = 10;
+// ---------------------------------------------------------------- Wanderndes Preisniveau (docs/BALANCING.md, Abschnitt 68)
+// Früher kehrten Rohstoffe, Dollar und WiboCoin immer zu ihrem festen Startwert zurück: „billig kaufen, teuer verkaufen“ schlug
+// den Aktienmarkt verlässlich. Jetzt geht ein Teil jeder abklingenden Abweichung dauerhaft in das Niveau über (asset.lvl, log.
+// gegenüber dem Startkurs). An der Schwankung je Tag ändert das nichts, nur die Rückkehr wird kleiner. Auf Wirtschaft, Firmen und
+// Haushalt wirkt weiter nur die Abweichung vom wandernden Niveau (dev) – sie verhält sich genau wie früher die vom Startwert.
+/** dauerhafter Anteil: langsame Drift, Angebotsschocks/Hype/Meldungen und Grundrauschen des Kurses */
+export const PERM_DRIFT = 0.9, PERM_SHOCK = 0.85, PERM_NOISE = 0.85;
+/** Leitplanke: ab dieser Entfernung des Niveaus vom Startkurs (log.) zieht es langsam zurück, damit Preise über viele Jahre plausibel bleiben */
+export const LEVEL_FREE = { OEL: 0.9, GAS: 0.9, GOLD: 0.9, WEIZ: 0.6, USD: 0.25, WIBC: 0.9 };
+/** Üblicher Nachrichtenfluss (log. je Handelstag, gleitend mit dieser Halbwertszeit): Er zählt nicht als Überraschung und verschiebt
+ *  das Niveau nicht. Ohne das zögen einseitige Meldungen (etwa mehr schlechte als gute Ölmeldungen) den Preis Jahr für Jahr weiter. */
+export const FLOW_HL = 120;
+/** Dauerhafter Teil einer abklingenden Wirkung x aus days Handelstagen; a[key] ist der gelernte übliche Fluss */
+export function keepFlow(a, key, x, days) {
+  if (!(days > 0)) return 0;
+  const m = a[key] ?? 0, w = Math.exp((-Math.LN2 * days) / FLOW_HL), next = m * w + (x / days) * (1 - w);
+  if (Math.abs(next) < 1e-9) delete a[key]; else a[key] = next;
+  return PERM_SHOCK * (x - m * days);
+}
+const LEVEL_PULL = 0.01;            // Rückzug je Handelstag auf den Teil jenseits der Leitplanke
+const LEVEL_KINDS = new Set(['commodity', 'fx', 'crypto']);
 export const FOREIGN_RATE = 3.5;     // Zinsniveau im Ausland (langfristiger Mittelwert)
 const CURVE_POINTS = [0.25, 1, 2, 3, 5, 7, 10, 20, 30];
 
@@ -95,7 +116,8 @@ export function calendarPhase(ts, tz) {
   phaseCache = { key, v };
   return v;
 }
-/** Saisonaufschlag auf den Gaspreis (log.): Höchststand Mitte Januar (≈ +15 %), Tiefststand Mitte Juli (≈ −13 %) */
+/** Saisonaufschlag auf den Spotpreis (log.): Höchststand Mitte Januar (≈ +15 %), Tiefststand Mitte Juli (≈ −13 %). Gehandelt wird
+ *  ein Terminkontrakt: Der planbare Verlauf ist über den Terminaufschlag eingepreist und bewegt den Kurs nicht (Abschnitt 68). */
 export function gasSeason(phase) { return 0.14 * Math.cos(TAU * (phase - 0.04)); }
 /** üblicher Füllstand der Gasspeicher (0…1): voll Mitte Oktober (≈ 90 %), fast leer Mitte April (≈ 34 %) */
 export function storageNorm(phase) { return 0.62 + 0.28 * Math.cos(TAU * (phase - 0.79)); }
@@ -112,8 +134,8 @@ const r3 = (x) => Math.round(x * 1000) / 1000;
 /** Startzustand je Instrument (wird mit dem Spielstand gespeichert) */
 export function initAsset(s, day) {
   if (s.kind === 'bond') return { couponStart: day };
-  if (s.kind === 'crypto') return { drift: 0, hype: 0 };
-  return { drift: 0, supply: 0 };
+  if (s.kind === 'crypto') return { drift: 0, hype: 0, lvl: 0 };
+  return { drift: 0, supply: 0, lvl: 0 };
 }
 
 // Rendite je Laufzeit (Zinskurve): world.js yieldAt (dort auch die Laufzeit-Konstante CURVE_K und der Diskontsatz der Aktien)
@@ -132,6 +154,28 @@ export class Assets {
   get cfg() { return this.g.cfg; }
   list() { return [...this.g.stocks.values()].filter((s) => s.kind !== 'stock' && !s.delisted); }   // ohne eingestellte Anleihen
   get(sym) { return this.g.stocks.get(sym); }
+
+  /** Wanderndes Niveau eines Werts (log. gegenüber dem Startkurs) */
+  level(sym) { return this.get(sym)?.asset?.lvl ?? 0; }
+  /** Preis, zu dem der Rest der Abweichung zurückkehrt: Startkurs × wanderndes Niveau */
+  anchor(sym) { return BASE[sym] * Math.exp(this.level(sym)); }
+  /** Abweichung des inneren Werts vom wandernden Niveau (log.) */
+  dev(sym) { const s = this.get(sym); return s?.fv > 0 ? Math.log(s.fv / BASE[sym]) - (s.asset?.lvl ?? 0) : 0; }
+  /** Erwarteter Preis in days Handelstagen: nur der vorübergehende Teil der Abweichung baut sich ab (Halbwertszeit half) */
+  forward(sym, days, half) {
+    const s = this.get(sym), now = s?.fv > 0 ? s.fv : s?.last ?? BASE[sym];
+    const w = 0.5 ** (Math.max(0, days) / Math.max(1, half));
+    return now * Math.exp(-(1 - PERM_DRIFT) * this.dev(sym) * (1 - w));
+  }
+  /** Niveau um x (log.) verschieben; der innere Wert zieht sofort mit, damit dev() gleich bleibt */
+  lift(s, x) {
+    if (!x || !Number.isFinite(x) || !LEVEL_KINDS.has(s?.kind)) return;
+    const a = (s.asset ??= initAsset(s, this.g.day));
+    a.lvl = (a.lvl ?? 0) + x;
+    if (s.fv) s.fv *= Math.exp(x);
+  }
+  /** Dauerhafter Anteil des Grundrauschens (economy.#stepPrice); v2: Varianz des Schritts */
+  noise(s, eps, v2) { this.lift(s, PERM_NOISE * eps - 0.5 * PERM_NOISE * PERM_NOISE * v2); }
 
   /** Makrogrößen, die für alle Bewertungen gelten */
   curveCtx(base) {
@@ -157,20 +201,19 @@ export class Assets {
     if (s.kind === 'bond') {
       if (s.matDay) return this.g.mktBonds?.value(s, c) ?? s.last;   // feste Fälligkeit (mktbonds.js)
       // Unternehmensanleihen: Staatsrendite gleicher Laufzeit + Risikoaufschlag nach Rating des Emittenten
-      const y = yieldAt(s.maturity, c) + (s.issuer ? this.g.credit?.spread(s) ?? 0 : 0);
+      const y0 = yieldAt(s.maturity, c), y = y0 + (s.issuer ? this.g.credit?.spread(s) ?? 0 : 0);
       const accrued = (s.coupon / 4) * clamp((this.g.day - (a.couponStart ?? this.g.day)) / ctx.quarterDays, 0, 1);
-      return bondPrice(s.coupon, s.maturity, y) + accrued;
+      return this.g.credit?.distressPrice(s, (sp) => bondPrice(s.coupon, s.maturity, y0 + sp) + accrued) ?? bondPrice(s.coupon, s.maturity, y) + accrued;
     }
     const realRate = c.rateEff - c.inflation;
-    let ln = Math.log(BASE[s.symbol]) + (a.drift ?? 0);
+    let ln = Math.log(BASE[s.symbol]) + (a.lvl ?? 0) + (a.drift ?? 0);
     // Börsenstimmung wirkt auf Öl und Gold schwächer als früher (0,06 bzw. 0,05): Sie springt über Nacht um 0,1–0,3, und
     // neue Daten der handelsfreien Zeit gehen bei Rohstoffen jetzt direkt in die Eröffnung (economy.#trackFv, BALANCING.md 58)
     if (s.symbol === 'OEL') ln += 0.1 * (m.gdp - TREND_GDP) + 0.04 * m.sentiment + (a.supply ?? 0);
     else if (s.symbol === 'GAS') {
-      // Heizsaison und knappe Speicher vor/im Winter; schwach an Konjunktur und (Ölpreisbindung alter Lieferverträge) an Öl gekoppelt
-      const o = this.get('OEL');
+      // knappe Speicher vor/im Winter (die Heizsaison steckt im Terminaufschlag, Abschnitt 68); schwach an Konjunktur und (Ölpreisbindung alter Lieferverträge) an Öl gekoppelt
       // dazu die Energielage aus echten Daten (energy.js: Gasverbrauch, Speicher, Strompreis – begrenzt, langsam eingepreist)
-      ln += this.gasTerm() + 0.05 * (m.gdp - TREND_GDP) + 0.2 * (o?.fv ? clamp(Math.log(o.fv / BASE.OEL), -1, 1) : 0) + (a.supply ?? 0) + (this.g.energy?.logOf('GAS') ?? 0);
+      ln += this.gasTerm() + 0.05 * (m.gdp - TREND_GDP) + 0.2 * clamp(this.dev('OEL'), -1, 1) + (a.supply ?? 0) + (this.g.energy?.logOf('GAS') ?? 0);
     }
     else if (s.symbol === 'WEIZ') ln += this.wheat.term(this.ext());
     // Risikoaufschlag des Staatshaushalts (Prozentpunkte, in der Haushaltskrise 1,5 und mehr): Gold +4 %, Dollar +2 % je
@@ -236,12 +279,16 @@ export class Assets {
     if (!(dtMs > 0)) return;
     const turbo = this.g.clock?.turbo;
     const hl = NEWS_HL_DAYS * (turbo ? Math.max(60_000, this.cfg.dayMs) : (365 / 252) * 86_400_000);
+    const days = (NEWS_HL_DAYS * dtMs) / hl;   // Handelstage
     const k = Math.exp((-Math.LN2 * dtMs) / hl), viaQuote = this.cfg.quoteCapSigma > 0;
     for (const s of this.g.stocks.values()) {
       const a = s.asset;
-      if (!a?.news || s.delisted || !NEWS_KINDS.has(s.kind)) continue;
-      const n1 = Math.abs(a.news * k) < 1e-6 ? 0 : a.news * k, d = n1 - a.news;
+      if (!(a?.news || a?.flowN) || s.delisted || !NEWS_KINDS.has(s.kind)) continue;
+      const n0 = a.news ?? 0, n1 = Math.abs(n0 * k) < 1e-6 ? 0 : n0 * k, lost = n0 - n1;
       a.news = n1;
+      // ein Teil der Meldung bleibt dauerhaft im Niveau, nur der Rest läuft zurück (Anleihen: alles wie bisher)
+      const keep = LEVEL_KINDS.has(s.kind) ? keepFlow(a, 'flowN', lost, days) : 0, d = keep - lost;
+      if (keep) a.lvl = (a.lvl ?? 0) + keep;
       if (!n1) delete a.newsLoad;
       const f = Math.exp(d);
       s.fair *= f;
@@ -251,16 +298,18 @@ export class Assets {
     }
   }
 
-  /** Außenwirtschaftliche Größen für Makro und Unternehmensgewinne (log. Abweichung vom Startniveau, geglättet über den inneren Wert) */
+  /**
+   * Außenwirtschaftliche Größen für Makro und Unternehmensgewinne (log. Abweichung vom wandernden Niveau, geglättet über den
+   * inneren Wert): An dauerhaft teurere Rohstoffe haben sich Preise und Löhne angepasst, nur Abweichungen davon wirken.
+   */
   ext() {
-    const o = this.get('OEL'), u = this.get('USD'), gs = this.get('GAS');
-    // Gas: nur die Abweichung vom saisonüblichen Preis wirkt (ein normaler Winter ist eingeplant); die Gaspreisbremse
-    // halbiert, was von teurem Gas bei Verbrauchern und in der Inflation ankommt
-    const gas = gs?.fv ? clamp(Math.log(gs.fv / BASE.GAS) - gasSeason(this.gasPhase()), -1, 1) : 0;
+    // Gas: ein normaler Winter ist eingeplant (Terminaufschlag); die Gaspreisbremse halbiert, was von teurem Gas bei
+    // Verbrauchern und in der Inflation ankommt
+    const gas = clamp(this.dev('GAS'), -1, 1);
     return {
-      oil: o?.fv ? clamp(Math.log(o.fv / BASE.OEL), -1, 1) : 0,
+      oil: clamp(this.dev('OEL'), -1, 1),
       gas, gasCpi: gas > 0 && this.lawActive('gasbrake') ? gas * 0.5 : gas,
-      usd: u?.fv ? clamp(Math.log(u.fv / BASE.USD), -0.5, 0.5) : 0,
+      usd: clamp(this.dev('USD'), -0.5, 0.5),
       risk: this.g.gov?.riskPremium() ?? 0,
       wheat: this.wheat.dev(),   // Weizen: Abweichung vom saisonüblichen Preis (Lebensmittel)
     };
@@ -284,9 +333,18 @@ export class Assets {
       if (s.kind === 'bond' || s.kind === 'etf') return;
       const a = (s.asset ??= initAsset(s, this.g.day));
       const sd = { OEL: 0.12, GAS: 0.16, GOLD: 0.08, USD: 0.04, WEIZ: 0.07 }[s.symbol] ?? (s.kind === 'crypto' ? this.cfg.cryptoDriftSd ?? 0.35 : 0.05);
-      a.drift = ou(a.drift ?? 0, s.kind === 'crypto' ? 40 : 60, sd);
-      if (a.supply) a.supply *= Math.exp((-Math.LN2 * dtDays) / 30);
-      if (a.hype) a.hype *= Math.exp((-Math.LN2 * dtDays) / 6);      // Hype verfliegt (Halbwertszeit ~6 Handelstage)
+      const hl = s.kind === 'crypto' ? 40 : 60;
+      // was abklingt, geht zum Teil dauerhaft in das Niveau über (Abschnitt 68)
+      let up = PERM_DRIFT * (a.drift ?? 0) * (1 - Math.exp((-Math.LN2 * dtDays) / hl));
+      a.drift = ou(a.drift ?? 0, hl, sd);
+      let gone = 0;
+      const fade = (k, h) => { if (a[k]) { const x = a[k] * Math.exp((-Math.LN2 * dtDays) / h); gone += a[k] - x; a[k] = x; } };
+      fade('supply', 30);
+      fade('hype', 6);      // Hype verfliegt (Halbwertszeit ~6 Handelstage)
+      up += keepFlow(a, 'flowS', gone, dtDays);
+      const lvl = a.lvl ?? 0, free = LEVEL_FREE[s.symbol] ?? 0.7;
+      if (Math.abs(lvl) > free) up -= LEVEL_PULL * dtDays * (lvl - Math.sign(lvl) * free);
+      this.lift(s, up);
     }
   }
 
@@ -397,10 +455,9 @@ export class Assets {
   storageNormNow() { return clamp(storageNorm(this.gasPhase()) + (this.gasState().adj ?? 0), 0.05, 1); }
   /** Füllstand der Gasspeicher (0…1) – die eine Zahl für Anzeige, Gaspreis, Meldungen und Infomonitor */
   storage() { return clamp(this.storageNormNow() + this.gasState().gap, 0.02, 1); }
-  /** Saison- und Speicheranteil des Gaspreises (log.) */
+  /** Speicheranteil des Gaspreises (log.); das Wintergewicht gilt je Handelstag (stepGas) */
   gasTerm() {
-    const ph = this.gasPhase();
-    return gasSeason(ph) - STORE_K * (this.storage() - this.storageNormNow()) * winterWeight(ph);
+    return -STORE_K * (this.storage() - this.storageNormNow()) * (this.gasState().w ?? winterWeight(this.gasPhase()));
   }
 
   /**
@@ -456,9 +513,17 @@ export class Assets {
     const target = duty ? 0.04 : 0;
     const k = Math.LN2 / (Y * (duty ? 0.12 : 0.25));
     const e = Math.exp(-k * dt);
+    // Planbar – der Weg der Lücke zurück zum Üblichen und das Wintergewicht – ist eingepreist: Das Niveau gleicht es aus, nur
+    // die Überraschung bewegt den Kurs. Wirtschaft und Firmen spüren die Speicherlage wie bisher (dev, Abschnitt 68).
+    const t0 = this.gasTerm(), z = gauss();
     // Messwert vorhanden: der Füllstand kommt aus den echten Daten (syncStorage), das Spielmodell würfelt nicht dazu
-    if (!this.storageMeasured()) st.gap = clamp(target + (st.gap - target) * e + GAP_SD * Math.sqrt(1 - e * e) * gauss(), -0.3, 0.2);
+    const model = !this.storageMeasured();
+    if (model) st.gap = clamp(target + (st.gap - target) * e, -0.3, 0.2);
     st.day = g.day;
+    st.w = winterWeight(this.gasPhase());
+    const s = this.get('GAS');
+    if (s) this.lift(s, t0 - this.gasTerm());
+    if (model) st.gap = clamp(st.gap + GAP_SD * Math.sqrt(1 - e * e) * z, -0.3, 0.2);
     st.history.push({ day: g.day, fill: r3(this.storage()), norm: r3(this.storageNormNow()), ...(this.storageMeasured() ? { m: 1 } : {}) });
     if (st.history.length > 120) st.history.splice(0, st.history.length - 120);
   }
@@ -476,6 +541,12 @@ export class Assets {
       season: Math.exp(gasSeason(ph)) - 1, storagePremium: Math.exp(-STORE_K * (fill - norm) * w) - 1,
       duty: this.lawActive('gasstore'), brake: this.lawActive('gasbrake'), history: hist ? st.history.slice(-hist) : [],
     };
+  }
+
+  /** Spotpreis und planbarer Saisonanteil bei Erdgas und Weizen (Anzeige): gehandelt wird der Terminkontrakt ohne diesen Anteil */
+  spot(s) {
+    const x = s.symbol === 'GAS' ? gasSeason(this.gasPhase()) : s.symbol === 'WEIZ' ? wheatSeason(this.wheat.phase()) : null;
+    return x === null ? null : { spot: s.last * Math.exp(x), seasonPct: (Math.exp(x) - 1) * 100 };
   }
 
   /** Speicherbericht der (fiktiven) Netzagentur – reine Information, der Füllstand ist bereits eingepreist */
@@ -564,10 +635,24 @@ export class Assets {
         nextCouponIn: Math.max(0, this.cfg.quarterDays - (this.g.day - (s.asset?.couponStart ?? this.g.day))),
       };
     }
-    return { kind: s.kind, base: BASE[s.symbol], changeFromStart: (s.last / BASE[s.symbol] - 1) * 100 };
+    return { kind: s.kind, base: BASE[s.symbol], ...(this.spot(s) ?? {}), changeFromStart: (s.last / BASE[s.symbol] - 1) * 100 };
   }
 
-  /** Startkurse der Anleihen aus der Zinskurve und des Gases aus Saison und Speicher – nur beim allerersten Start
+  /**
+   * Spielstand von vor dem wandernden Niveau (asset.lvl fehlt): Der eingepreiste Saisonanteil von Erdgas und Weizen geht in das
+   * Niveau über. Innerer Wert und Kurs bleiben beim Laden gleich. Liefert die Zahl umgestellter Werte.
+   */
+  migrateLevel() {
+    let n = 0;
+    for (const s of this.list()) {
+      if (!LEVEL_KINDS.has(s.kind) || !s.asset || Number.isFinite(s.asset.lvl)) continue;
+      s.asset.lvl = !s.seeded ? 0 : s.symbol === 'GAS' ? gasSeason(this.gasPhase()) : s.symbol === 'WEIZ' ? wheatSeason(this.wheat.phase()) : 0;
+      n++;
+    }
+    return n;
+  }
+
+  /** Startkurse der Anleihen aus der Zinskurve und des Gases aus dem Speicher – nur beim allerersten Start
    *  bzw. wenn ein älterer Spielstand den Wert noch nicht kennt */
   seed() {
     for (const s of this.list()) {

@@ -468,6 +468,7 @@ export class Economy {
       const eps = Math.sqrt(s.hDay * L) * (cfg.volCore ?? 1) * z;
       // verborgene Fehlbewertung (Ornstein-Uhlenbeck) – niemand kennt sie genau
       s.mis = (s.mis ?? 0) * (1 - misK) + (s.misSd ?? cfg.misSd) * Math.sqrt(2 * misK) * gauss();
+      if (s.kind !== 'bond') this.g.assets.noise(s, eps, s.hDay * L * (cfg.volCore ?? 1) ** 2);   // dauerhafter Teil des Rauschens (BALANCING.md 68)
       s.fv = this.valueOf(s, ctx);
       if (FV_TRACK.has(s.kind)) s.fvRef = s.fv;   // Bezug für #trackFv
       const target = s.fv * Math.exp(s.mis);

@@ -393,7 +393,7 @@ function ipoHtml(v) {
         <button type="submit" class="btn small">${x.mine ? 'Zeichnung ändern' : 'Zeichnen'}</button>
         ${x.mine ? `<button type="button" class="btn ghost small" data-act="ipoCancel" data-id="${esc(x.id)}">Zurückziehen</button>` : ''}
       </form>
-      <p class="muted small">${x.mine ? `Du hast <b>${int(x.mine)}</b> Aktien gezeichnet. ` : ''}Bis zur Zuteilung wird der Höchstpreis als Kaufkraft reserviert. Bei Überzeichnung wird anteilig zugeteilt; ist die Nachfrage zu gering, wird der Börsengang abgesagt.</p>` : '<p class="muted small">Zum Zeichnen bitte anmelden.</p>'}
+      <p class="muted small">${x.mine ? `Du hast <b>${int(x.mine)}</b> Aktien gezeichnet. ` : ''}${x.cap ? `Zeichnen kannst du bis zu <b>${int(Math.floor(x.cap.free / x.hi))}</b> Aktien: höchstens ${int(x.cap.pct)} % deines Depotwerts (${eur(x.cap.max, 0)})${x.cap.used > 0 ? `, davon ${eur(x.cap.used, 0)} schon in anderen Zeichnungen` : ''}. ` : ''}Bis zur Zuteilung wird der Höchstpreis als Kaufkraft reserviert. Bei Überzeichnung wird anteilig zugeteilt; ist die Nachfrage zu gering, wird der Börsengang abgesagt.</p>` : '<p class="muted small">Zum Zeichnen bitte anmelden.</p>'}
     </article>`).join('');
   const hist = v.history.length ? `<h3 class="h4">Zuletzt</h3><ul class="plain">${v.history.map((h) => {
     const [cls, lbl] = IPO_STATUS[h.status] ?? ['badge-s', h.status];

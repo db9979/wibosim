@@ -7,6 +7,7 @@ import { WatchAlerts } from '../watchalerts.js';
 import { NpcCall } from '../npccall.js';
 import { NpcDeals } from '../npcdeals.js';
 import { NpcShort } from '../npcshort.js';
+import { NpcDistress } from '../npcdistress.js';
 import { MktAi } from '../mktai.js';
 import { Experience } from '../experience.js';
 import { bumpOrderId, roundTick } from '../orderbook.js';
@@ -218,6 +219,7 @@ export function load(g) {
   g.pAct = new PlayerActivism(g, meta.pAct);        // Aktionärskampagnen von Spielern und Clans (playeractivist.js)
   g.npcCall = new NpcCall(g, meta.npcCall);         // Telefonkonferenz zu den Quartalszahlen mit Spielerfragen (npccall.js)
   g.npcDeals = new NpcDeals(g, meta.npcDeals);      // Directors' Dealings der NPC-Firmen (npcdeals.js)
+  g.distress = new NpcDistress(g, meta.npcDistress);   // Zahlungsschwierigkeiten mit Vorwarnung, Insolvenzen (npcdistress.js)
   g.npcShort = new NpcShort(g, meta.npcShort);      // Leerverkäufer-Studien (npcshort.js)
   // Einstiege der Aktivisten für die Watchlist-Alarme (watchalerts.js erwartet {symbol, day, investor, stakePct})
   g.npcActivist = { list: () => (g.npcAct?.list ?? []).map((c) => ({ symbol: c.sym, day: c.day, investor: c.fund, stakePct: Math.round(c.stake * 1000) / 10 })) };
@@ -236,6 +238,7 @@ export function load(g) {
     // ältere Spielstände: Bilanz und Rating werden beim Laden erzeugt (credit.js)
     if (s.kind === 'stock') { if (!s.fund) s.fund = g.econ.init(s, idx); else { g.credit.ensure(s); upgradeRevenue(s); } } else s.asset ??= initAsset(s, g.day);
   });
+  g.assets.migrateLevel();   // Spielstand von vor dem wandernden Preisniveau: Saisonanteil von Gas und Weizen ohne Kurssprung übernehmen (assets.js)
   // NPC-Firmen ohne Strategie (neue Welt, alter Spielstand): still anlegen, vor dem ersten inneren Wert (npcstrat.js)
   try { g.npcStrat.ensureAll({ silent: true }); } catch (e) { console.warn('[strategie]', e.message); }
   try { g.npcGuide.ensureAll(); } catch (e) { console.warn('[prognose]', e.message); }   // Jahresprognose, Investorentag still anlegen (npcguide.js)
@@ -314,6 +317,7 @@ export function load(g) {
   try { repairWeekRecaps(g); } catch (e) { console.warn('[wochenrückblick] Reparatur', e.message); }   // nach dem Saisonstart-Index
   try { migratePlaces(g); } catch (e) { console.warn('[sitze] Umstellung', e.message); }   // echte Städte → Sitze in Wiborien (placemigrate.js)
   // ältere Stände: echte Meldungen mit Originalschlagzeile auf die Wiborien-Fassung umschreiben oder ausblenden (wibonews.js)
+  try { g.firm.valueReady(); } catch (e) { console.warn('[firma/wert] Umstellung', e.message); }   // Anteilswert nicht notierter Firmen: marktnah ohne Depotsprung (firmvalue.js)
   try { migrateWiboNews(g); } catch (e) { console.warn('[wibo-meldungen] Umstellung', e.message); }
   g.prog.refresh();
 }
@@ -433,6 +437,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     pAct: g.pAct?.snapshot() ?? null,           // Aktionärskampagnen der Spieler, Verkaufsprozesse (playeractivist.js)
     npcCall: g.npcCall?.snapshot() ?? null,     // Telefonkonferenzen, eingereichte Spielerfragen (npccall.js)
     npcDeals: g.npcDeals?.snapshot() ?? null,   // Directors' Dealings (npcdeals.js)
+    npcDistress: g.distress?.snapshot() ?? null,   // Verhandlungen mit Gläubigern (npcdistress.js)
     npcShort: g.npcShort?.snapshot() ?? null,   // Leerverkäufer-Studien und Trefferquoten der Häuser (npcshort.js)
     npcRev: g.npcRev?.snapshot() ?? null,       // Ausgangswerte der Saison und Vorstandszeugnisse (npcreview.js)
     pai: g.pai?.snapshot() ?? null,   // Hinweise der Vorprüfung, Glossar-Kontingent (playerai.js)

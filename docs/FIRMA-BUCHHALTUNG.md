@@ -2088,3 +2088,34 @@ Hauptbuch (Eigenkapital, Kasse, Wertminderung) gleich mit und ohne Schalter.
    Vergleiche über einen Lauf hinaus wäre ein zweiter Endwert zum Buchwert (Auflösungswert) sinnvoll.
 3. Aus Abschnitt 24 offen: Buchwert nach dem Börsengang (Punkt 2) und der Eintrag im Änderungsprotokoll (Punkt 3; auch
    Paket 10 hat keinen eigenen Eintrag, `changelog.js` ist in diesem Paket nicht angefasst).
+
+## 26. Anteilswert nicht notierter Firmen nahe am Marktwert (Balancing-Paket D)
+
+**Warum:** Vor dem Börsengang zählte allein der Buchwert. Er wuchs jedes Quartal um den Gewinn und kannte weder Zinsen noch
+Konjunktur noch Schwankung. Eine Firma, die nie an die Börse ging, kannte damit kaum Marktrisiko und schlug „Ehrlich“
+in einem Teil der Messungen nach zwei Jahren deutlich, in anderen nicht (Messwerte: BALANCING.md, Abschnitt 68).
+
+**Regel** (`src/firmvalue.js`, Schalter `firmMarketValue`):
+
+    Anteilswert (alle Aktien) = 0,25 × Buchwert + 0,75 × d × Marktwert
+
+- **Buchwert:** Eigenkapital, nach einer Wertminderung mit dem noch verteilten Teil (Abschnitt 25 gilt weiter, aber nur für
+  dieses Viertel). Das Hauptbuch und alle Berichte bleiben unverändert.
+- **Marktwert:** innerer Wert nach denselben Regeln wie bei notierten Firmen (`econ.valueOf`). Dazu kommt täglich eine dauerhafte
+  Schwankung (`dayNoise`): der gemeinsame Teil folgt den Aktien der Branche, der Rest ist eigen. Im Mittel neutral.
+- **d** (`pf.mv.d`): Abgleich je Firma. Er wird so gesetzt, dass der Anteilswert nie springt: bei der Gründung genau die Einlage,
+  beim Laden eines älteren Spielstands genau der bisherige Wert, bei Einstieg, Nachschuss und Ausschüttung genau um den gezahlten
+  Betrag verändert. Dazwischen steht er fest.
+
+**Zahlungen zwischen Inhabern und Firma:** Neues Geld hebt den Marktwert höchstens um sich selbst (`gainK`), eine Ausschüttung
+senkt ihn mindestens um sich selbst (`lossK`). Kreise aus Nachschuss und Ausschüttung schaffen also auch keinen versteckten Wert,
+der erst beim Börsengang zählt. Der Einstieg eines Mitgründers verwässert niemanden.
+
+**Auflösung:** Es gibt den kleineren Betrag aus Buchwert (ohne verteilten Teil) und Anteilswert, abzüglich 5 % Kosten. Mit
+`firmMarketValue` = aus gilt die alte Regel (reiner Buchwert).
+
+**Börsengang:** Ab der Erstnotiz zählt wie bisher der Kurs. Notierte Spielerfirmen leihen sich Geld 0,5 Prozentpunkte günstiger
+(`firmListedKdPp`): offengelegte Zahlen senken das Risiko der Gläubiger.
+
+Tests: `balancing68.test.js` (kein Sprung bei Gründung und Laden, Einstieg und Nachschuss neutral, Auflösen nie über Anteilswert,
+Kreis ohne Marktwertgewinn, tägliche Schwankung), `firm.test.js`, `firmacc10.test.js` (Buchwertteil).

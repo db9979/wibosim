@@ -29,8 +29,8 @@ const has = (text, part, what) => assert.ok(text.includes(part), `${what ?? 'Tex
 const LEITZINS = 2.5, S0 = 142.5, KO = 130.75;
 
 test('Firma: Gründungsstufe, Börsengang, Haltefrist, Erlösquote', () => {
-  const lvl = UNL_BY_ID.firm.level;
-  has(cards, `Gründen ab Stufe ${lvl} mit mindestens ${s.firmMinCapital.toLocaleString('de-DE')} €`);
+  const { level: lvl, trades, days } = UNL_BY_ID.firm;
+  has(cards, `Gründen ab Stufe ${lvl}, nach ${trades} Trades und ${days} Handelstagen, mit mindestens ${s.firmMinCapital.toLocaleString('de-DE')} €`);
   assert.doesNotMatch(cards + manual, new RegExp(`Gründen ab Stufe (?!${lvl}\\b)`));
   has(term('Spielerfirma'), `ab Stufe ${lvl}`); has(term('Stufe'), `${lvl} ab ${unlXpFor(lvl).toLocaleString('de-DE')}`);
   const q = { 1: 'einem Quartal', 2: 'zwei Quartalen', 3: 'drei Quartalen' }[s.firmIpoMinQuarters];

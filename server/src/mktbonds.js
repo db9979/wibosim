@@ -73,7 +73,8 @@ export class MktBonds {
   /** innerer Wert (mit Stückzinsen) */
   value(s, c) {
     if (s.delisted) return s.last;
-    return fixedDirty(s.coupon, this.T(s), this.fairYield(s, c), this.qD / this.Y);
+    const y = this.fairYield(s, c), T = this.T(s), qY = this.qD / this.Y;
+    return this.g.credit?.distressPrice(s, (sp) => fixedDirty(s.coupon, T, y - this.g.credit.spread(s) + sp, qY)) ?? fixedDirty(s.coupon, T, y, qY);
   }
   accrued(s) { return (s.coupon / 4) * clamp((this.g.day - (s.asset?.couponStart ?? this.g.day)) / this.qD, 0, 1); }
   /** Kennzahlen für Ticker/Detail: Rendite aus dem Marktkurs (Newton), Duration, Fälligkeit */

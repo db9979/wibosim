@@ -154,7 +154,7 @@ export class NpcShort {
     return out;
   }
   /** genug Abstand zu den nächsten Zahlen: das Quartal steht noch nicht fest */
-  #free(s) { const f = s.fund; return !f.pre && Number.isFinite(f.nextEarningsDay) && f.nextEarningsDay - this.g.day > Math.max(3, Math.floor(this.qDays() / 4)); }
+  #free(s) { const f = s.fund; return !f.ds && !f.pre && Number.isFinite(f.nextEarningsDay) && f.nextEarningsDay - this.g.day > Math.max(3, Math.floor(this.qDays() / 4)); }
 
   /**
    * Studie veröffentlichen (auch für Tests und Admin). o.truth erzwingt die Wahrheit, o.house das Haus. Liefert den Eintrag

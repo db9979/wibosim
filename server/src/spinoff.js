@@ -72,6 +72,7 @@ export class Spinoff {
   busy(s) {
     const g = this.g;
     if (this.pending.some((x) => x.parent === s.symbol)) return 'Abspaltung angekündigt';
+    if (s.fund?.ds) return 'verhandelt mit den Gläubigern (Zahlungsschwierigkeiten)';
     if (g.merger?.dealOf?.(s.symbol)) return 'Fusion angekündigt';
     if (g.splits?.pendingOf?.(s.symbol)) return 'Aktiensplit angekündigt';
     if (g.corp?.offers?.some((o) => o.target === s.symbol || o.bidder === s.symbol)) return 'Übernahmeangebot läuft';

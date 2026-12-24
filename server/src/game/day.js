@@ -103,6 +103,7 @@ function newDay(g, st) {
   try { g.scIndex?.day(); } catch (e) { console.warn('[einkaufsindex]', e.message); }   // Einkaufsindizes vor dem Firmentakt (scindex.js)
   try { g.firm.newDay(); } catch (e) { console.warn('[firma]', e.message); }   // Spielerfirmen: Startup-Zahlen, Splits, Ende
   try { g.spinoff.newDay(); } catch (e) { console.warn('[abspaltung]', e.message); }
+  try { g.distress?.newDay(); } catch (e) { console.warn('[insolvenz]', e.message); }   // Vorwarnung und Entscheidung der Gläubiger (npcdistress.js), vor neuen Fusionen
   try { g.merger.newDay(); } catch (e) { console.warn('[fusion]', e.message); }
   try { g.npcProd?.newDay(); } catch (e) { console.warn('[produkte]', e.message); }   // Produkte & Forschung (npcproducts.js)
   try { g.watchAlerts?.newDay(); } catch (e) { console.warn('[watchlist-alarm]', e.message); }   // Produkttermine morgen, Aktivisten (watchalerts.js)

@@ -103,7 +103,8 @@ export class Exchange {
     const pos = acc.positions[s.symbol]?.qty ?? 0;
     if (side === 'buy') {
       const cover = Math.min(qty, Math.max(0, -pos));
-      const need = (qty - cover) * px * 1.02 * (1 + cfg.feeRate) + cover * px * cfg.feeRate + cfg.fixedFee;
+      const fr = this.#takerRate(acc, qty * px);
+      const need = (qty - cover) * px * 1.02 * (1 + fr) + cover * px * fr + cfg.fixedFee;
       if (qty > cover && need > m.buyingPower - res.cash + 1e-6) throw new Error('Nicht genug Kaufkraft (Leerverkaufserlöse sind als Sicherheit gebunden)');
       if (qty === cover && cover * px > acc.cash - res.cash + 1e-6) throw new Error('Nicht genug Guthaben zum Eindecken');
       checkCryptoBuy(g, acc, s, qty - cover, px);   // Krypto-Grenze (cryptocap.js)
@@ -302,6 +303,21 @@ export class Exchange {
     return acc.dayStats;
   }
 
+  /**
+   * Umsatzzuschlag: der Teil des Tagesumsatzes jenseits von turnoverFree × Depotwert (Stand vor der ersten Ausführung des
+   * Tages) kostet zusätzlich turnoverFee. Trifft nur Dauerquotierer, die ihr Depot am Tag viele Male umschlagen
+   * (docs/BALANCING.md, Abschnitt 68). → Umsatz über der Freigrenze in €
+   */
+  turnoverOver(acc, notional) {
+    const { turnoverFree: free, turnoverFee: rate } = this.cfg;
+    if (!(rate > 0) || !(free > 0)) return 0;
+    const st = this.#dayStats(acc);
+    st.base ??= Math.max(1000, this.g.equity(acc));
+    return Math.min(notional, Math.max(0, (st.turn ?? 0) + notional - free * st.base));
+  }
+  /** Taker-Satz für Kaufkraftprüfungen, mit Zuschlag, wenn die Order die Freigrenze überschreitet */
+  #takerRate(acc, notional) { return this.cfg.feeRate + (this.turnoverOver(acc, notional) > 0 ? this.cfg.turnoverFee : 0); }
+
   #placeNow(acc, s, spec, { force = false, res } = {}) {
     if (!force) this.#checkRisk(acc, s, spec, res ?? this.reserved(acc));
     this.g.derivs?.touch(this.g.ownerOf(acc), s.symbol, s.last);   // Hebelprodukte: Kurs vor dem eigenen Handel (Manipulationsschutz)
@@ -397,13 +413,14 @@ export class Exchange {
         const d = led.get(bAcc.id);
         const pos = (bAcc.positions[s.symbol]?.qty ?? 0) + (d?.qty ?? 0);
         const cover = Math.min(qty, Math.max(0, -pos));
-        spend = qty * px * (1 + cfg.feeRate);
+        const fr = this.#takerRate(bAcc, qty * px);
+        spend = qty * px * (1 + fr);
         // Kaufkraft (Cash − Short-Wert): Eindecken kostet Cash, gibt aber den Short-Wert frei – zählt nur mit dem Aufpreis
-        bp = (qty - cover) * px * (1 + cfg.feeRate) + cover * Math.max(0, px * (1 + cfg.feeRate) - s.last);
+        bp = (qty - cover) * px * (1 + fr) + cover * Math.max(0, px * (1 + fr) - s.last);
         if (!(buyer === tk && force)) {
           if (qty > cover) {
             const m = g.margin(bAcc);
-            if ((qty - cover) * px * (1 + cfg.feeRate) > m.buyingPower - (d?.bp ?? 0) + 1e-6) return 'buy';
+            if ((qty - cover) * px * (1 + fr) > m.buyingPower - (d?.bp ?? 0) + 1e-6) return 'buy';
           } else if (bAcc.cash - (d?.spend ?? 0) + 1e-6 < spend) return 'buy';
         }
         // Krypto-Grenze auch bei der Ausführung (ruhende Kauf-Limits, ausgelöste Stopps): sonst wird die Order gestrichen
@@ -739,6 +756,8 @@ export class Exchange {
       ord.meta ??= {};
       let fee = notional * (taker ? cfg.feeRate : cfg.makerFeeRate);
       if (!ord.meta.fixedPaid) { fee += cfg.fixedFee; ord.meta.fixedPaid = true; }
+      const over = this.turnoverOver(acc, notional);
+      if (over > 0) fee += over * cfg.turnoverFee;
       fee = Math.max(fee, -notional * 0.001);
       const before = acc.positions[s.symbol]?.qty ?? 0;
       // allererste Ausführung eines neuen Spielers (Hauptdepot, geführter Einstieg): eigene, ruhige Rückmeldung
@@ -747,7 +766,14 @@ export class Exchange {
       const realized = gross !== 0 ? gross - fee : 0;
       const owner = g.ownerOf(acc);
       s.playerFlow += t.qty;
-      this.#dayStats(acc).fills++;
+      const st = this.#dayStats(acc);
+      st.fills++;
+      st.turn = (st.turn ?? 0) + notional;
+      if (over > 0 && !st.overNote) {
+        st.overNote = true;
+        g.notify(owner, { kind: 'order', title: 'Sehr hoher Umsatz heute',
+          text: `Du hast heute schon mehr als das ${String(cfg.turnoverFree).replace('.', ',')}-Fache deines Depotwerts gehandelt. Für jeden weiteren Handel bis zum nächsten Handelstag kommen ${fmt(cfg.turnoverFee * 100)} % Umsatzzuschlag zur Gebühr dazu.` });
+      }
       const rec = { ts: t.ts, owner, account: acc.id, symbol: s.symbol, side, qty: t.qty, price: t.price, fee, realized, kind: t.auction ? 'auction' : t.evening ? 'evening' : 'trade' };
       g.recordFill(rec);
       g.markDirty(acc);

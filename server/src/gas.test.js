@@ -53,11 +53,11 @@ test('Erdgas: Heizsaison – im Winter teurer, im Sommer billiger (etwa ±15 %),
   const jan = gasSeason(0.04), jul = gasSeason(0.54);
   assert.ok(Math.exp(jan) - 1 > 0.13 && Math.exp(jan) - 1 < 0.17, `Januar ${jan}`);
   assert.ok(Math.exp(jul) - 1 < -0.11 && Math.exp(jul) - 1 > -0.15, `Juli ${jul}`);
-  // im Spiel: GAS-Wert im Januar gegenüber Juli (ohne Speicherabweichung)
+  // im Spiel: Gehandelt wird der Terminkontrakt – der planbare Verlauf ist eingepreist (BALANCING.md 68), der Spotpreis zeigt ihn
   const { g } = newGame();
   const Yg = g.cfg.daysPerYear;
   const w = gasValue(g, dayAt(0.04, Yg)), s = gasValue(g, dayAt(0.54, Yg));
-  assert.ok(w / s > 1.22 && w / s < 1.38, `Winter/Sommer ${(w / s).toFixed(3)}`);
+  assert.ok(Math.abs(w / s - 1) < 0.005, `Winter/Sommer ${(w / s).toFixed(3)}`);
   // Der normale Saisonverlauf ist eingeplant: er wirkt nicht auf Inflation und Gewinne
   const gs = g.stocks.get('GAS');
   const fv0 = gs.fv;
@@ -125,9 +125,9 @@ test('Speicherpflicht und Gaspreisbremse wirken; Gesetze im bestehenden Format',
   const { g } = newGame();
   const gs = g.stocks.get('GAS');
   const Y = g.cfg.daysPerYear;
-  // teures Gas: 30 % über dem saisonüblichen Preis
+  // teures Gas: 30 % über dem üblichen Niveau
   const st = g.assets.gasState();
-  gs.fv = 35 * Math.exp(0.3 + gasSeason(yearPhase(st.day, Y)));
+  gs.fv = 35 * Math.exp(0.3);
   assert.ok(Math.abs(g.assets.ext().gas - 0.3) < 1e-6);
   assert.ok(Math.abs(g.assets.ext().gasCpi - 0.3) < 1e-6);
   g.pol.inForce.gasbrake = { key: 'gasbrake', billId: 'gasbrake', title: brake.title, day: g.day, effects: {}, macro: {}, cost: brake.cost };

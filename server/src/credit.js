@@ -279,6 +279,10 @@ export class Credit {
   #trim() { if (this.history.length > HIST_MAX) this.history.length = HIST_MAX; if (this.defaults.length > DEFAULTS_MAX) this.defaults.length = DEFAULTS_MAX; }
   snapshot() { this.#trim(); return { history: this.history.slice(0, HIST_MAX), defaults: this.defaults.slice(0, DEFAULTS_MAX), stats: this.stats }; }
   stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted); }
+  /** Kennzahlen einer Aktie (npcdistress.js) */
+  metricsOf(s) { return s?.fund?.bs ? metrics(s) : null; }
+  /** Note außerhalb der Quartalsprüfung setzen (Zahlungsschwierigkeiten, npcdistress.js): Meldung und Neubewertung wie immer */
+  setNote(s, n, reason) { const c = s.fund?.cr; if (!c || c.n === n) return; const from = c.n; c.val = n; c.outlook = n > from ? 'negativ' : 'stabil'; this.#change(s, n, reason); }
   bonds(issuer = null) { return [...this.g.stocks.values()].filter((s) => s.kind === 'bond' && s.issuer && !s.delisted && (!issuer || s.issuer === issuer)); }
 
   /**
@@ -331,11 +335,29 @@ export class Credit {
    * Rezession (veröffentlichtes Wachstum −1 %) weiten sich Hochzins-Aufschläge auf das ≈ 2,2-Fache, Investment Grade auf
    * das ≈ 1,6-Fache, mit schlechter Stimmung bis zum Dreifachen (real 2,5–3× bzw. ≈ 2×; vorher höchstens 1,7×).
    */
-  spread(b) {
+  spread(b, note = null) {
     const s = this.g.stocks.get(b.issuer);
-    const n = s?.fund?.cr?.n ?? 8;
+    const n = note ?? s?.fund?.cr?.n ?? 8;
     if (n >= N_D) return spreadPp(N_C);
     return spreadPp(n) * spreadCycle(this.g.macro, isHighYield(n));
+  }
+
+  /** Erwarteter Restwert der Anleihen bei einer Insolvenz (Anteil am Nennwert, ohne den Zufall des Ausfalltags) */
+  recoveryOf(s) {
+    const b = s.fund.bs, m = metrics(s);
+    const cover = m.bank ? clamp(m.eqRatio / 0.05, 0, 1) : clamp((b.eq + b.debt) / Math.max(1, b.debt) - 1, 0, 1);
+    return clamp(0.2 + 0.25 * cover, 0.2, 0.5);
+  }
+  /**
+   * Kurs einer Anleihe, deren Emittent mit den Gläubigern verhandelt (npcdistress.js): Erwartungswert aus Restwert und Kurs
+   * nach einer Einigung – sonst wäre schon der Kauf oder Leerverkauf bis zur Entscheidung ein sicheres Geschäft.
+   * price: Kurs je Risikoaufschlag in Prozentpunkten. null: kein Emittent in Not.
+   */
+  distressPrice(b, price) {
+    const s = b.issuer ? this.g.stocks.get(b.issuer) : null;
+    if (!s?.fund?.ds || !s.fund.bs || s.delisted) return null;
+    const p = s.fund.ds.p ?? 0.5;
+    return p * this.recoveryOf(s) * 100 + (1 - p) * price(this.spread(b, s.fund.ds.n1 ?? 14));
   }
 
   /** Breite der Market-Maker-Quotes einer Anleihe (Faktor): je schlechter die Note, desto weiter */
@@ -357,7 +379,9 @@ export class Credit {
   #marketKd(s) {
     const b = s.fund.bs, raw = this.#rawKd(s);
     if (b && !b.bank && !Number.isFinite(b.kdAdj)) b.kdAdj = clamp(raw - b.kd, 0, 0.1);
-    return Math.max(0.005, raw - (b?.kdAdj ?? 0));
+    // Notierte Spielerfirmen leihen etwas günstiger: Zugang zum Kapitalmarkt (firmvalue.js, docs/BALANCING.md 68)
+    const cap = s.firm && this.g.stocks.has(s.symbol) && this.g.cfg.firmListedKdPp !== 0 ? Math.max(0, Number(this.g.cfg.firmListedKdPp ?? 0.5)) / 100 : 0;
+    return Math.max(0.005, raw - (b?.kdAdj ?? 0) - cap);
   }
 
   // ------------------------------------------------ Fortschreibung
@@ -549,6 +573,7 @@ export class Credit {
     const f = s.fund, c = f?.cr;
     if (!c || !f.bs) return null;
     if (c.n >= N_D) return null;                                 // im Ausfall: neue Note erst nach der Sanierung
+    if (f.ds) { if (reason === 'Quartalszahlen') this.recordQuarter(s); return c; }   // Verhandlung mit den Gläubigern läuft (npcdistress.js): Note steht bis zur Entscheidung
     // Die Agentur glättet: halb neue Kennzahlen, halb bisherige Einschätzung (Ratings schwanken weniger als Quartalszahlen)
     let v = 0.5 * scoreNotch(s, f) + 0.5 * (c.val ?? c.n);
     c.val = v;
@@ -563,7 +588,8 @@ export class Credit {
     sizeRatchet(s);
     // Ausfall mit Wahrscheinlichkeit je Quartalsüberprüfung: je Note (Hochzinsbereich), in Krisen und bei Verlusten höher
     if (reason === 'Quartalszahlen' || c.n >= N_CCC) {
-      if (Math.random() < this.defaultProb(s)) this.default(s);
+      // Computerfirmen: erst die Vorwarnung (npcdistress.js), Spielerfirmen haben ihre eigene Risikosteuerung
+      if (Math.random() < this.defaultProb(s)) { if (s.firm || !this.g.distress?.on() || !this.g.distress.warn(s)) this.default(s); }
     }
     if (reason === 'Quartalszahlen') this.recordQuarter(s);
     return c;
@@ -664,6 +690,7 @@ export class Credit {
     for (const bond of this.bonds(s.symbol)) settled.push(this.#settleBond(bond, R));
     try { g.mktBonds?.onDefault(s, R); } catch (e) { console.warn('[anleihen]', e.message); }   // feste Fälligkeit: beendet
     if (why && g.delist) return this.#liquidate(s, R, settled, why);
+    if (f.ds) this.g.distress?.clear(s);   // Sanierung statt Entscheidung der Gläubiger (Spielleitung): Abschlag entfällt
     // Sanierung: Gläubiger tauschen Forderungen in Aktien (Altaktionäre behalten ~8 %), Schulden sinken auf den Restwert
     const keep = 0.08;
     const oldShares = s.shares, prevN = Math.min(N_C, f.cr.n);
@@ -836,6 +863,7 @@ export class Credit {
       ebitda: m.bank ? null : m.ebitda, lev: m.bank ? null : (Number.isFinite(m.lev) ? m.lev : null), icr: m.bank ? null : (Number.isFinite(m.icr) ? Math.min(99, m.icr) : null),
       debtEquity: m.bank ? null : (Number.isFinite(m.de) ? m.de : null), eqRatio: m.bank ? m.eqRatio : null, eqTarget: m.bank ? f.bs.eqT : null,
       kd: m.bank ? null : f.bs.kd, rateSens: levRateEps(s),
+      ...(f.ds ? { distress: { day: f.ds.day, due: f.ds.due, left: Math.max(0, f.ds.due - this.g.day), p: this.g.distress?.pFail?.() ?? null } } : {}),
       rating: RATINGS[c.n], notch: c.n, outlook: c.outlook, highYield: isHighYield(c.n), since: c.since, hist: c.hist ?? [], defaulted: c.defaulted ?? null,
       qhist: quarterHistory(s), day: this.g.day,
       pe: eps > 0 ? s.last / eps : null,

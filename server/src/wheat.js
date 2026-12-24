@@ -1,8 +1,9 @@
 // Weizen (WEIZ, Team Märkte): Agrarrohstoff mit eigener Logik.
 //
-// Preis (log.) = Startniveau + Zufallsdrift + Saison + Ernte + Weltmarkt + Energie − Exportstopp
-//  - Saison: Nach der Ernte (Ende Juli) ist Weizen reichlich und billig; bis zum Frühsommer steigt der Preis um die
-//    Lagerkosten (rund 7 %), mit der neuen Ernte fällt er wieder. Im Mittel über das Jahr neutral.
+// Preis (log.) = wanderndes Niveau (assets.js) + Zufallsdrift + Ernte + Weltmarkt + Energie − Exportstopp
+//  - Saison: Nach der Ernte (Ende Juli) ist Weizen am Spotmarkt reichlich und billig; bis zum Frühsommer steigt er um die
+//    Lagerkosten (rund 7 %), mit der neuen Ernte fällt er wieder. Gehandelt wird ein Terminkontrakt: Dieser planbare
+//    Verlauf ist eingepreist und bewegt den Kurs nicht (BALANCING.md 68).
 //  - Ernte: Wetter in der Wachstumszeit (März bis Juli) verschiebt die Ernteprognose. Der Markt preist sie umso stärker
 //    ein, je näher die Ernte rückt; mit dem Erntebericht wird sie zur Ernte des Jahres, deren Wirkung über das folgende
 //    Jahr langsam ausläuft (Lager, Einfuhren). Eine Missernte (−4 %) hebt den Preis um rund 10 %.
@@ -12,7 +13,7 @@
 //    Getreidereserve dämpft Ernte- und Weltmarktschocks.
 // Rückwirkung (über Assets.ext().wheat, nur Abweichung vom saisonüblichen Preis): Lebensmittelpreise in der Inflation,
 // Gewinne von Konsum-/Lebensmittelwerten (begrenzt) und die Stimmung der Landbevölkerung (kleiner Haken in population.js).
-// Alles ist mittelwertstabil: Drift, Ernte und Schocks kehren zurück – keine Dauer-Einbahnstraße.
+// Auf Wirtschaft und Bevölkerung wirkt nur die Abweichung vom wandernden Niveau; sie kehrt zurück – keine Dauer-Einbahnstraße.
 import { clamp, gauss, rnd } from './util.js';
 import { MONTHS } from './assets.js';
 
@@ -80,19 +81,21 @@ export class Wheat {
   /** Getreidereserve dämpft Ernte- und Weltmarktschocks */
   buffer() { return this.lawActive('grainres') ? 0.6 : 1; }
 
-  /** Anteil am inneren Wert (log., ohne Startniveau und Drift) */
+  /** Anteil am inneren Wert (log., ohne Niveau und Drift). Die Saison steckt im Terminaufschlag (BALANCING.md 68), nicht im Kurs. */
   term(ext = null) {
-    const st = this.state(), ph = this.phase(), w = forecastWeight(ph);
     const m = ext ?? { oil: 0, gas: 0 };
-    const shocks = (st.crop * (1 - w) + st.fc * ELAST * w + st.supply) * this.buffer();
-    return wheatSeason(ph) + shocks + 0.12 * (m.oil ?? 0) + 0.06 * (m.gas ?? 0) - (this.lawActive('grainexp') ? 0.08 : 0);
+    const shocks = this.#plan(this.state().w ?? forecastWeight(this.phase()));
+    return shocks + 0.12 * (m.oil ?? 0) + 0.06 * (m.gas ?? 0) - (this.lawActive('grainexp') ? 0.08 : 0);
   }
 
-  /** Abweichung vom saisonüblichen Preis (log., begrenzt) – für Inflation, Branchen und Bevölkerung */
+  /** Ernte-, Prognose- und Weltmarktanteil (log.) beim Gewicht w der Prognose (je Handelstag, newDay) */
+  #plan(w) { const st = this.state(); return (st.crop * (1 - w) + st.fc * ELAST * w + st.supply) * this.buffer(); }
+
+  /** Abweichung vom wandernden Niveau (log., begrenzt) – für Inflation, Branchen und Bevölkerung */
   dev() {
     const s = this.s;
     if (!s?.fv) return 0;
-    return clamp(Math.log(s.fv / WHEAT_BASE) - wheatSeason(this.phase()), -0.6, 0.6);
+    return clamp(this.g.assets.dev(WHEAT), -0.6, 0.6);
   }
   /** Haken für die Landbevölkerung (population.js): gute Erzeugerpreise heben die Stimmung leicht, der Exportstopp drückt */
   landMood() {
@@ -106,9 +109,13 @@ export class Wheat {
     if (!dt) return;
     const ph0 = st.ph ?? this.phase();
     g.econ.revalue(() => {
+      // Planbares (Auslaufen der Ernte, wachsendes Gewicht der Prognose) gleicht das Niveau aus, nur Neues bewegt den Kurs
+      const t0 = this.#plan(st.w ?? forecastWeight(ph0));
       st.day = g.day;
       st.crop *= Math.exp((-Math.LN2 * dt) / (L * CROP_HL));
       st.supply *= Math.exp((-Math.LN2 * dt) / Math.max(3, Y / 8));   // Halbwertszeit rund 1,5 Spielmonate
+      st.w = forecastWeight(this.phase());
+      if (this.s) g.assets.lift(this.s, t0 - this.#plan(st.w));
       // kleine wetterbedingte Schwankung der Prognose in der Wachstumszeit (über die ganze Wachstumszeit rund ±3 %)
       if (growing(this.phase())) st.fc = clamp(st.fc + 0.03 * Math.sqrt(dt / ((GROW1 - GROW0) * L)) * gauss(), -0.12, 0.15);
     });

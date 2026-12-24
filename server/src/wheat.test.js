@@ -134,12 +134,12 @@ test('Rückwirkung begrenzt: Inflation, Konsum-/Brauereiwerte, Landbevölkerung'
   assert.ok(w.landMood() >= -0.08 - 1e-12);
 });
 
-test('Keine Einbahnstraße: über drei Spieljahre mit Ereignissen kehrt der Preis zum Mittel zurück', () => {
+test('Keine Einbahnstraße: über drei Spieljahre mit Ereignissen kehrt die Abweichung vom wandernden Niveau zurück', () => {
   const { g } = newGame();
   const s = g.stocks.get('WEIZ');
   const Y = g.cfg.daysPerYear;
   const v = [];
-  for (let i = 0; i < 3 * Y; i++) { days(g, 1); v.push(val(g)); }
+  for (let i = 0; i < 3 * Y; i++) { days(g, 1); v.push(val(g) / Math.exp(g.assets.level('WEIZ'))); }
   const logs = v.map((x) => Math.log(x / WHEAT_BASE));
   const avg = logs.reduce((a, b) => a + b, 0) / logs.length;
   assert.ok(Math.abs(avg) < 0.25, `mittlere Abweichung ${avg.toFixed(3)}`);

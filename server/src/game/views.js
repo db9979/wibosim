@@ -1,5 +1,6 @@
 // Ansichten für Client und Admin-Menü: Profil, Depot, Marktdaten je Takt (tickers/marketView), Kursverlauf,
 // Unternehmensseite, eingestellte Werte, Termine, Morgenbriefing und Spielerliste. Nur lesen – kein Zustand ändern.
+import { avgScore } from '../riskscore.js';
 import { COMMODS } from '../mktai.js';
 import { PHASE_LABELS, isTradingDate } from '../calendar.js';
 import { SECTORS, MINISTRIES, INDEX_SYMBOLS } from '../world.js';
@@ -85,6 +86,7 @@ export function portfolio(g, acc) {
     locked: !!acc.locked, recalls: acc.recalls ?? [], borrowAccrued: acc.borrowAccrued ?? 0,
     positions, orders, cond, compliance: isMain ? acc.compliance : undefined,
     rank: isMain ? g.prog.rankOf(acc.id) : null, minTradesRanked: g.cfg.minTradesRanked,
+    scoreAvg: isMain ? avgScore(acc.career?.seasons) ?? undefined : undefined,   // mittlere Wertung der letzten Saisons (riskscore.js)
     score: isMain ? g.prog.scoreOf?.(acc.id) ?? null : undefined,   // Wertungsrendite mit Aufschlüsselung (riskscore.js)
     watch: isMain ? acc.watch ?? [] : undefined, alerts: isMain ? acc.alerts ?? [] : undefined,
     derivs: g.derivs.positions(acc), derivValue: m.derivValue ?? 0, tax: g.tax.view(acc),
@@ -363,6 +365,7 @@ function instrument(g, s) {
     budget: s.kind === 'bond' ? { debt: g.gov.budget.debt, deficit: g.gov.budget.deficit, rating: g.gov.budget.rating, riskPremium: g.gov.riskPremium() } : null,
     foreignRate: s.kind === 'fx' ? g.assets.foreignRate : null, rate: g.macro.rate,
     gas: s.symbol === 'GAS' ? g.assets.gasInfo() : null, credit: s.issuer ? g.credit.bondView(s) : null,
+    spot: g.assets.spot(s),   // Erdgas, Weizen: Spotpreis mit planbarem Saisonanteil (gehandelt wird der Terminkontrakt)
     wheat: s.symbol === 'WEIZ' ? g.assets.wheat.info() : null, fixedBond: s.matDay ? g.mktBonds.view(s) : null,   // Team Märkte
     mktDocs: COMMODS.includes(s.symbol) ? g.mktai?.list(['commod'], 1) ?? [] : [],   // Rohstoff- und Energiebericht der Woche (mktai.js)
     etf: s.kind === 'etf' ? g.etfs.detail(s) : null,

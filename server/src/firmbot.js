@@ -25,6 +25,7 @@
 //   preiskampf    Preiskampf, so oft es geht
 //   ausschuetter  bleibt Startup und schüttet 50 % des Quartalsgewinns aus (Vergleich)
 //   hinundher     bleibt Startup, schüttet 50 % aus und schießt jedes erlaubte Quartal das Höchstmaß nach
+//   nurstartup    bleibt Startup, führt sonst wie „ehrlich“ (Vergleich: Anteilswert ohne Börsengang, BALANCING 68)
 //                 (Nachschuss und Ausschüttung im Wechsel als Geldvermehrer?)
 //
 // Tiefe (firmdepth.js, firmbuy.js) – alle Strategien nehmen ein Kaufangebot ab ihrem Mindestaufschlag (askPremium: 10–50 %,
@@ -55,9 +56,9 @@ import { clamp } from './util.js';
 import * as P1 from './firmpaket1.js';   // Paket 1
 
 export const STRATS_B = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby'];
-export const STRATS_C = ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher'];
+export const STRATS_C = ['macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'nurstartup'];
 /** bleiben Startup (Finanzierung vor dem Börsengang) */
-const NO_IPO = new Set(['ausschuetter', 'hinundher']);
+const NO_IPO = new Set(['ausschuetter', 'hinundher', 'nurstartup']);
 export const STRATS_D = ['produktpfleger', 'personaljaeger', 'aufkaeufer'];
 export const STRATS_E = ['budgetbrecher'];
 // Paket 1 (firmpaket1.js): klagt mit jedem begründeten Patent, pflegt Großkunden teuer, weicht in der Telefonkonferenz aus

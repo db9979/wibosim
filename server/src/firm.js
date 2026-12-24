@@ -34,7 +34,7 @@ import { startInstitutional } from './bots.js';
 import { LINK_RE } from './messages.js';
 import { STORY_BRANDS, STORY_REAL } from './story.js';
 import { levelOf as levelOfXp } from './progress.js';
-import { UNL_BY_ID, unlReq } from '../public/js/unlocks.js';
+import { UNL_BY_ID, unlReq, unlReqText, unlMissText } from '../public/js/unlocks.js';
 import { PROFILE } from './ipo.js';
 import * as M from './firmmodel.js';
 import * as G from './firmgov.js';
@@ -62,6 +62,7 @@ import * as SLS from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb (Anfra
 import * as ROL from './firmroles.js';   // Lieferkette Stufe 4: Zuständigkeiten im Gründerteam (registriert sich bei firmsc.js)
 import * as B2B from './firmb2b.js';
 import * as ACC from './firmacc.js';
+import * as MV from './firmvalue.js';
 import * as TXT from './firmtexte.js';   // Paket 4: Firmentexte (Brief, Ausblick, Personal, Krisen, Produktstart, Telefonkonferenz, Rede; ohne Spielwirkung)
 import * as Z from './firmzahl.js';   // eine Zahl je Größe (Anzeige): berichtet, bereinigt, Sondereffekte, Mitarbeitende   // Buchhaltung (docs/FIRMA-BUCHHALTUNG.md): Stufe 1 Schattenbuchhaltung ohne Wirkung   // Lieferkette Stufe 4: Handel zwischen Spielerfirmen, Logistikfirmen als Spediteur
 import { clamp, cleanText, fmt, fmtEps, r2, r4, rnd, uid } from './util.js';
@@ -340,26 +341,38 @@ export class Firms {
     for (const pf of this.list) for (const b of pf.bonds ?? []) if (b.status === 'live') for (const pid of Object.keys(b.holders)) this.bondHolders.add(pid);
   }
 
-  /** Preis je Aktie für den Beteiligungswert: notiert = Kurs ohne Prognose-Aufschlag, sonst Buchwert */
+  /** Preis je Aktie für den Beteiligungswert: notiert = Kurs ohne Prognose-Aufschlag, sonst marktnaher Anteilswert (firmvalue.js) */
   #unitPrice(pf) {
     const s = this.stockOf(pf);
     if (!s) return 0;
     // Prognose-Aufschlag und Ad-hoc-Meldungen des laufenden Quartals herausrechnen (erst die Zahlen zählen) – wie die Rangliste (firmgov.cleanPrice)
     if (pf.status === 'listed') return s.delisted ? 0 : G.cleanPrice(pf, s, markPrice(this.g, s));   // abends: Mitte des Market Makers (offex.js markPrice)
     // Paket 10: eine Wertminderung des Firmenwerts geht über acht Quartalsabschlüsse in den Anteilswert ein (firmacc.softStake)
-    const soft = ACC.softStake(this, pf, s);
-    const eq = soft ? soft.value : s.fund?.bs?.eq ?? 0;
-    return s.shares > 0 ? Math.max(0, eq / s.shares) : 0;
+    // Paket D: marktnaher Wert statt reinem Buchwert (firmvalue.js)
+    return s.shares > 0 ? MV.stakeTotal(this, pf, s) / s.shares : 0;
   }
   /** Paket 10: Anteilswert einer nicht notierten Firma mit verteilter Wertminderung (Anzeige), sonst null */
-  softStake(pf) { const s = this.stockOf(pf); const x = ACC.softStake(this, pf, s); return x ? ACC.softPub(x, s) : null; }
+  softStake(pf) {
+    const s = this.stockOf(pf), x = ACC.softStake(this, pf, s);
+    if (!x) return null;
+    const m = MV.parts(this, pf, s);   // Paket D: Der Buchwert (mit dem verteilten Teil) zählt mit seinem Gewicht im marktnahen Wert
+    return { ...ACC.softPub(x, s), ...(m ? { ps: r2(m.total / s.shares), total: Math.round(m.total), w: m.bookW } : { w: 1 }) };
+  }
+  /** Paket D: alle Zahlen sind geladen – ältere Spielstände auf den marktnahen Anteilswert umstellen, ohne Sprung (persist.js) */
+  valueReady() {
+    this.mvReady = true;
+    let n = 0;
+    for (const pf of this.active()) { const had = pf.mv?.d > 0; try { if (MV.ensure(this, pf, this.sh.get(pf.id)) && !had) n++; } catch (e) { console.warn('[firma/wert]', pf.id, e.message); } }
+    if (n) this.#dirty();
+    return n;
+  }
   /** Paket 10: Hinweis für Depot und Ranglisten – eigener Anteil am noch verteilten Teil in Depot-€ (null ohne) */
   softOf(pid) {
     const pf = this.firmOf(pid), h = pf?.holders[pid];
     if (!pf || !h || pf.status === 'listed') return null;
     const x = this.softStake(pf), s = this.stockOf(pf);
     if (!x || !(s?.shares > 0)) return null;
-    return { ...x, name: pf.name, symbol: pf.symbol, mine: r2((x.add * h.shares) / s.shares / pf.scale) };
+    return { ...x, name: pf.name, symbol: pf.symbol, mine: r2((x.w * x.add * h.shares) / s.shares / pf.scale) };
   }
   /** Beteiligungswert eines Inhabers in € (Spielerkonto) */
   stakeValue(pf, pid) { const h = pf.holders[pid]; return h ? (h.shares * this.#unitPrice(pf)) / pf.scale : 0; }
@@ -393,7 +406,7 @@ export class Firms {
     } else if (p) {
       // Stufen (unlocks.js, Funktion „firm“): gestufte Spieler ab Stufe 8; Bestandsspieler, Opt-out und p.firmEarly frei
       const lk = this.g.unl?.lockOf(p, 'firm');
-      if (lk) why.push(`Gründen ab Stufe ${lk.req.level} (du bist auf Stufe ${lvl})`);
+      if (lk) why.push(lk.miss?.wait ? 'Gründen geht ab dem nächsten Handelstag (höchstens eine neue Funktion je Tag)' : lk.miss?.level ? `Gründen ab Stufe ${lk.req.level} (du bist auf Stufe ${lvl})` : `Gründen ${unlReqText(lk.req)} – ${unlMissText(lk.miss)}`);
     }
     if (p && this.firmOf(p.id)) why.push('Du bist bereits an einer Firma beteiligt – eine Firma je Spieler');
     if (!p?.rival && !LEG.quotaFree(this, p) && this.#seasonUsed() >= (cfg.firmMaxPerSeason ?? 3)) why.push(`In dieser Saison wurden schon ${cfg.firmMaxPerSeason ?? 3} Firmen gegründet – nächste Saison wieder`);
@@ -500,6 +513,8 @@ export class Firms {
     g.log('player', txt);
     this.#note(`${p.name} gründet ${name} (${symbol}) mit ${fmt(capital)} €`, id);
     this.#dirty();
+    this.view(p);                          // richtet Vergütung und laufende Kosten ein (Gewinnniveau)
+    delete pf.mv; MV.ensure(this, pf, s);  // Paket D: danach beginnt der Anteilswert genau bei der Einlage
     return this.view(p);
   }
 
@@ -574,7 +589,7 @@ export class Firms {
     return this.view(p);
   }
 
-  /** Einladung annehmen: Kapital zum Buchwert je Aktie einlegen */
+  /** Einladung annehmen: Kapital zum Anteilswert je Aktie einlegen */
   join(p, firmId, amount) {
     const g = this.g, cfg = this.cfg;
     const pf = this.get(firmId);
@@ -588,18 +603,19 @@ export class Firms {
     if (!(amount >= min)) throw new Error(`Mindestens ${fmt(min)} €`);
     if (amount > max + 1e-6) throw new Error(`Höchstens ${fmt(Math.floor(max))} € (frei verfügbar, höchstens ${cfg.firmMaxCapitalPct ?? 50} % deines Depotwerts und nicht mehr als die Gründereinlage)`);
     const s = this.sh.get(pf.id);
-    // zum Anteilswert je Aktie: Buchwert, nach einer Wertminderung mit dem noch verteilten Teil (Paket 10) – sonst gewänne
-    // der Einsteiger auf Kosten der übrigen Inhaber
-    const bps = Math.max(0.01, this.#unitPrice(pf));
+    // zum Anteilswert je Aktie (firmvalue.js, frisch gerechnet) – sonst gewänne der Einsteiger auf Kosten der übrigen Inhaber
+    const before = MV.stakeTotal(this, pf, s, true);
+    const bps = Math.max(0.01, before / s.shares);
     const real = amount * pf.scale;
     const n = Math.round(real / bps);
-    // neue Aktien zum Buchwert: Eigenkapital und Kasse wachsen, Gewinnkraft wächst mit dem Kapital
-    const k = real / Math.max(1, s.fund.bs.eq);
+    // neue Aktien zum Anteilswert: Eigenkapital und Kasse wachsen, Gewinnkraft wächst mit dem Kapital
+    const k = MV.gainK(this, s, real);
     s.fund.consensus = r4(s.fund.consensus * (1 + k) * (s.shares / (s.shares + n)));
     I.freezeQuarters(s);
     s.shares += n;
     this.g.credit.onCapitalIncrease(s, real);
     I.cashNote(pf, 'kapital', real);
+    MV.settle(this, pf, s, before, real);
     p.cash -= amount;
     g.recordFill({ ts: g.clock.now(), owner: p.id, account: p.id, symbol: pf.symbol, side: 'join', qty: 0, price: 0, fee: 0, realized: 0, kind: 'firm', cash: -amount });
     g.markDirty(p);
@@ -942,6 +958,7 @@ export class Firms {
     const g = this.g;
     if (this.seasonCount.season !== g.season.n) this.seasonCount = { season: g.season.n, n: 0 };
     ACC.ensureAll(this);   // Buchhaltung ab Stufe 1: noch nicht eröffnete Firmen einrichten und eröffnen
+    try { MV.dayNoise(this); } catch (e) { console.warn('[firma/wert]', e.message); }   // Paket D: Schwankung nicht notierter Firmen
     for (const pf of this.active()) {
       if (pf.lockFix) {
         delete pf.lockFix;
@@ -1360,14 +1377,14 @@ export class Firms {
   dissolve(p, { confirm = false } = {}) {
     const pf = this.#mine(p, { founder: true });
     if (pf.status !== 'startup') throw new Error(pf.status === 'ipo' ? 'Während der Zeichnung nicht möglich' : 'Nach dem Börsengang geht das nur über den Rückzug von der Börse');
-    if (!confirm) throw new Error('Bitte bestätigen: Die Firma wird aufgelöst, alle Inhaber erhalten den Buchwert abzüglich 5 % Abwicklungskosten');
+    if (!confirm) throw new Error('Bitte bestätigen: Die Firma wird aufgelöst, alle Inhaber erhalten den Auflösungswert (den kleineren aus Buchwert und Anteilswert) abzüglich 5 % Abwicklungskosten');
     this.#close(pf, 'aufgeloest');
     return this.view(p);
   }
 
   /**
    * Firma beenden. reason: aufgeloest | insolvenz | delisted | admin | uebernahme | fusion | rueckzug | neustart.
-   * opts.pay: Auszahlung je Spieler (€) – sonst: vor dem Börsengang Buchwert (aufgelöst/Spielleitung abzüglich Kosten),
+   * opts.pay: Auszahlung je Spieler (€) – sonst: vor dem Börsengang Auflösungswert (aufgelöst/Spielleitung abzüglich Kosten),
    * nach dem Börsengang Abfindungspreis der Börse (s.delisted.price) bzw. nichts bei Insolvenz.
    */
   #close(pf, reason, opts = {}) {
@@ -1387,7 +1404,7 @@ export class Firms {
       else {
         const val = listed
           ? (h.shares * (s?.delisted?.price ?? s?.last ?? 0)) / pf.scale
-          : (h.shares * Math.max(0, (s?.fund?.bs?.eq ?? 0) / Math.max(1, s?.shares ?? 1))) / pf.scale;
+          : (h.shares * (MV.closeTotal(this, pf, s) / Math.max(1, s?.shares ?? 1))) / pf.scale;
         pay = val * payK;
       }
       pay = Math.round(Math.max(0, pay) * 100) / 100;
@@ -1752,6 +1769,13 @@ export class Firms {
     return out;
   }
 
+  /** Paket D: Anteilswert einer nicht notierten Firma für die Anzeige (€ der Firma; close: eigene Auszahlung beim Auflösen in Depot-€) */
+  #sharePub(pf, s, h) {
+    const m = s?.fund ? MV.parts(this, pf, s) : null;
+    const close = s?.fund && h ? r2(((h.shares * MV.closeTotal(this, pf, s)) / s.shares / pf.scale) * (1 - DISSOLVE_COST)) : null;
+    return { ps: r2(this.#unitPrice(pf)), close, ...(m ? { book: Math.round(m.book), market: Math.round(m.market), total: Math.round(m.total), w: m.bookW } : {}) };
+  }
+
   #detail(pf, p) {
     const g = this.g;
     const s = this.stockOf(pf);
@@ -1777,7 +1801,7 @@ export class Firms {
       status: pf.status, isFounder: pf.owner === p.id, founder: pf.ownerName, scale: pf.scale, foundedDay: pf.foundedDay, foundedAt: pf.foundedAt ?? null, founded: pf.founded,
       holders: Object.entries(pf.holders).map(([pid, h]) => ({ name: h.name, role: ROLE[h.role], shares: h.shares, pct: s ? h.shares / s.shares : 0, paid: h.paid ?? 0, value: this.stakeValue(pf, pid), me: pid === p.id })),
       invites: pf.invites.map((x) => ({ name: x.name, day: x.day })),
-      mine: me ? { shares: me.shares, paid: me.paid ?? 0, value: this.stakeValue(pf, p.id), base: me.baseSeason === g.season.n ? me.base ?? 0 : 0, divs: me.divs ?? 0, role: ROLE[me.role], soft: listed ? null : this.softStake(pf) } : null,
+      mine: me ? { shares: me.shares, paid: me.paid ?? 0, value: this.stakeValue(pf, p.id), base: me.baseSeason === g.season.n ? me.base ?? 0 : 0, divs: me.divs ?? 0, role: ROLE[me.role], soft: listed ? null : this.softStake(pf), ...(listed ? {} : { share: this.#sharePub(pf, s, me) }) } : null,
       levers: pf.levers, expanded: pf.expanded, neighbors: M.neighbors(pf.sector),
       // Anzeigenamen der Nachbarbranchen (Auswahl „Expansion“) – Branchen ohne Gründungsprofil fehlen im Katalog
       sectorNames: Object.fromEntries([...M.neighbors(pf.sector), pf.expanded].filter(Boolean).map((k) => [k, SECTORS[k]?.name ?? k])),

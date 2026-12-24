@@ -89,7 +89,7 @@ function invitesHtml(v) {
     <form class="inline-form firm-join" data-id="${esc(i.id)}"><label for="fj-${esc(i.id)}">Einlage in Depot-€</label>
       <input id="fj-${esc(i.id)}" type="number" min="${v.rules.minJoin}" step="500" value="${v.rules.minJoin}" required>
       <button type="submit" class="btn buy">Einsteigen</button><button type="button" class="btn ghost" data-act="firmDecline" data-id="${esc(i.id)}">Ablehnen</button></form>
-    <p class="muted small">Mindestens ${dep(v.rules.minJoin)}, höchstens ${dep(Math.min(v.maxCapital, i.founderPaid ?? Infinity))} (frei verfügbar, höchstens ${int(v.rules.maxCapitalPct)} % deines Depotwerts, nicht mehr als die Gründereinlage). Du steigst zum Buchwert je Aktie ein (kurz nach einer Wertminderung des Firmenwerts zum Anteilswert je Aktie); in der Firma zählt jeder Depot-€ ${int(v.rules.scale)}-fach.</p>
+    <p class="muted small">Mindestens ${dep(v.rules.minJoin)}, höchstens ${dep(Math.min(v.maxCapital, i.founderPaid ?? Infinity))} (frei verfügbar, höchstens ${int(v.rules.maxCapitalPct)} % deines Depotwerts, nicht mehr als die Gründereinlage). Du steigst zum Anteilswert je Aktie ein; in der Firma zählt jeder Depot-€ ${int(v.rules.scale)}-fach.</p>
   </div></section>`).join('');
 }
 
@@ -215,7 +215,7 @@ function kpisHtml(f) {
   return `<section class="fm-head" id="firmKpis" aria-label="Firma auf einen Blick">${next}
     <div class="fm-kpis">
       ${kpi('Dein Beteiligungswert', nb(dep(f.mine?.value)), nb([myPct(f) != null ? `Anteil ${pct1(myPct(f))}` : '', `Einlage ${dep(f.mine?.paid)}`].filter(Boolean).join(' · ')))}
-      ${listed ? kpi('Kurs', `${num(li.last)} €`, `Ausgabe ${num(li.ipoPrice)} € · Börsenwert ${mio(li.mcap)}`) : kpi('Buchwert je Aktie', `${num(f.valuation?.bps)} €`, `innerer Wert ${num(f.valuation?.fv)} €${f.mine?.soft ? ` · Anteilswert ${num(f.mine.soft.ps)} €` : ''}`)}
+      ${listed ? kpi('Kurs', `${num(li.last)} €`, `Ausgabe ${num(li.ipoPrice)} € · Börsenwert ${mio(li.mcap)}`) : kpi('Anteilswert je Aktie', `${num(f.mine?.share?.ps ?? f.valuation?.bps)} €`, `Buchwert ${num(f.valuation?.bps)} € · innerer Wert ${num(f.valuation?.fv)} €`)}
       ${kpi(`${LBL.rep}${a ? ` ${a.label}` : ''}`, a ? mio(a.profit) : '–', a ? [b ? trend(a.profit, b.profit) : '', `bereinigt ${mio(a.op)}`].filter(Boolean).join(' · ') : 'nach Steuern, mit Sondereffekten')}
       ${kpi(LBL.rev, a?.revenue != null ? `${num(a.revenue, 1)} Mio. €` : '–', rev)}
       ${kpi('Kasse', mio(f.balance?.cash), [cash?.since != null ? trend(cash.now, cash.since) : '', liqLine(f)].filter(Boolean).join(' · '))}
@@ -545,20 +545,21 @@ function profileHtml(f) {
     </tbody></table></div>
     <p class="muted small">Maßstab 1 : ${int(f.scale ?? 1)}: Firmenbeträge stehen in €, Beteiligungen im Depot in Depot-€ – 1 Depot-€ entspricht ${mio(f.scale ?? 1)} in der Firma.</p>
     ${f.isFounder && f.status === 'startup' ? `<form class="inline-form" id="firmInviteForm"><label class="sr" for="fiName">Mitgründer einladen</label><input id="fiName" placeholder="Freund oder Clan-Mitglied einladen" autocomplete="off" minlength="3" maxlength="20"><button type="submit" class="btn">Einladen</button></form>
-      ${f.invites.length ? `<p class="small muted">Offene Einladungen: ${f.invites.map((i) => esc(i.name)).join(', ')}</p>` : ''}<p class="muted small">Mitgründer steigen vor dem Börsengang zum Buchwert je Aktie ein${f.mine?.soft ? ' (nach der Wertminderung zum Anteilswert je Aktie)' : ''} und unterliegen denselben Insiderregeln.</p>` : ''}
-    <p class="muted small">Maßstab 1 : ${int(f.scale)} – Beteiligungswert = deine Aktien × ${listed ? 'Kurs (ohne Prognose-Aufschlag)' : f.mine?.soft ? `Anteilswert je Aktie (${num(f.mine.soft.ps)} €, Buchwert ${num(f.mine.soft.bps)} €)` : 'Buchwert je Aktie'} ÷ ${int(f.scale)}.${listed ? ` Haltefrist bis ${esc(dayLbl(f.listedInfo.lockUntil, { year: false }))}.` : ''}</p>
+      ${f.invites.length ? `<p class="small muted">Offene Einladungen: ${f.invites.map((i) => esc(i.name)).join(', ')}</p>` : ''}<p class="muted small">Mitgründer steigen vor dem Börsengang zum Anteilswert je Aktie ein und unterliegen denselben Insiderregeln.</p>` : ''}
+    <p class="muted small">Maßstab 1 : ${int(f.scale)} – Beteiligungswert = deine Aktien × ${listed ? 'Kurs (ohne Prognose-Aufschlag)' : `Anteilswert je Aktie (${num(f.mine?.share?.ps ?? f.valuation?.bps)} €)`} ÷ ${int(f.scale)}.${listed ? ` Haltefrist bis ${esc(dayLbl(f.listedInfo.lockUntil, { year: false }))}.` : ''}</p>
+    ${!listed && f.mine?.share?.w ? `<p class="muted small" id="firmShareNote">Der Anteilswert folgt zu ${int((1 - f.mine.share.w) * 100)} % dem geschätzten Marktwert (Gewinne, Zinsen, Branche, Kursschwankung vergleichbarer Aktien) und zu ${int(f.mine.share.w * 100)} % dem Buchwert. Er kann also auch fallen.</p>` : ''}
     ${!listed && f.mine?.soft ? `<p class="muted small" id="firmSoftNote">${esc(softNote(f.mine.soft))}</p>` : ''}`);
 }
 
-/** Beteiligungswert zum Buchwert (Auflösung): nach einer Wertminderung ohne den noch verteilten Teil (Paket 10) */
-const bookStake = (f) => { const v = f?.mine?.value ?? 0, x = f?.mine?.soft; return x && x.value > 0 ? (v * x.book) / x.value : v; };
+/** Auszahlung beim Auflösen: der kleinere aus Buchwert und Anteilswert abzüglich 5 % (Server: firmvalue.closeTotal) */
+const closePay = (f) => f?.mine?.share?.close ?? 0;
 /** Gefahrenzone: Auflösen (Startup) bzw. Rückzug von der Börse – getrennt von allem anderen */
 function dangerHtml(f) {
   if (!f.isFounder || f.ended) return '';
   const w = f.gov?.withdraw;
   if (f.status === 'startup') {
-    const back = bookStake(f) * 0.95;
-    return card('firmDanger', 'Gefahrenzone', `<p class="small">Firma auflösen: Alle Inhaber erhalten den Buchwert ihrer Anteile abzüglich 5 % Abwicklungskosten (für dich etwa ${dep(back)}${f.mine?.soft ? ', ohne den noch verteilten Teil der Wertminderung' : ''}). Kürzel und Logo werden frei. Das lässt sich nicht rückgängig machen.</p>
+    const back = closePay(f);
+    return card('firmDanger', 'Gefahrenzone', `<p class="small">Firma auflösen: Alle Inhaber erhalten den Buchwert ihrer Anteile, höchstens aber den Anteilswert, abzüglich 5 % Abwicklungskosten (für dich etwa ${dep(back)}). Kürzel und Logo werden frei. Das lässt sich nicht rückgängig machen.</p>
       <div class="row-actions"><button type="button" class="btn sell" data-act="firmDissolve">Firma auflösen …</button></div>`, { cls: 'firm-danger' });
   }
   if (f.status === 'listed' && w) {
@@ -892,7 +893,7 @@ const CLICK = {
   },
   firmDissolve: async () => {
     const f = S.firmView?.firm;
-    if (await ask({ title: 'Firma auflösen?', text: `Alle Inhaber erhalten den Buchwert ihrer Anteile abzüglich 5 % Abwicklungskosten – für dich etwa ${dep(bookStake(f) * 0.95)}. Kürzel und Logo werden frei.`, ok: 'Endgültig auflösen', cancel: 'Firma behalten', danger: true, typed: 'AUFLÖSEN' })) run('firmDissolve', { confirm: true }, 'Firma aufgelöst – die Auszahlung liegt im Depot.');
+    if (await ask({ title: 'Firma auflösen?', text: `Alle Inhaber erhalten den Buchwert ihrer Anteile, höchstens aber den Anteilswert, abzüglich 5 % Abwicklungskosten – für dich etwa ${dep(closePay(f))}. Kürzel und Logo werden frei.`, ok: 'Endgültig auflösen', cancel: 'Firma behalten', danger: true, typed: 'AUFLÖSEN' })) run('firmDissolve', { confirm: true }, 'Firma aufgelöst – die Auszahlung liegt im Depot.');
   },
 };
 const SUBMIT = {

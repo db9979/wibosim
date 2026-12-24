@@ -300,9 +300,10 @@ registerDiagnose('npcKonferenzInsider', (c) => ({
   telefonkonferenz: safe(() => c.g.npcCall.diag(), null),
   directorsDealings: safe(() => c.g.npcDeals.diag(), null),
   leerverkaeufer: safe(() => c.g.npcShort.diag(), null),
+  zahlungsschwierigkeiten: safe(() => c.g.distress.diag(), null),
 }), {
   label: "Unternehmen: Telefonkonferenz mit Spielerfragen, Directors' Dealings, Leerverkäufer-Studien",
-  covers: ['meta:npcCall', 'modul:npcCall', 'meta:npcDeals', 'modul:npcDeals', 'meta:npcShort', 'modul:npcShort'],
+  covers: ['meta:npcCall', 'modul:npcCall', 'meta:npcDeals', 'modul:npcDeals', 'meta:npcShort', 'modul:npcShort', 'meta:npcDistress', 'modul:distress'],
 });
 
 // ================================================================ Geldströme
@@ -453,7 +454,7 @@ registerDiagnose('spieler', (c) => {
       schwankungsabzug: dist(traders.map((r) => r.wertung?.abzug).filter((x) => x !== null && x !== undefined)),
     },
     // Wertungsrendite: ab welcher Saison sie Rang, Liga und Karriere bestimmt (progress.js riskFrom) und Parameter
-    wertungsregel: safe(() => ({ abSaison: g.prog.riskFrom ?? null, aktiv: g.prog.riskOn(), faktor: g.cfg.scoreRiskK, freiProTag: g.cfg.scoreFreeVol }), null),
+    wertungsregel: safe(() => ({ abSaison: g.prog.riskFrom ?? null, aktiv: g.prog.riskOn(), faktor: g.prog.riskNow().k, freiProTag: g.prog.riskNow().freeDaily * 100, neuerAbzugAb: g.prog.risk2From ?? null }), null),
     ligen: tiers,
     erfolge: { quote: Object.fromEntries(Object.keys(ACHIEVEMENTS).map((k) => [k, rows.length ? rd((achCount[k] ?? 0) / rows.length, 3) : 0])) },
     battles: safe(() => ({ laufend: g.bat.list.filter((b) => b.status === 'running').length, gesamt: g.bat.list.length }), null),
