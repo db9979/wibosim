@@ -11,6 +11,7 @@ import { textWidth, fit, wrap } from './fontmetrics.js';
 import { effSize, effWeight, crispText, SMALL, withFont, fontKey, minFont } from './textstyle.js';
 import { indication, indexIndication, preMarket, dayBase, afterView } from '../offex.js';
 import { INDEX_SYMBOLS } from '../world.js';
+import { stakeTotal } from '../firmvalue.js';
 import { noteState } from './notes.js';
 import { catOf } from '../../public/js/notifycore.js';
 import { liveModel, LIVE_PAGE_IDS, LIVE_RIGHT, LIVE_BODY, qrLink, qrBlock, viewPrefs, badge } from './livepages.js';
@@ -161,11 +162,33 @@ function heldSet(g, p) {
   if (firm?.symbol) held.add(firm.symbol);
   return held;
 }
-/** Schlagzeilen nach Wichtigkeit: Ad-hoc zu eigenen Werten, eigene Werte, Ad-hoc, Rest (sonst neueste zuerst) */
-function rankNews(items, held, tz, k) {
+/** Zahlungsschwierigkeiten einer Firma (npcdistress.js): bei eigenen Werten immer zuerst */
+const isDistress = (n) => /^distress-\d/.test(String(n.id ?? ''));
+/** Mehrere Eigengeschäfte von Vorständen (Directors' Dealings, npcdeals.js) zu einer Schlagzeile bündeln, je Kürzel einmal */
+function foldDealings(items, held) {
+  const dd = items.filter((n) => /^Directors' Dealings:/.test(n.title) && n.symbol);
+  if (dd.length < 2) return items;
+  const syms = new Map();
+  for (const n of dd) {
+    const e = syms.get(n.symbol) ?? { buy: false, sell: false, held: held.has(n.symbol) };
+    if (/ kauft /.test(n.title)) e.buy = true; else e.sell = true;
+    syms.set(n.symbol, e);
+  }
+  const list = [...syms].sort((a, b) => b[1].held - a[1].held);
+  const names = (f) => { const x = list.filter(([, e]) => f(e)).map(([s]) => s); return x.length > 4 ? `${x.slice(0, 3).join(', ')} und ${x.length - 3} weitere` : x.join(', '); };
+  const buy = names((e) => e.buy), sell = names((e) => e.sell);
+  const one = { ...dd[0], symbol: list[0][0], affected: [], title: `Vorstände handeln eigene Aktien: ${[buy ? `Käufe bei ${buy}` : '', sell ? `Verkäufe bei ${sell}` : ''].filter(Boolean).join(', ')}` };
+  const rest = items.filter((n) => !dd.includes(n));
+  rest.splice(items.indexOf(dd[0]), 0, one);
+  return rest;
+}
+/** Schlagzeilen nach Wichtigkeit: Zahlungsschwierigkeiten eigener Werte, Ad-hoc zu eigenen Werten, eigene Werte, Ad-hoc, Rest (sonst neueste zuerst) */
+function rankNews(items0, held, tz, k) {
+  const items = foldDealings(items0, held);
   const mine = (n) => (n.symbol && held.has(n.symbol)) || (n.affected ?? []).some((s) => held.has(s));
   const adhoc = (n) => /Ad-hoc/i.test(String(n.source ?? ''));
-  const score = (n) => (adhoc(n) && mine(n) ? 3 : mine(n) ? 2 : adhoc(n) ? 1 : 0);
+  const over = new Set(items.filter((n) => /^distress-ok-/.test(String(n.id ?? ''))).map((n) => n.symbol));   // schon gerettet
+  const score = (n) => (isDistress(n) && mine(n) && !over.has(n.symbol) ? 4 : adhoc(n) && mine(n) ? 3 : mine(n) ? 2 : adhoc(n) ? 1 : 0);
   return items.map((n, i) => ({ n, i })).sort((a, b) => score(b.n) - score(a.n) || a.i - b.i).slice(0, k).map(({ n }) => {
     const tags = [hm(n.ts, tz)];
     if (adhoc(n)) tags.push('Ad-hoc');
@@ -218,7 +241,7 @@ function firmModel(g, p) {
     let rating = null;
     try { rating = f?.cr ? g.credit?.ratingOf?.(pf.symbol) ?? null : null; } catch { rating = null; }
     let val = null;
-    if (!listed) { try { val = g.firm.valuation(pf)?.value ?? g.firm.valuation(pf)?.total ?? null; } catch { val = null; } }
+    if (!listed && s) { try { val = stakeTotal(g.firm, pf, s); } catch { val = null; } }   // wie im Depot (firmvalue.js)
     out.firm = {
       name: pf.name, symbol: pf.symbol, status: STATUS_LBL[pf.status] ?? pf.status, rating: rating ?? (f?.cr ? '–' : null), rank, of, gap: Number.isFinite(gap) ? Math.round(gap * 10) / 10 : null,
       price: listed && s ? s.last : null, priceCh: listed && s ? Math.round((s.last / s.prevClose - 1) * 1000) / 10 : null, valuation: Number.isFinite(val) ? Math.round(val) : null,
@@ -655,7 +678,6 @@ const KEY_GUIDE = [
   { h: 'Wenn das Gerät wach ist', rows: [
     [['Weiter / Zurück'], 'Seite vor bzw. zurück; auf Kurse, Nachrichten & Co. Eintrag für Eintrag'],
     [['Weiter / Zurück 1 s'], 'gleich die nächste Seite statt des nächsten Eintrags'],
-    [['Weiter 3 s'], 'Meldung im Band als erledigt markieren'],
     [['Zurück 5 s'], 'Selbsttest (Bericht im Spiel unter Gerät)'],
     [['Einschaltknopf 1 s'], 'alle Seiten sofort neu laden'],
     [['Einschaltknopf 3 s'], 'ausschalten'],
@@ -838,7 +860,7 @@ function svgFirma(d) {
     // Kacheln
     const tw = (CW - 20) / 3;
     const tiles = [
-      f.price !== null ? { k: 'Aktie', v: `${num(f.price, 2)} €`, s: pct(f.priceCh, 1), d: f.priceCh } : { k: 'Bewertung', v: f.valuation !== null ? mio(f.valuation) : '–', s: 'vor Börsengang', d: 0 },
+      f.price !== null ? { k: 'Aktie', v: `${num(f.price, 2)} €`, s: pct(f.priceCh, 1), d: f.priceCh } : { k: 'Firmenwert', v: f.valuation !== null ? mio(f.valuation) : '–', s: 'vor Börsengang', d: 0 },
       { k: 'Umsatz Q', v: f.revenue !== null ? mio(f.revenue) : '–', s: f.revCh !== null ? `${sgn(f.revCh, 0)} %` : 'ohne Bericht', d: f.revCh ?? 0 },
       { k: 'Vertrauen', v: f.trust !== null ? `${f.trust}/100` : '–', s: f.misses ? `${f.misses}× verfehlt` : 'stabil', d: 0 },
     ];
@@ -1063,7 +1085,7 @@ function svgBriefing(d, B = 724) {
   const more = (d.more ?? 0) + d.rows.length - rows.length;
   if (d.tip) { y += 6; o.push(Ln(PX, y, RX, y, D, 1)); y += 4 + tipSvg(o, d.tip, y + 4); }
   // Werte
-  y += 10;
+  y += d.tip ? 20 : 10;
   o.push(T(PX, y, d.live ? 'Deine Werte heute' : 'Deine Werte vorbörslich', { size: 17, w: 600, c: D }));
   if (more > 0) o.push(T(RX, y, `+${more} weitere`, { size: 15, c: D, a: 'end' }));
   y += 8;
@@ -1086,7 +1108,7 @@ function svgBriefing(d, B = 724) {
     y += 46 + lines.length * lh(20, 25) + 2;
   } else { o.push(T(PX, y + 26, 'Keine neuen Meldungen.', { size: 18, c: D })); y += 40; }
   // Termine
-  if (y < 660) {
+  if (y + 60 <= B) {   // nur mit Platz für mindestens eine Zeile unter der Überschrift
     o.push(Ln(PX, y, RX, y, D, 1));
     y += 28;
     o.push(T(PX, y, `Termine ${d.day}`, { size: 17, w: 600, c: D }));

@@ -667,8 +667,8 @@ function drawFreunde(d, b, land = false) {
   const wb = cols[0];
   kicker(o, wb, y, 'Clan-Pinnwand', d.wall ? `${d.wall.tag ? `[${d.wall.tag}] ` : ''}${d.wall.name}` : '');
   y += 10;
-  if (!d.wall) { o.push(T(wb.x0, y + 26, 'Kein Clan – im Spiel unter Clans beitreten.', { size: 18, w: 600 })); y += 40; }
-  else if (!d.wall.posts.length) { o.push(T(wb.x0, y + 26, 'Noch keine Beiträge auf der Pinnwand.', { size: 18, w: 600 })); y += 40; }
+  if (!d.wall) { o.push(T(wb.x0, y + 26, fit(land ? 'Noch in keinem Clan.' : 'Kein Clan – im Spiel unter Clans beitreten.', 18, wb.x1 - wb.x0, { weight: 600 }), { size: 18, w: 600 })); y += 40; }
+  else if (!d.wall.posts.length) { o.push(T(wb.x0, y + 26, fit(land ? 'Noch keine Beiträge.' : 'Noch keine Beiträge auf der Pinnwand.', 18, wb.x1 - wb.x0, { weight: 600 }), { size: 18, w: 600 })); y += 40; }
   else {
     for (const it of d.wall.posts.slice(0, big ? 2 : WALL_ROWS)) {
       const ny = entry(o, { ...wb, bottom: land ? b.bottom : Math.min(b.bottom - 120, b.bottom) }, y, it, { lines: 2 });
@@ -789,10 +789,16 @@ function ownExample(g, p, term) {
         ? `Deine Leerverkäufe binden Sicherheiten; die Auslastung liegt bei etwa ${num((m.usage ?? 0) * 100, 0)} %. Ab 100 % droht ein Margin Call.`
         : `Du bist bei ${name(sh[0].s)} mit ${num(-sh[0].qty, 0)} Aktien leerverkauft: Fällt der Kurs, verdienst du daran.`;
     }
-    case 'Rendite': case 'Wertungsrendite': {
+    case 'Rendite': {
+      // im Glossar ist die Rendite die Verzinsung einer Anleihe – eigene Anleihe zuerst, sonst irgendeine gelistete
+      const held = longs.find((x) => x.s.kind === 'bond')?.s, b = held ?? g.listed().find((s) => s.kind === 'bond');
+      const y = b ? safe(() => g.assets.info(b).yield, null) : null;
+      return Number.isFinite(y) ? `${held ? 'Deine Anleihe' : 'Beispiel:'} ${name(b)} bringt beim Kurs von ${de(b.last)} gerade etwa ${de(y, 1)} % im Jahr, wenn man sie bis zur Fälligkeit hält.` : null;
+    }
+    case 'Wertungsrendite': {
       if (!(eq > 0)) return null;
       const ret = (eq / (Number(g.cfg.startCash) || 100_000) - 1) * 100;
-      return term === 'Rendite' ? `Seit Saisonstart liegt dein Depot bei ${pct(ret, 1)}.` : `Deine Rendite seit Saisonstart: ${pct(ret, 1)}. Die Wertung zieht davon einen Abzug für starke Schwankungen ab.`;
+      return `Deine Rendite seit Saisonstart: ${pct(ret, 1)}. Die Wertung zieht davon einen Abzug für starke Schwankungen ab.`;
     }
     case 'Rating': {
       const x = stocks.map((y) => ({ y, r: safe(() => g.credit?.ratingOf?.(y.s.symbol), null) })).find((z) => z.r);

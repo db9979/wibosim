@@ -65,7 +65,7 @@ function depotBody(d, y0) {
   // Spalten (rechtsbündig); Groß/Sehr groß ohne Einstand und Anteil
   const cols = big
     ? [['STÜCK', 280], ['KURS', 460], ['G/V €', 620], ['G/V %', LRX]]
-    : [['STÜCK', 225], ['EINSTAND', 340], ['KURS', 462], ['ANTEIL', 545], ['G/V €', 648], ['G/V %', LRX]];
+    : [['STÜCK', 215], ['EINSTAND', 325], ['KURS', 445], ['ANTEIL', 524], ['G/V €', 634], ['G/V %', LRX]];
   y += 24;
   o.push(T(LX, y, 'WERT', { size: 17, w: 700, ls: 0.4 }));
   for (const [h, x] of cols) o.push(T(x, y, h, { size: 17, w: 700, ls: 0.4, a: 'end' }));
@@ -101,14 +101,14 @@ function watchBody(d, y0) {
   y += 32;
   const fs = big ? (minFont() >= 24 ? 28 : 24) : 22;
   const rowH = fs + 30;
-  const SX = big ? 210 : 360, SW = 130;   // Tagesverlauf
+  const SX = big ? 210 : 400, SW = big ? 130 : 110;   // Tagesverlauf
   const shade = shadeOf(d, null);
   for (const [i, it] of d.items.entries()) {
     if (y + rowH > BODY_BOTTOM) break;
     o.push(Ln(LX, y, LRX, y, i ? L : D, i ? 1.5 : 2));
     const b = y + rowH / 2 + fs * 0.36;
     o.push(T(LX, b, it.sym, { size: fs + 2, w: 700 }));
-    if (!big) o.push(T(LX + 110, b, fit(it.name, 19, SX - LX - 124), { size: 19 }));
+    if (!big) o.push(T(LX + 110, b, fit(it.name, 19, SX - LX - 124 - (it.held ? outlineBadge(0, 0, it.held).w + 8 : 0)), { size: 19 }));
     if (it.line?.length >= 2) {
       const vals = it.ref !== null ? [...it.line, it.ref] : it.line;
       let lo = Math.min(...vals), hi = Math.max(...vals);

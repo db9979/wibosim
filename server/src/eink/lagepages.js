@@ -16,6 +16,7 @@ import { moodWord, trendWord } from '../popvoice.js';
 import { dayChangePct } from '../offex.js';
 import { K, D, L, WH, PX, RX, CW, num, pct, flat, wd, hm, sgn, T, R, Ln, delta, lh } from './pages.js';
 import { minFont } from './textstyle.js';
+import { firstFit } from './livepages.js';
 
 const r1 = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
 const r2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
@@ -85,8 +86,7 @@ function svgPolitik(d, B) {
   } else o.push(T(PX + 16, y + 40, 'Keine Regierung im Amt', { size: 21, w: 700, c: WH }));
   y += 64 + 26;
   // Umfrage
-  o.push(T(PX, y, d.polls.label.toUpperCase(), { size: 13, w: 700, c: D, ls: 1 }));
-  o.push(T(RX, y, 'Regierung schwarz', { size: 13, c: D, a: 'end' }));
+  o.push(T(PX, y, firstFit([d.polls.label, d.polls.label.replace(/^Umfrage (?=.{12})/, '')].map((t) => t.toUpperCase()), 13, CW - d.polls.label.length, 700), { size: 13, w: 700, c: D, ls: 1 }));
   y += 8;
   const SW = 64, VW = 78, BX = PX + SW, BW = CW - SW - VW;
   const max = Math.max(30, ...d.polls.rows.map((r) => r.pct));
@@ -102,7 +102,11 @@ function svgPolitik(d, B) {
   if (d.polls.rows.length) {
     const tx = BX + (d.polls.threshold / max) * BW;
     o.push(Ln(tx, y - rowH * d.polls.rows.length, tx, y - 2, D, 1.5, '3 3'));
-    o.push(T(Math.min(tx + 4, RX - textWidth(`${num(d.polls.threshold, 0)}-%-Hürde`, 17, { weight: 600 })), y + 16, `${num(d.polls.threshold, 0)}-%-Hürde`, { size: 17, w: 600 }));
+    const ht = `${num(d.polls.threshold, 0)}-%-Hürde`, hw = textWidth(ht, 17, { weight: 600 }), hx = Math.min(tx + 4, RX - hw);
+    o.push(T(hx, y + 16, ht, { size: 17, w: 600 }));
+    // Lesehilfe zu den Balken rechts daneben, wenn sie passt
+    const key = ['schwarz: Regierungsparteien', 'schwarz: Regierung'].find((t) => hx + hw + 16 + textWidth(t, 14) <= RX);
+    if (key) o.push(T(RX, y + 16, key, { size: 14, c: D, a: 'end' }));
     y += 20;
   }
   // Termine
@@ -128,12 +132,13 @@ function svgPolitik(d, B) {
     if (d.mood.climate !== null) o.push(T(RX, y, `Konsumklima ${d.mood.climate}`, { size: 13, w: 600, c: D, a: 'end' }));
     y += 4;
     // je Gruppe: Name, Wert, Stimmungswort; die Richtung nur, wenn sie sich bewegt („kaum verändert“ entfällt)
+    const mx = RX - 12 - Math.ceil(Math.max(0, ...d.mood.groups.map((gr) => delta(0, 0, gr.dir, gr.word, 17, { w: gr.dir ? 700 : 600 }).w)));
     for (const gr of d.mood.groups) {
       if (y + 26 > B) break;
-      o.push(T(PX, y + 21, fit(gr.name, 17, 210, { weight: 600 }), { size: 17, w: 600 }));
-      o.push(T(PX + 250, y + 21, String(gr.mood), { size: 17, w: 700, a: 'end' }));
-      const word = gr.dir ? `${gr.word} · ${gr.trend}` : gr.word;
-      o.push(T(PX + 262, y + 21, fit(word, 17, CW - 262, { weight: gr.dir ? 700 : 600 }), { size: 17, w: gr.dir ? 700 : 600 }));
+      // Spalten nach dem längsten Stimmungswort; ein Dreieck zeigt, wohin es sich bewegt
+      o.push(T(PX, y + 21, fit(gr.name, 17, mx - PX - 44, { weight: 600 }), { size: 17, w: 600 }));
+      o.push(T(mx, y + 21, String(gr.mood), { size: 17, w: 700, a: 'end' }));
+      o.push(delta(mx + 12, y + 21, gr.dir, gr.word, 17, { w: gr.dir ? 700 : 600 }).svg);
       y += 25;
     }
   }
@@ -215,16 +220,16 @@ function svgKonjunktur(d, B) {
   o.push(R(PX, y, CW, 96, { fill: K, r: 10 }));
   o.push(T(PX + 16, y + 24, 'LEITZINS', { size: 13, w: 700, c: L, ls: 1.2 }));
   o.push(T(PX + 16, y + 74, `${num(d.cb.rate, 2)} %`, { size: 44, w: 700, c: WH, fam: 'Inter Display' }));
-  const cx = PX + 220;
-  o.push(T(cx, y + 26, fit(d.cb.last ? `Zuletzt ${d.cb.last.text} (${d.cb.last.when})` : 'Noch keine Entscheidung', 15, RX - 14 - cx, { weight: 600 }), { size: 15, w: 600, c: WH }));
-  o.push(T(cx, y + 52, fit(d.cb.next ? `Nächste ${d.cb.next}` : 'Nächste Sitzung offen', 15, RX - 14 - cx), { size: 15, c: WH }));
-  if (d.cb.expect) o.push(T(cx, y + 76, fit(d.cb.expect, 15, RX - 14 - cx), { size: 15, c: L }));
+  const cx = PX + 16 + Math.ceil(textWidth(`${num(d.cb.rate, 2)} %`, 44, { weight: 700, family: 'Inter Display' })) + 20;
+  o.push(T(cx, y + 26, firstFit(d.cb.last ? [`Zuletzt ${d.cb.last.text} (${d.cb.last.when})`, `Zuletzt ${d.cb.last.text}`, d.cb.last.text] : ['Noch keine Entscheidung', 'noch offen'], 15, RX - 14 - cx), { size: 15, w: 600, c: WH }));
+  o.push(T(cx, y + 52, firstFit(d.cb.next ? [`Nächste ${d.cb.next}`, d.cb.next] : ['Nächste Sitzung offen', 'Termin offen'], 15, RX - 14 - cx, 400), { size: 15, c: WH }));
+  if (d.cb.expect) o.push(T(cx, y + 76, firstFit([d.cb.expect, d.cb.expect.replace('Markt erwartet ', 'Erwartet: '), 'Erwartet: ±0 Bp.'], 15, RX - 14 - cx, 400), { size: 15, c: L }));
   y += 96 + 12;
   // Kacheln: Inflation, Wachstum, Arbeitslosigkeit
   const tiles = [
     { k: 'Inflation', v: Number.isFinite(d.macro.infl) ? `${num(d.macro.infl, 1)} %` : '–', s: Number.isFinite(d.macro.target) ? `Ziel ${num(d.macro.target, 1)} %` : '' },
     { k: 'Wachstum', v: Number.isFinite(d.macro.gdp) ? `${sgn(d.macro.gdp, 1)} %` : '–', s: '' },   // die Lage steht in der Kopfzeile
-    { k: 'Arbeitslos', v: Number.isFinite(d.macro.unemp) ? `${num(d.macro.unemp, 1)} %` : '–', s: Number.isFinite(d.macro.pmi) ? `Einkaufsm. ${num(d.macro.pmi, 1)}` : '' },
+    { k: 'Arbeitslos', v: Number.isFinite(d.macro.unemp) ? `${num(d.macro.unemp, 1)} %` : '–', s: '' },
   ];
   const tw = (CW - 2 * 10) / 3;
   tiles.forEach((t, i) => {
@@ -235,6 +240,11 @@ function svgKonjunktur(d, B) {
     if (t.s) o.push(T(x + 12, y + 80, fit(t.s, 17, tw - 20), { size: 17 }));
   });
   y += 92 + 26;
+  if (Number.isFinite(d.macro.pmi)) {
+    const v = `Einkaufsmanagerindex ${num(d.macro.pmi, 1)}`;
+    o.push(T(PX, y, firstFit([`${v} · über 50 heißt Wachstum`, v], 15, CW, 400), { size: 15 }));
+    y += 30;
+  }
   // Energie: Strom und Gas als Wochenlinie
   o.push(T(PX, y, 'ENERGIE · WOCHE', { size: 13, w: 700, c: D, ls: 0.6 }));
   if (d.energyIdx !== null) o.push(T(RX, y, `Energieindex ${num(d.energyIdx, 1)}`, { size: 13, c: D, a: 'end' }));

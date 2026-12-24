@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.264.0', date: '2026-12-24', title: 'Infomonitor: Fehler behoben, Warnung vor Insolvenz', items: [
+    { type: 'fix', text: 'Rangliste auf dem Infomonitor: Plätze und Abstände folgen jetzt wie im Spiel der Wertungsrendite. Bisher zählte dort der Depotwert, dein Platz konnte also falsch sein.' },
+    { type: 'fix', text: 'Meine Firma und Chefbüro zeigen vor dem Börsengang den Firmenwert, der auch in deinem Depot zählt.' },
+    { type: 'fix', text: 'Kein Text liegt mehr auf einem anderen, auch nicht bei großer Schrift und im Querformat. Betroffen waren vor allem Politik & Volk, Merkliste, Termine, Wochenrückblick und Zeitung.' },
+    { type: 'neu', text: 'Gerät eine Firma aus deinem Depot in Zahlungsschwierigkeiten, meldet es der Infomonitor sofort. Der Tag der Entscheidung steht in den Terminen, der Hinweis auch im Steckbrief.' },
+    { type: 'besser', text: 'Mehrere Aktiengeschäfte von Vorständen belegen nur noch eine Schlagzeile.' },
+    { type: 'besser', text: 'Weniger Abgeschnittenes: Tagestipp, Leitzins, Volksstimmung und Berichtssaison zeigen ihre Angaben ganz.' },
+    { type: 'fix', text: 'Begriff des Tages „Rendite“ erklärt jetzt mit einer Anleihe. Die Tastenhilfe nennt keine Funktion mehr, die es nicht mehr gibt.' },
+  ] },
   { version: '0.263.0', date: '2026-12-24', title: 'Neue Balance: Rohstoffe, Wertung, Firmen', items: [
     { type: 'besser', text: 'Rohstoffe, Dollar und WiboCoin pendeln nicht mehr um einen festen Kurs. Der Winter beim Gas und die Ernte beim Weizen sind im Kurs schon eingepreist. „Billig kaufen und warten“ ist damit kein sicherer Gewinn mehr.' },
     { type: 'besser', text: 'Wertung ab der nächsten Saison: Hohes Risiko kostet mehr. Ein breit gestreutes Depot ohne Hebel verliert dadurch nichts oder nur wenig. Die Rangliste „Ewig“ heißt jetzt „Alle Saisons“ und steht neben „Gesamt“.' },

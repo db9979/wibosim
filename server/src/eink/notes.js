@@ -75,7 +75,8 @@ export function noteFill(g, pid, m, now = Date.now()) {
 
 /** Ad-hoc-Meldung (Spielwelt) → Spieler mit Gerät, die den Wert halten oder deren Firma es ist */
 export function noteNews(g, n, now = Date.now()) {
-  if (!n || n.real || !/Ad-hoc/i.test(String(n.source ?? ''))) return 0;
+  // auch Zahlungsschwierigkeiten und deren Ausgang (npcdistress.js): Die Aktie kann wertlos werden
+  if (!n || n.real || !(/Ad-hoc/i.test(String(n.source ?? '')) || /^distress-/.test(String(n.id ?? '')))) return 0;
   const syms = new Set([n.symbol, ...(n.affected ?? [])].filter(Boolean));
   if (!syms.size) return 0;
   let k = 0;

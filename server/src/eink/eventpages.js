@@ -197,6 +197,7 @@ function chips(o, y, list, more) {
   return y + (row + 1) * (h + gap);
 }
 
+const berichte = (n) => `${num(n, 0)} ${n === 1 ? 'Bericht' : 'Berichte'}`;
 function svgSeason(d, B) {
   const o = [];
   if (!d.active) {
@@ -204,12 +205,12 @@ function svgSeason(d, B) {
     return o.join('');
   }
   let y = 84;
-  secHead(o, y, 'Heute', d.today.length ? `${num(d.today.length + d.todayMore, 0)} Berichte` : '');
+  secHead(o, y, 'Heute', d.today.length ? berichte(d.today.length + d.todayMore) : '');
   y += 10;
   if (d.today.length) y = chips(o, y, d.today, d.todayMore);
   else { o.push(T(PX, y + 22, 'Heute berichtet niemand.', { size: 17, c: D })); y += 36; }
   y += 18;
-  secHead(o, y, d.nextLabel || 'Nächster Handelstag', d.nextList.length ? `${num(d.nextList.length + d.nextMore, 0)} Berichte` : '');
+  secHead(o, y, d.nextLabel || 'Nächster Handelstag', d.nextList.length ? berichte(d.nextList.length + d.nextMore) : '');
   y += 10;
   if (d.nextList.length) y = chips(o, y, d.nextList, d.nextMore);
   else { o.push(T(PX, y + 22, 'Danach keine weiteren Zahlen in dieser Saison.', { size: 17, c: D })); y += 36; }
@@ -234,6 +235,8 @@ function svgSeason(d, B) {
     // „Kurs ±0,0 %“ (etwa außerhalb der Handelszeit am Berichtstag) sagt nichts – weglassen
     const parts = [r.react && r.react.ch !== 0 ? `Kurs ${pct(r.react.ch, 1)}${r.react.pre ? ' (Ind.)' : ''}` : '', r.guide ? `Prognose ${r.guide}` : '', r.tone ? `Ton ${r.tone}` : ''].filter(Boolean);
     const ww = textWidth(r.when, 15) + 12;
+    // passt nicht alles, fällt das Letzte weg (Ton, dann Prognose) statt mitten im Wort zu enden
+    while (parts.length > 1 && textWidth(parts.join(' · '), 16) > CW - ww) parts.pop();
     o.push(T(PX, y + b2, fit(parts.join(' · ') || 'keine Angaben', 16, CW - ww), { size: 16, c: K }));
     o.push(T(RX, y + b2, r.when, { size: 15, c: D, a: 'end' }));
     y += rh;

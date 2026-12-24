@@ -7,6 +7,7 @@
 // enthält alles, was auf dem Bild steht, und bleibt bei unveränderten Daten gleich (Hash = ETag). Keine laufenden Uhrzeiten
 // oder Countdowns: Meldungen tragen ihre feste Uhrzeit, Fristen zählen in Handelstagen. Kursveränderungen stehen unter
 // `ch` bzw. `change` (devices.js: erst ab 0,1 Prozentpunkten wesentlich). Fehlt ein Wert, fällt die Kachel weg.
+import { stakeTotal } from '../firmvalue.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
 import { dayChangePct } from '../offex.js';
 import { newsCat } from '../../public/js/newscat.js';
@@ -14,7 +15,7 @@ import { TOPICS } from '../newsanalysis.js';
 import { SECTORS } from '../world.js';
 import { RATINGS, N_CCC } from '../ratings.js';
 import { KEY_ROLES, STAGES } from '../firmrules.js';
-import { badge, outlineBadge } from './livepages.js';
+import { firstFit, badge, outlineBadge } from './livepages.js';
 import { newsRef, sceneArtOn } from './sceneart.js';
 import { effSize } from './textstyle.js';
 import {
@@ -143,7 +144,7 @@ function svgNewsBoard(d, B) {
     o.push(T(PX + 14, y + 28, `WIBO-10 ${num(d.idx.value, 0)}`, { size: 21, w: 700 }));
     o.push(delta(PX + 14 + iw + 12, y + 28, d.idx.change, pct(d.idx.change), 19, { w: 700 }).svg);
   } else o.push(T(PX + 14, y + 28, 'Marktlage', { size: 21, w: 700 }));
-  o.push(T(PX + 14, y + 52, fit(d.status, 16, CW - 200, { weight: 600 }), { size: 16, w: 600, c: D }));
+  o.push(T(PX + 14, y + 52, fit(d.status, 16, CW - 28 - textWidth('Meldungen heute', 15) - 14, { weight: 600 }), { size: 16, w: 600, c: D }));
   // rechts: heute positiv / negativ
   const cx = RX - 14;
   const negTxt = String(d.neg), posTxt = String(d.pos);
@@ -257,9 +258,10 @@ function chefModel(g, p) {
   let quote = null;
   if (listed) {
     quote = { px: p2(s.last), ch: p2(dayChangePct(s)), mcap: Math.round(s.last * s.shares), own: me && s.shares ? Math.round((me.shares / s.shares) * 1000) / 10 : null, value: me ? Math.round(F.stakeValue(pf, p.id)) : null };
-  } else if (pf.status === 'startup') {
+  } else {
+    // vor dem Börsengang: der Wert, der auch im Depot zählt (firmvalue.js), nicht der geschätzte Börsenwert
     let val = null;
-    try { const v = F.valuation(pf); val = v?.value ?? v?.total ?? null; } catch { val = null; }
+    try { val = stakeTotal(F, pf, s); } catch { val = null; }
     quote = { px: null, ch: null, mcap: null, val: Number.isFinite(val) ? Math.round(val) : null, own: me && s?.shares ? Math.round((me.shares / s.shares) * 1000) / 10 : null, value: me ? Math.round(F.stakeValue(pf, p.id)) : null };
   }
   // Kennzahlen (Kacheln): nur, was das Spiel hat
@@ -281,10 +283,10 @@ function chefModel(g, p) {
   const cash = info?.cash ?? null;
   if (cash && Number.isFinite(cash.now)) {
     const dc = Number.isFinite(cash.since) ? cash.now - cash.since : null;
-    tiles.push({ k: 'Kasse', v: mio(cash.now), s: dc === null ? '' : `Quartal ${dc >= 0 ? '+' : '−'}${short(Math.abs(dc))}`, d: 0 });
+    tiles.push({ k: 'Kasse', v: mio(cash.now), s: dc === null ? '' : `${dc >= 0 ? '+' : '−'}${short(Math.abs(dc))} im Q.`, d: 0 });
   }
   const rn = f?.cr && Number.isFinite(f.cr.n) ? f.cr.n : null;
-  if (rn !== null) tiles.push({ k: 'Bonität', v: RATINGS[rn] ?? '–', s: f.cr.outlook ? `Ausblick ${f.cr.outlook}` : '', d: 0 });
+  if (rn !== null) tiles.push({ k: 'Bonität', v: RATINGS[rn] ?? '–', s: f.cr.outlook ? `${String(f.cr.outlook).charAt(0).toUpperCase()}${String(f.cr.outlook).slice(1)}` : '', d: 0 });
   else if (Number.isFinite(f?.bs?.debt) && f.bs.debt > 0) tiles.push({ k: 'Schulden', v: mio(f.bs.debt), s: '', d: 0 });
   if (Number.isFinite(s?.employees)) {
     const mood = pf.staff?.mood;
@@ -366,17 +368,17 @@ function svgChef(d, B) {
   const q = f.quote;
   if (q) {
     o.push(Ln(PX, y, RX, y, K, 2));
-    const own = [q.own !== null ? `dein Anteil ${num(q.own, 1)} %` : '', Number.isFinite(q.value) ? mio(q.value) : ''].filter(Boolean).join(' · ');
+    const own = [q.own !== null ? `dein Anteil ${num(q.own, 1)} %` : '', Number.isFinite(q.value) ? `im Depot ${mio(q.value)}` : ''].filter(Boolean).join(' · ');
     if (f.listed) {
       const ps = `${num(q.px, 2)} €`;
       o.push(T(PX - 1, y + 42, ps, { size: 34, w: 700, fam: 'Inter Display' }));
       const pw = textWidth(ps, 34, { family: 'Inter Display', weight: 700 });
       if (q.ch !== null) o.push(delta(PX + pw + 14, y + 40, q.ch, pct(q.ch), 22).svg);
       o.push(T(RX, y + 40, 'heute', { size: 16, c: D, a: 'end' }));
-      o.push(T(PX, y + 66, fit([`Börsenwert ${mio(q.mcap)}`, own].filter(Boolean).join(' · '), 16, CW, { weight: 600 }), { size: 16, w: 600 }));
+      o.push(T(PX, y + 66, firstFit([[`Börsenwert ${mio(q.mcap)}`, own].filter(Boolean).join(' · '), `Börsenwert ${mio(q.mcap)}${q.own !== null ? ` · dein Anteil ${num(q.own, 1)} %` : ''}`, `Börsenwert ${mio(q.mcap)}`], 16, CW), { size: 16, w: 600 }));
       y += 76;
     } else {
-      o.push(T(PX, y + 28, fit(q.val !== null ? `Bewertung ${mio(q.val)} (vor Börsengang)` : 'noch nicht börsennotiert', 19, CW, { weight: 600 }), { size: 19, w: 600 }));
+      o.push(T(PX, y + 28, fit(q.val !== null ? `Firmenwert ${mio(q.val)} (vor dem Börsengang)` : 'noch nicht börsennotiert', 19, CW, { weight: 600 }), { size: 19, w: 600 }));
       if (own) o.push(T(PX, y + 52, fit(own, 16, CW), { size: 16, c: D }));
       y += own ? 62 : 40;
     }

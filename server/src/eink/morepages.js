@@ -20,7 +20,7 @@ import { textWidth, fit, wrap } from './fontmetrics.js';
 import { levelOf } from '../progress.js';
 import { analyzeTrades } from '../tradejournal.js';
 import { watchEvents } from '../steckbrief.js';
-import { badge, outlineBadge, viewPrefs } from './livepages.js';
+import { badge, firstFit, outlineBadge, viewPrefs } from './livepages.js';
 import { shadeDefs, areaPath, halo, shadeOf } from './shade.js';
 import {
   K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, heldSet, LIVE_PHASES, T, R, Ln, delta, bar, rowsFor, partOf, headPair, lh,
@@ -51,10 +51,12 @@ function dayIdx(g, ts) {
   const q = tzParts(ts, g.cfg.timezone);
   return Math.round(Date.UTC(q.y, q.m - 1, q.d) / DAY);
 }
-/** Spielerliste der Gesamtwertung: mit genug Trades, ohne Rivalen außer Konkurrenz, nach Depotwert (progress.js refresh) */
+/** Zählt die Wertungsrendite (Rendite minus Abzug für Schwankungen) statt der Rendite? */
+const riskOn = (g) => { try { return !!g.prog.riskOn(); } catch { return false; } };
+/** Spielerliste der Gesamtwertung in der Reihenfolge des Spiels: mit genug Trades, ohne Rivalen außer Konkurrenz (progress.js refresh) */
 function competing(g) {
   try { g.prog.leaderboard(); } catch { /* Rangliste nicht verfügbar */ }
-  return (g.prog?.rows ?? []).filter((r) => r.ranked && !r.outside).sort((a, b) => b.equity - a.equity);
+  return (g.prog?.rows ?? []).filter((r) => r.ranked && !r.outside).sort((a, b) => (riskOn(g) ? b.scorePct - a.scorePct : 0) || b.equity - a.equity);
 }
 /** Zeile mit Rang, Name und Wert rechts (Nachbarn, Top 3); me = schwarz hinterlegt */
 function rankRow(o, y, h, { rank, name, right, me = false, sub = '' }) {
@@ -150,7 +152,7 @@ function termineModel(g, p, now) {
     if (!Number.isFinite(i.ts) || i.ts < now - 30 * 60_000) continue;
     if (OWN_KINDS.has(i.kind)) {
       if (!i.symbol || !(held.has(i.symbol) || watch.has(i.symbol))) continue;
-      raw.push({ ts: i.ts, title: i.title, kind: i.kind, mark: held.has(i.symbol) ? 'Depot' : 'Merkliste' });
+      raw.push({ ts: i.ts, title: i.title, kind: i.kind, mark: held.has(i.symbol) ? 'Depot' : 'Merkliste', ...(i.pin ? { pin: true, warn: true } : {}) });
     } else if (i.kind === 'expiry') raw.push({ ts: i.ts, title: i.title, kind: i.kind, mark: 'Depot' });   // eigene Optionsscheine
     else if (WORLD_KINDS.has(i.kind)) raw.push({ ts: i.ts, title: i.title, kind: i.kind, mark: '' });
   }
@@ -191,7 +193,7 @@ function termineModel(g, p, now) {
     const k = dayIdx(g, x.ts) - d0;
     if (k < 0) continue;
     const gi = k === 0 ? 0 : k === 1 ? 1 : k < 7 ? 2 : -1;
-    if (gi < 0) { if (x.kind === 'season' || x.kind === 'election') later.push({ ts: x.ts, title: String(x.title).slice(0, 60), date: dateTxt(x.ts, tz) }); continue; }
+    if (gi < 0) { if (x.kind === 'season' || x.kind === 'election' || x.pin) later.push({ ts: x.ts, title: String(x.title).slice(0, 60), date: dateTxt(x.ts, tz) }); continue; }
     groups[gi].items.push(x);
   }
   for (const [gi, gr] of groups.entries()) {
@@ -225,7 +227,7 @@ function svgTermine(d, B) {
     y += 18;
     secHead(o, y, gr.label, plural(gr.total, 'Termin', 'Termine'));
     y += 10;
-    const tw = gr.label === 'Diese Woche' ? Math.max(...gr.items.map((x) => textWidth(x.when, 17, { weight: 700 })), 0) + 14 : 64;
+    const tw = gr.label === 'Diese Woche' ? Math.max(...gr.items.map((x) => textWidth(x.when, 17, { weight: 700 })), 0) + 14 : Math.max(64, ...gr.items.map((x) => textWidth(x.when, 17, { weight: 700 }) + 14));
     let n = 0;
     for (const it of gr.items) {
       const restAfter = totalAll - shownAll - 1;
@@ -292,26 +294,27 @@ function rankModel(g, p, now) {
   const list = competing(g);
   const i = list.findIndex((r) => r.id === p.id);
   const me = i >= 0 ? list[i] : null;
+  const score = riskOn(g), val = (r) => (score ? r.scorePct ?? r.returnPct : r.returnPct);
   const out = {
     season: g.season?.n ?? null, ends: Number.isFinite(g.season?.endsAt) ? dateTxt(g.season.endsAt, tz) : null, of: list.length,
-    equity: me ? Math.round(me.equity) : null, ret: me ? r2(me.returnPct) : null, rank: me ? i + 1 : null,
+    score, equity: me ? Math.round(me.equity) : null, ret: me ? r2(val(me)) : null, rank: me ? i + 1 : null,
     need: me ? 0 : Math.max(1, (Number(g.cfg.minTradesRanked) || 0) - (p.trades ?? 0)),
     above: null, below: null, top: [], league: null, clan: null,
   };
   if (me) {
-    const nb = (r, k) => (r ? { rank: k + 1, name: String(r.name).slice(0, 24), eur: Math.round(Math.abs(r.equity - me.equity)) } : null);
+    const nb = (r, k) => (r ? { rank: k + 1, name: String(r.name).slice(0, 24), ret: r2(val(r)), eur: Math.round(Math.abs(r.equity - me.equity)) } : null);
     out.above = nb(list[i - 1], i - 1);
     out.below = nb(list[i + 1], i + 1);
   }
-  out.top = list.slice(0, 3).map((r, k) => ({ rank: k + 1, name: String(r.name).slice(0, 24), ret: r2(r.returnPct), ...(r.id === p.id ? { me: true } : {}) }));
+  out.top = list.slice(0, 3).map((r, k) => ({ rank: k + 1, name: String(r.name).slice(0, 24), ret: r2(val(r)), ...(r.id === p.id ? { me: true } : {}) }));
   try {
     const lg = g.prog.league(p);
     const j = lg.table.findIndex((r) => r.me);
     if (j >= 0 && lg.table[j].pos) {   // ohne Mindestzahl an Trades kein Platz in der Liga
-      const nb = (r) => (r?.pos ? { pos: r.pos, name: String(r.name).slice(0, 24), ret: r2(r.returnPct) } : null);
+      const nb = (r) => (r?.pos ? { pos: r.pos, name: String(r.name).slice(0, 24), ret: r2(val(r)) } : null);
       out.league = {
         tier: lg.tier, group: lg.group ?? null, pos: lg.table[j].pos, n: lg.rated, promote: lg.promote ?? 0, relegate: lg.relegate ?? 0,
-        mine: r2(lg.table[j].returnPct), above: nb(lg.table[j - 1]), below: nb(lg.table[j + 1]),
+        mine: { ret: r2(val(lg.table[j])) }, above: nb(lg.table[j - 1]), below: nb(lg.table[j + 1]),
       };
     }
   } catch { out.league = null; }
@@ -337,10 +340,11 @@ function svgRang(d, B) {
     o.push(T(x + 12, y + 70, fit(big, 40, tw - 24, { family: 'Inter Display', weight: 700 }), { size: 40, w: 700, fam: 'Inter Display' }));
     o.push(T(x + 14, y + 94, fit(sub, 16, tw - 28, { weight: 600 }), { size: 16, w: 600 }));
   };
-  if (d.rank) tile(PX, 'Gesamtwertung', `Platz ${d.rank}`, `von ${d.of} · Saison ${pct(d.ret, 1)}`);
+  const sub = (list) => firstFit(list, 16, tw - 28);
+  if (d.rank) tile(PX, 'Gesamtwertung', `Platz ${d.rank}`, sub([`von ${d.of} · ${d.score ? 'Wertung' : 'Saison'} ${pct(d.ret, 1)}`, `von ${d.of} · ${pct(d.ret, 1)}`, `von ${d.of}`]));
   else tile(PX, 'Gesamtwertung', 'Kein Platz', `noch ${plural(d.need, 'Trade', 'Trades')} bis dahin`);
   const lg = d.league;
-  if (lg) tile(PX + tw + 12, `Liga ${lg.tier}`, `Platz ${lg.pos}`, `von ${lg.n}${lg.group ? ` · Gr. ${lg.group}` : ''} · ${pct(lg.mine, 1)}`);
+  if (lg) tile(PX + tw + 12, `Liga ${lg.tier}`, `Platz ${lg.pos}`, sub([`von ${lg.n}${lg.group ? ` · Gr. ${lg.group}` : ''} · ${pct(lg.mine.ret, 1)}`, `von ${lg.n} · ${pct(lg.mine.ret, 1)}`, `von ${lg.n}`]));
   else tile(PX + tw + 12, 'Liga', '–', 'noch keine Gruppe');
   y += th + 12;
   // Liga-Zone (Aufstieg/Abstieg) als Zeile unter den Kacheln
@@ -355,27 +359,28 @@ function svgRang(d, B) {
   // Umfeld gesamt: darüber, du, darunter – Abstand in Euro
   if (d.rank && y + 26 + 3 * rowH <= B) {
     y += 26;
-    secHead(o, y, 'Dein Umfeld · gesamt', 'Abstand Depotwert');
+    secHead(o, y, 'Dein Umfeld · gesamt', d.score ? 'Abstand Wertung' : 'Abstand Depotwert');
+    const off = (r) => (d.score ? `${num(Math.abs(r.ret - d.ret), 2)} Pp.` : `${num(r.eur, 0)} €`);
     y += 8;
-    if (d.above) rankRow(o, y, rowH, { rank: d.above.rank, name: d.above.name, right: `${num(d.above.eur, 0)} € vor dir` }), (y += rowH);
-    rankRow(o, y, rowH, { rank: d.rank, name: 'Du', right: eur(d.equity), me: true }); y += rowH;
-    if (d.below) rankRow(o, y, rowH, { rank: d.below.rank, name: d.below.name, right: `${num(d.below.eur, 0)} € hinter dir` }), (y += rowH);
+    if (d.above) rankRow(o, y, rowH, { rank: d.above.rank, name: d.above.name, right: `${off(d.above)} vor dir` }), (y += rowH);
+    rankRow(o, y, rowH, { rank: d.rank, name: 'Du', right: d.score ? pct(d.ret, 2) : eur(d.equity), me: true }); y += rowH;
+    if (d.below) rankRow(o, y, rowH, { rank: d.below.rank, name: d.below.name, right: `${off(d.below)} hinter dir` }), (y += rowH);
   }
   // Umfeld in der Liga – Abstand in Prozentpunkten der Saisonrendite
   if (lg && (lg.above || lg.below) && y + 26 + 3 * rowH <= B) {
     y += 26;
-    secHead(o, y, 'Dein Umfeld · Liga', 'Abstand Rendite');
+    secHead(o, y, 'Dein Umfeld · Liga', d.score ? 'Abstand Wertung' : 'Abstand Rendite');
     y += 8;
-    const gap = (r) => num(Math.abs(r - lg.mine), 2);
+    const gap = (r) => num(Math.abs(r - lg.mine.ret), 2);
     if (lg.above) rankRow(o, y, rowH, { rank: lg.above.pos, name: lg.above.name, right: `${gap(lg.above.ret)} Pp. vor dir` }), (y += rowH);
-    rankRow(o, y, rowH, { rank: lg.pos, name: 'Du', right: pct(lg.mine, 2), me: true }); y += rowH;
+    rankRow(o, y, rowH, { rank: lg.pos, name: 'Du', right: pct(lg.mine.ret, 2), me: true }); y += rowH;
     if (lg.below) rankRow(o, y, rowH, { rank: lg.below.pos, name: lg.below.name, right: `${gap(lg.below.ret)} Pp. hinter dir` }), (y += rowH);
   }
   // Top 3 der Gesamtwertung
   const topH = 32;
   if (d.top.length && y + 26 + d.top.length * topH <= B) {
     y += 26;
-    secHead(o, y, 'Top 3 der Saison', 'Saisonrendite');
+    secHead(o, y, 'Top 3 der Saison', d.score ? 'Wertungsrendite' : 'Saisonrendite');
     y += 8;
     for (const t of d.top) rankRow(o, y, topH, { rank: t.rank, name: t.me ? `${t.name} (du)` : t.name, right: pct(t.ret, 1), me: !!t.me }), (y += topH);
     o.push(Ln(PX, y, RX, y, L, 1));
@@ -388,7 +393,7 @@ function svgRang(d, B) {
     const right = c.rank ? `Rang ${c.rank} von ${c.of}` : 'noch ohne Rang';
     const rw = textWidth(right, 18, { weight: 700 }) + 16;
     o.push(T(PX + 14, y + 22, fit(`Clan ${c.tag ? `[${c.tag}] ` : ''}${c.name}`, 17, CW - 28 - rw, { weight: 700 }), { size: 17, w: 700 }));
-    o.push(T(PX + 14, y + 43, fit(c.ret !== null ? `Ø Saisonrendite der Mitglieder ${pct(c.ret, 1)}` : `${plural(c.members, 'Mitglied', 'Mitglieder')}`, 15, CW - 28 - rw), { size: 15, c: D }));
+    o.push(T(PX + 14, y + 43, fit(c.ret !== null ? `Schnitt der Mitglieder ${pct(c.ret, 1)}` : `${plural(c.members, 'Mitglied', 'Mitglieder')}`, 15, CW - 28 - rw), { size: 15, c: D }));
     o.push(T(RX - 14, y + 33, right, { size: 18, w: 700, a: 'end' }));
     y += 56;
   }
@@ -553,14 +558,15 @@ function weekModel(g, p, now) {
     const t = String(it.title ?? '').replace(/^(Neuer Erfolg|Urkunde):\s*/, '').slice(0, 60);
     if (t && !ach.includes(t)) ach.push(t);
   }
-  // Platz: jetzt nach Depotwert, zu Wochenbeginn nach dem Depotwert vom Montag (gleiche Spieler)
+  // Platz wie in der Rangliste. Den Vergleich mit Montag gibt es nur, wenn der Depotwert zählt: Die Wertungsrendite von
+  // Wochenbeginn kennt niemand mehr
   let rank = null;
   const list = competing(g);
   const i = list.findIndex((r) => r.id === p.id);
   if (i >= 0) {
     const ws = (r) => g.players.get(r.id)?.weekStartEquity ?? g.cfg.startCash;
     const startRank = [...list].sort((a, b) => ws(b) - ws(a)).findIndex((r) => r.id === p.id) + 1;
-    rank = { now: i + 1, of: list.length, change: startRank - (i + 1) };
+    rank = { now: i + 1, of: list.length, change: riskOn(g) ? null : startRank - (i + 1) };
   }
   const last = g.market?.lastCloseAt;
   return {
@@ -577,22 +583,24 @@ function svgWoche(d, B) {
   o.push(T(PX, 90, 'Deine Woche', { size: 18, w: 600, c: D }));
   const big = pct(d.ret, 2);
   let bs = 62;
-  while (bs > 40 && textWidth(big, bs, { family: 'Inter Display', weight: 700 }) > CW - 190) bs -= 4;
+  const diffT = d.idx === null ? '' : Math.abs(r2(d.ret - d.idx)) < 0.005 ? 'gleichauf' : `${num(Math.abs(r2(d.ret - d.idx)), 2)} Pp. ${d.ret > d.idx ? 'besser' : 'schwächer'}`;
+  const side = Math.max(190, textWidth(diffT, 16, { weight: 600 }) + 16);
+  while (bs > 32 && textWidth(big, bs, { family: 'Inter Display', weight: 700 }) > CW - side) bs -= 4;
   o.push(T(PX - 2, 152, big, { size: bs, w: 700, fam: 'Inter Display' }));
   o.push(T(PX, 180, fit(`${sgn(d.eur, 0)} € · Depot ${eur(d.equity)}`, 17, CW - 190, { weight: 600 }), { size: 17, w: 600 }));
   if (d.idx !== null) {
     o.push(T(RX, 98, 'WIBO-10', { size: 15, w: 700, c: D, a: 'end' }));
     o.push(delta(RX, 128, d.idx, pct(d.idx, 2), 24, { a: 'end' }).svg);
-    const diff = r2(d.ret - d.idx);
-    o.push(T(RX, 156, Math.abs(diff) < 0.005 ? 'gleichauf' : `${num(Math.abs(diff), 2)} Pp. ${diff > 0 ? 'besser' : 'schwächer'}`, { size: 16, w: 600, a: 'end' }));
+    o.push(T(RX, 156, diffT, { size: 16, w: 600, a: 'end' }));
   }
   let y = 196;
   // Depotverlauf der Woche (gestrichelt: Wochenbeginn)
   const ch = 96;
   if (lineSvg(o, d.line, PX, y, CW, ch, { ref: d.start, lw: 3, dots: d.line.length <= 7, shade: shadeOf(d, null) })) {
     o.push(Ln(PX, y + ch, RX, y + ch, L, 2));
-    o.push(T(PX, y + ch + 18, `Wochenbeginn ${eur(d.start)}`, { size: 14, c: D }));
-    o.push(T(RX, y + ch + 18, `jetzt ${eur(d.equity)}`, { size: 14, c: D, a: 'end' }));
+    const nowT = `jetzt ${eur(d.equity)}`;
+    o.push(T(PX, y + ch + 18, firstFit([`Wochenbeginn ${eur(d.start)}`, `Montag ${eur(d.start)}`, eur(d.start)], 14, CW - textWidth(nowT, 14) - 14, 400), { size: 14, c: D }));
+    o.push(T(RX, y + ch + 18, nowT, { size: 14, c: D, a: 'end' }));
     y += ch + 30;
   } else { o.push(T(PX, y + 30, 'Noch kein Verlauf in dieser Woche', { size: 17, c: D })); y += 50; }
   // beste und schwächste Werte
@@ -629,7 +637,7 @@ function svgWoche(d, B) {
       o.push(T(x, y + 18, fit('PLATZ GESAMT', 13, half, { weight: 700 }), { size: 13, w: 700, ls: 0.6 }));
       o.push(T(x, y + 50, `${d.rank.now}. von ${d.rank.of}`, { size: 26, w: 700 }));
       if (d.rank.change) o.push(delta(x, y + 72, d.rank.change, `${Math.abs(d.rank.change)} seit Montag`, 15, { w: 600 }).svg);
-      else o.push(T(x, y + 72, fit('wie zu Wochenbeginn', 15, half), { size: 15, c: D }));
+      else o.push(T(x, y + 72, fit(d.rank.change === null ? 'nach Wertungsrendite' : 'wie zu Wochenbeginn', 15, half), { size: 15, c: D }));
     }
     y += 84;
   }
@@ -690,8 +698,10 @@ function svgFazit(d, B) {
   let y = 100 + bs + 56;
   const dl = delta(PX, y, d.dayEur, `${sgn(d.dayEur, 0)} €`, 34, { w: 700 });
   o.push(dl.svg);
-  o.push(delta(PX + dl.w + 22, y, d.dayPct, pct(d.dayPct), 26, { w: 600 }).svg);
-  o.push(T(RX, y, d.since, { size: 17, c: D, a: 'end' }));
+  const dp = delta(PX + dl.w + 22, y, d.dayPct, pct(d.dayPct), 26, { w: 600 });
+  o.push(dp.svg);
+  // der Bezug („heute“) nur, wenn neben Betrag und Prozent noch Platz ist; der Tag steht auch in der ersten Zeile
+  if (dl.w + 22 + dp.w + 14 + textWidth(d.since, 17) <= CW) o.push(T(RX, y, d.since, { size: 17, c: D, a: 'end' }));
   y += 40;
   if (d.fazit) {
     const ls = wrap(d.fazit, 19, CW, 2, { weight: 600 });

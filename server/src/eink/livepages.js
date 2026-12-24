@@ -796,7 +796,7 @@ function emptyBox(y, title, lines, B) {
 }
 
 /** erste Variante, die in die Breite passt (sonst die letzte, gekürzt) */
-function firstFit(subs, size, width, weight = 600) {
+export function firstFit(subs, size, width, weight = 600) {
   return fitLine(subs, [size], width, weight).text;
 }
 /** wie firstFit, je Variante erst in der größeren, dann in der kleineren Schrift: {text, size} */
@@ -873,9 +873,12 @@ function svgGross(d, B0) {
   // Tagesveränderung
   const chv = d.mode === 'depot' ? d.dayPct : d.ch;
   let y = by + 76;
-  o.push(chv === null ? T(PX, y, '–', { size: 52, w: 700 }) : delta(PX, y, chv, pct(chv), 52).svg);
-  if (d.mode === 'depot') o.push(T(RX, y, `${sgn(d.dayEur, 0)} €`, { size: 32, w: 700, a: 'end' }));
-  else o.push(T(RX, y, d.close !== null ? 'seit Schluss' : d.kind === 'Schlusskurs' ? `Handelstag${d.day ? ` ${d.day}` : ''}` : 'heute', { size: 22, c: D, a: 'end' }));
+  // rechts daneben der Betrag bzw. der Bezug; passt beides nicht nebeneinander, wird erst der Betrag, dann die Zahl kleiner
+  const side = d.mode === 'depot' ? `${sgn(d.dayEur, 0)} €` : d.close !== null ? 'seit Schluss' : d.kind === 'Schlusskurs' ? `Handelstag${d.day ? ` ${d.day}` : ''}` : 'heute';
+  let zs = d.mode === 'depot' ? 32 : 22, zc = 52;
+  const sw2 = () => textWidth(side, zs, { weight: d.mode === 'depot' ? 700 : 400 }), dl = () => (chv === null ? { svg: T(PX, y, '–', { size: zc, w: 700 }), w: zc * 0.6 } : delta(PX, y, chv, pct(chv), zc));
+  while (dl().w + 16 + sw2() > CW && (zs > 24 || zc > 34)) { if (zs > 24) zs -= 2; else zc -= 2; }
+  o.push(dl().svg, T(RX, y, side, d.mode === 'depot' ? { size: zs, w: 700, a: 'end' } : { size: zs, c: D, a: 'end' }));
   // Börsenstatus steht in der Kopfzeile, der Stand in der Fußzeile (die Zeit eines außerbörslichen Kurses in der Zeile
   // darunter): hier nur die Art des Kurses
   y += 50;
@@ -981,8 +984,10 @@ function svgAbendhandel(d, B) {
       .map((l, i) => T(PX, y + i * 27, l, { size: 19, c: D })));
     return o.join('');
   }
-  o.push(T(PX, y, d.venue ? 'Deine Werte · Market Maker Geld / Brief' : 'Deine Werte · Indikation zur Eröffnung', { size: 17, w: 600, c: D }));
-  if (d.more > 0) o.push(T(RX, y, `+${d.more} weitere`, { size: 15, c: D, a: 'end' }));
+  const more = d.more > 0 ? `+${d.more} weitere` : '';
+  const heads = d.venue ? ['Deine Werte · Market Maker Geld / Brief', 'Deine Werte · Geld / Brief', 'Deine Werte'] : ['Deine Werte · Indikation zur Eröffnung', 'Deine Werte · Eröffnung', 'Deine Werte'];
+  o.push(T(PX, y, firstFit(heads, 17, CW - (more ? textWidth(more, 15) + 14 : 0)), { size: 17, w: 600, c: D }));
+  if (more) o.push(T(RX, y, more, { size: 15, c: D, a: 'end' }));
   y += 10;
   if (!d.rows.length) {
     o.push(Ln(PX, y, RX, y, D, 1));
@@ -1019,7 +1024,7 @@ function svgAbendhandel(d, B) {
   }
   o.push(Ln(PX, y, RX, y, D, 1));
   if (y + 30 <= B) {
-    wrap('Eröffnung vorauss. = Indikation zur Eröffnung (Mitte des Market Makers). Außerbörsliche Kurse zählen nicht für Index und Stopps.', 15, CW, 2)
+    wrap('Eröffnung vorauss.: Mitte des Market Makers. Außerbörsliche Kurse zählen nicht für Index und Stopps.', 15, CW, 2)
       .forEach((l, i) => { if (y + 26 + i * 20 <= B) o.push(T(PX, y + 26 + i * lh(15, 20), l, { size: 15, c: D })); });
   }
   return o.join('');

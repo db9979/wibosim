@@ -450,6 +450,7 @@ export function calendar(g, p = null, opt = {}) {
   items.push(...g.pol.calendarItems());
   items.push(...g.corp.calendarItems(at));
   items.push(...g.spinoff.calendarItems(at), ...g.merger.calendarItems(at));
+  items.push(...(g.distress?.calendarItems(at) ?? []));   // Zahlungsschwierigkeiten: Entscheidung der Gläubiger (npcdistress.js)
   items.push(...(g.npcProd?.calendarItems(at) ?? []));   // Produkttermine (npcproducts.js)
   items.push(...(g.npcGuide?.calendarItems(at) ?? []));   // Investorentage der Computerfirmen (npcguide.js)
   items.push(...(g.pAct?.calendarItems(at) ?? []));       // Antwort des Vorstands auf Aktionärskampagnen (playeractivist.js)
@@ -498,7 +499,7 @@ export function capCalendar(items, limit = 60) {
   const n = Math.max(0, Math.floor(Number(limit) || 0));
   if (items.length <= n) return items;
   const head = items.slice(0, n);
-  const late = items.slice(n).filter((i) => CAL_PINNED.has(i.kind));
+  const late = items.slice(n).filter((i) => CAL_PINNED.has(i.kind) || i.pin);
   if (!late.length) return head;
   const keep = late.slice(0, n);
   let drop = keep.length;

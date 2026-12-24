@@ -242,7 +242,11 @@ function svgZeitung(d, B) {
   o.push(Ln(PX, y, RX, y, K, 2));
   y += 26;
   o.push(T(PX, y, 'IN DIESER AUSGABE', { size: 14, w: 700, c: D, ls: 1.2 }));
-  if (d.subsOn && d.subs.length) o.push(T(RX, y, 'Weiter: Taste kurz drücken', { size: 14, w: 600, c: D, a: 'end' }));
+  if (d.subsOn && d.subs.length) {
+    const room = CW - textWidth('IN DIESER AUSGABE', 14, { weight: 700, spacing: 1.2 }) - 16;
+    const hint = ['Weiter: Taste kurz drücken', 'mit Weiter-Taste', 'Weiter-Taste'].find((t) => textWidth(t, 14, { weight: 600 }) <= room);
+    if (hint) o.push(T(RX, y, hint, { size: 14, w: 600, c: D, a: 'end' }));
+  }
   y += 8;
   const rowH = 27;
   const rows = [...d.toc.map((x) => ({ ...x })), ...(d.fw ? [{ head: `FIRMEN DER WOCHE${d.fw.nr ? ` · NR. ${d.fw.nr}` : ''}${d.fw.date ? ` · ${d.fw.date.toUpperCase()}` : ''}` }, ...d.fw.toc] : [])];
@@ -334,12 +338,14 @@ function cardData(g, sym, at) {
     cred: c.ceo.cred ? `Glaubwürdigkeit ${c.ceo.cred.label} (${Math.round(c.ceo.cred.score)})` : null,
   } : null;
   const gd = c.guidance;
+  const ds = s.fund?.ds, left = ds ? Math.max(0, ds.due - g.day) : 0;   // Verhandlung mit den Gläubigern (npcdistress.js)
   const range = (lo, hi) => `${num(lo, 2)}–${num(hi, 2)} €`;
   return {
     sym: c.symbol, name: String(c.name ?? '').slice(0, 60),
     last: r2(s.last), ch: r2(dayChangePct(s)), line: weekLine(g, sym),
     phase: [c.phase.label, dayTxt(c.phase.since)].filter(Boolean).join(' · '),
     strategy: [`${c.strategy.label}${c.strategy.uncertain ? ' (unsicher)' : ''}`, dayTxt(c.strategy.since)].filter(Boolean).join(' · '),
+    ...(ds ? { distress: `Gläubiger entscheiden ${left === 0 ? 'heute' : left === 1 ? 'am nächsten Handelstag' : `in ${left} Handelstagen`}. Insolvenzgefahr etwa ${Math.round(ds.p * 100)} %` } : {}),
     ceo,
     umbau: c.umbau ? { stage: c.umbau.stage, of: c.umbau.of, text: `${c.umbau.done ? 'abgeschlossen' : `Stufe ${c.umbau.stage} von ${c.umbau.of}`}: ${c.umbau.label}${c.umbau.mid ? ` · ${c.umbau.mid}` : ''}${c.umbau.done && c.umbau.ok !== null ? (c.umbau.ok ? ' · gelungen' : ' · verfehlt') : ''}` } : null,
     activist: c.activist ? `${String(c.activist.fund ?? 'Fonds').slice(0, 40)}${Number.isFinite(c.activist.stakePct) ? ` · ${num(c.activist.stakePct, 1)} %` : ''}${c.activist.demand ? ` · ${String(c.activist.demand).slice(0, 60)}` : ''}` : null,
@@ -417,7 +423,7 @@ function svgSteckbrief(d, B) {
   o.push(Ln(PX, y, RX, y, K, 2));
   // Zeilen: Merkmal links, Wert rechts daneben (bis zwei Zeilen), Zusatz grau
   // Spalte der Merkmale so breit wie das längste (größere Schrift: breiter)
-  const LW = Math.max(118, Math.ceil(Math.max(...['Phase', 'Strategie', 'Vorstand', 'Umbau', 'Aktivist', 'Prognose', 'Termine'].map((t) => textWidth(t.toUpperCase(), 13, { weight: 700, spacing: 0.6 })))) + 12);
+  const LW = Math.max(118, Math.ceil(Math.max(...['Achtung', 'Phase', 'Strategie', 'Vorstand', 'Umbau', 'Aktivist', 'Prognose', 'Termine'].map((t) => textWidth(t.toUpperCase(), 13, { weight: 700, spacing: 0.6 })))) + 12);
   const VX = PX + LW, VW = RX - VX;
   const row = (label, main, sub = null, extra = null) => {
     const ml = wrap(main, 19, VW, 2, { weight: 600 });
@@ -433,6 +439,7 @@ function svgSteckbrief(d, B) {
     o.push(Ln(PX, y, RX, y, L, 1));
     return true;
   };
+  if (c.distress) row('Achtung', 'Zahlungsschwierigkeiten', c.distress);
   row('Phase', c.phase);
   row('Strategie', c.strategy);
   if (c.ceo) row('Vorstand', `${c.ceo.name}${c.ceo.since ? ` · ${c.ceo.since}` : ''}`, [c.ceo.grade, c.ceo.cred].filter(Boolean).join(' · ') || 'noch ohne Zeugnis');

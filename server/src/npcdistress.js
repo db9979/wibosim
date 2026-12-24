@@ -154,5 +154,12 @@ export class NpcDistress {
     }
     for (const pid of pids) g.notify(pid, { kind: 'corporate', title, text, action: { symbol: s.symbol } });
   }
+  /** Termine: Entscheidung der Gläubiger je Firma in Not */
+  calendarItems(at) {
+    return this.open.filter((x) => x.due >= this.g.day).map((x) => ({
+      ts: at(x.due - this.g.day), dayIn: x.due - this.g.day, kind: 'corporate', symbol: x.sym, pin: true,
+      title: `Gläubiger entscheiden: ${this.g.stocks.get(x.sym)?.name ?? x.sym}`, detail: 'Lehnen sie ab, folgt die Insolvenz und die Aktie wird wertlos',
+    }));
+  }
   diag() { return { an: this.on(), naechste: this.nextDay, offen: this.open, zaehler: this.stats, schwach: [...this.g.stocks.values()].filter((s) => this.eligible(s)).map((s) => `${s.symbol} ${RATINGS[s.fund.cr.n]}`) }; }
 }

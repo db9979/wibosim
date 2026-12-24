@@ -14,6 +14,7 @@
 // Anzeige löst nichts aus. Dazu Frist (Tippschluss, Versammlungsende), Doppelabgabe (gleiche Wahl noch einmal) und eine
 // Grenze je Gerät (ACT_RATE). Die Bestätigung („Tipp: steigt – gespeichert“) steht danach kurz im Band der Seite.
 // Ältere Firmware (ohne X-Firmware ≥ 1.5.0 oder X-Cap: act) bekommt weder Kopfzeile noch Tastenhinweise im Bild.
+import { effSize } from './textstyle.js';
 import { createHash } from 'node:crypto';
 import { cmpVersion } from './firmware.js';
 import { fit, wrap, textWidth } from './fontmetrics.js';
@@ -196,11 +197,18 @@ export function tipSvg(o, t, y) {
   o.push(T(RX, y + 18, t.until, { size: 16, w: 600, c: D, a: 'end' }));
   y += 26;
   const mine = t.mine ? `Dein Tipp: ${t.mine}` : 'Noch kein Tipp';
-  const mw = textWidth(mine, 18, { weight: 700 }) + 18;
-  o.push(T(PX, y + 18, fit(t.q, 17, CW - mw - 10), { size: 17, c: D }));
-  o.push(R(RX - mw, y, mw, 26, { fill: t.mine ? K : WH, stroke: K, sw: t.mine ? 0 : 2, r: 6 }));
-  o.push(T(RX - mw / 2, y + 19, mine, { size: 18, w: 700, c: t.mine ? WH : K, a: 'middle' }));
-  y += 34;
+  // Zeile 1: Überschrift, eigener Tipp, Frist – Zeile 2: die ganze Frage
+  const hx = PX + textWidth('Tagestipp', 17, { weight: 700 }) + 12;
+  const room = RX - hx - textWidth(t.until ?? '', 16, { weight: 600 }) - 12;
+  const mt = [mine, t.mine ? String(t.mine) : 'offen'].find((s) => textWidth(s, 16, { weight: 700 }) + 16 <= room);
+  if (mt) {
+    const mw = textWidth(mt, 16, { weight: 700 }) + 16, mh = effSize(16) + 8;
+    o.push(R(hx, top + 12 - mh / 2, mw, mh, { fill: t.mine ? K : WH, stroke: K, sw: t.mine ? 0 : 2, r: 6 }));
+    o.push(T(hx + mw / 2, top + 18, mt, { size: 16, w: 700, c: t.mine ? WH : K, a: 'middle' }));
+  }
+  const extra = effSize(17) - 17;
+  o.push(T(PX, y + 20 + extra, fit(t.q, 17, CW), { size: 17 }));
+  y += 32 + extra;
   if (hints) {
     // eine Zeile: „Weiter 1 s steigt · Zurück 1 s fällt“
     let x = PX;

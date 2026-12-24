@@ -155,7 +155,9 @@ test('Wochenrückblick: nur vom Freitagsschluss bis Montag sichtbar; Rendite, Li
   const d = buildModel(g, p, 'woche', {}).data;
   assert.ok(Number.isFinite(d.ret) && Number.isFinite(d.equity));
   assert.ok(Array.isArray(d.line) && d.line.length >= 2);
-  assert.ok(d.rank && d.rank.of >= 5 && Number.isFinite(d.rank.change));
+  assert.ok(d.rank && d.rank.of >= 5);
+  // Platzänderung nur, wenn der Depotwert zählt: Die Wertungsrendite vom Wochenbeginn ist nicht gespeichert
+  assert.equal(d.rank.change === null, g.prog.riskOn());
 });
 
 test('Nachtbild: Tagesfazit ab Werk, Morgen-Briefing wählbar; Fehlwerte abgelehnt', async () => {

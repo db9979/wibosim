@@ -102,7 +102,11 @@ export function fit(str, size, max, opt = {}) {
 
 /** Text in Zeilen umbrechen (höchstens `lines`, letzte Zeile ggf. gekürzt) */
 export function wrap(str, size, max, lines = 2, opt = {}) {
-  const words = String(str ?? '').split(/\s+/).filter(Boolean);
+  const words = [];
+  // „1,9 %“ und „12 Mio. €“ bleiben zusammen
+  for (const w of String(str ?? '').split(/\s+/).filter(Boolean)) {
+    if (/^(%|€|Mio\.|Mrd\.|Tsd\.)/.test(w) && /(\d|Mio\.|Mrd\.|Tsd\.)$/.test(words.at(-1) ?? '')) words.push(`${words.pop()} ${w}`); else words.push(w);
+  }
   const out = [];
   let cur = '';
   for (let i = 0; i < words.length; i++) {
