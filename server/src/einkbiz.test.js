@@ -16,6 +16,8 @@ const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 const { material, DEFAULT_PAGES, PAGE_PACE } = await import('./eink/devices.js');
 const { buildModel, withNotes, pageSvg, PAGE_IDS, OPTIONAL_PAGES } = await import('./eink/pages.js');
+const { subCount, subModel, subSvg } = await import('./eink/subpages.js');
+const { decisions } = await import('../public/js/firmchoice.js');
 const { visiblePages, pageVisible, rememberBase, QR_HASH, CONDITIONAL_PAGES } = await import('./eink/livepages.js');
 const { BIZ_PAGE_IDS, marketRelevant } = await import('./eink/bizpages.js');
 const { rasterize, W } = await import('./eink/render.js');
@@ -152,27 +154,36 @@ test('Chefbüro: mit Firma – Kennzahlen nur aus dem Spiel, Projekte, Termine, 
   const pf = g.firm.firmOf(p.id);
   assert.equal(pageVisible(g, p, 'chef'), true);
   assert.deepEqual(visiblePages(g, p, ['chef', 'markt']), ['chef', 'markt']);
-  // frisch gegründet: noch keine Quartalszahlen → keine Umsatz-Kachel
+  // frisch gegründet: noch keine Quartalszahlen → kein Verlauf, das Ergebnis ist „noch offen“
   let f = buildModel(g, p, 'chef', {}).data.firm;
   assert.equal(f.name, pf.name);
   assert.equal(f.status, 'Start-up');
   assert.equal(f.role, 'Gründer');
-  assert.ok(!f.tiles.some((t) => /^Umsatz/.test(t.k)), 'ohne Bericht kein Umsatz');
+  assert.deepEqual(f.quarters, []);
+  assert.match(pageSvg(buildModel(g, p, 'chef', {}), '10:00'), /noch offen/);
   const q = Number(g.cfg.quarterDays) || 63;
   day(g, q);
   try { g.firm.project(p, { op: 'start', size: 'mittel', budget: 'normal' }); } catch { /* Projekte ggf. abgeschaltet */ }
   const m = buildModel(g, p, 'chef', { index: 1, count: 3, battery: 60 });
   f = m.data.firm;
-  assert.ok(f.tiles.length >= 3 && f.tiles.length <= 6);
-  assert.ok(f.tiles.every((t) => t.v && t.v !== '–'), 'keine leeren Kacheln');
-  const rev = f.tiles.find((t) => /^Umsatz/.test(t.k));
-  assert.match(rev.v, /Mio\. €|Mrd\. €/, 'Umsatz der Quartalszahlen in Mio. €');
-  assert.ok(f.quote && f.quote.own === 100);
+  assert.ok(f.quarters.length >= 1 && f.quarters.at(-1).rev > 0, 'Umsatz der Quartalszahlen in €');
+  assert.ok(Number.isFinite(f.quote.value) && Number.isFinite(f.quote.ret) && f.quote.own === 100);
+  const svg = pageSvg(m, '10:00');
+  for (const t of ['Dein Anteil im Depot', 'Ergebnis Q', 'Kasse', 'Firmenwert']) assert.ok(svg.includes(t), t);
+  // Unterseiten: Termine & Projekte, Zahlen & Team
+  assert.equal(subCount(p, m), 2);
+  const [u1, u2] = [1, 2].map((k) => subModel(g, p, m, k, {}));
+  assert.ok(u2.data.facts.length >= 4 && u2.data.facts.every((t) => t.v && t.v !== '–'), 'keine leeren Kennzahlen');
+  for (const u of [u1, u2]) assertNoOverflow(subSvg(u, '10:00', pageSvg), `Unterseite ${u.data.t}`);
   if (pf.projects?.length) {
-    assert.ok(f.projects.length >= 1);
-    assert.ok(f.projects[0].frac >= 0 && f.projects[0].frac <= 1);
+    assert.ok(u1.data.projects.length >= 1);
+    assert.ok(u1.data.projects[0].frac >= 0 && u1.data.projects[0].frac <= 1);
   }
-  assert.ok(f.dates.length + f.decide.length >= 1, 'Termine aus „Meine Firma“');
+  assert.ok(f.dates.length + f.rest.length + (f.decide ? 1 : 0) >= 1, 'Termine aus „Meine Firma“');
+  // dieselbe dringendste Entscheidung wie in der Übersicht der eigenen Firma
+  const own = decisions(g.firm.view(p).firm);
+  assert.equal(f.decide?.key, own[0]?.key);
+  assert.equal(f.rest.length, Math.min(6, own.slice(1).filter((x) => x.level !== 'idea').length));
   assert.equal(JSON.stringify(buildModel(g, p, 'chef', { index: 1, count: 3, battery: 60 }).data), JSON.stringify(m.data), 'Hash stabil');
   assertNoOverflow(pageSvg(m, '10:00'), 'Firma');
   rememberBase(p.id, 'https://wibosim.example.org');
@@ -183,11 +194,27 @@ test('Chefbüro: mit Firma – Kennzahlen nur aus dem Spiel, Projekte, Termine, 
   try { g.firm.adminCrisis(pf.id); } catch { /* ohne Krisen */ }
   if (pf.crisis) {
     const k = withNotes(g, p, 'chef', { index: 1, count: 3, battery: 60 });
-    assert.match(k.data.firm.alert?.title ?? '', /Krise/);
+    const c = [k.data.firm.decide, ...k.data.firm.rest].find((x) => x.key === 'crisis');
+    assert.match(c.title, /^Krise/);
+    if (c === k.data.firm.decide) { assert.ok(c.opts.length >= 2); assert.match(c.fall, /^Ohne Entscheidung gilt „/); }
+    assert.ok(!k.data.firm.dates.some((x) => /^Krisenfrist/.test(x.title)), 'nicht noch einmal unter den Terminen');
     k.band = w.band;
     assertNoOverflow(pageSvg(k, '10:00'), 'Firma in der Krise mit Band und QR');
   }
   assertNoOverflow(pageSvg(w, '10:00'), 'Firma mit Band und QR');
+});
+
+test('Chefbüro: was als Entscheidung dasteht, steht nicht noch einmal als Termin da (Tarifrunde)', async () => {
+  const { g, p } = await setup();
+  g.firm.found(p, FOUND);
+  const pf = g.firm.firmOf(p.id), info = g.firm.chefInfo.bind(g.firm), view = g.firm.decideView.bind(g.firm);
+  const due = g.day + 2;
+  g.firm.chefInfo = (...a) => ({ ...info(...a), cal: [{ day: due, in: 2, kind: 'tarif', title: 'Tarifrunde: Angebot fällig' }, { day: due, in: 2, kind: 'report', title: 'Quartalszahlen' }] });
+  g.firm.decideView = (...a) => ({ ...view(...a), info: { day: g.day, todo: [{ id: 'tarif-1', level: 'warn', title: 'Tarifrunde: Gewerkschaft fordert 5 %', text: 'Ohne Antwort entscheidet eine Zwangsschlichtung.', due, area: 'personal/tarif', founder: true }] } });
+  const f = buildModel(g, p, 'chef', {}).data.firm;
+  assert.equal(f.decide.key, 'tarif-1');
+  assert.deepEqual(f.dates.map((x) => x.title), ['Quartalszahlen']);
+  assert.ok(pf);
 });
 
 test('Bedienung auf zwei Seiten: Tasten und Gesten & Tipps enden über Fußzeile und QR-Code', () => {

@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { ditherScene, pack } from './dither.js';
 import { fontFiles } from './fontmetrics.js';
 import { colorJpeg } from './colorjob.js';
+import { runPhoto } from './photojob.js';
 
 const require = createRequire(import.meta.url);
 
@@ -276,7 +277,7 @@ if (process.send && process.env.WIBO_SCENE_CHILD === '1') {
   process.on('message', async (job) => {
     arm();
     try {
-      const r = await runJob(job);
+      const r = job.photo ? { data: runPhoto({ ...job.photo, w: job.w, h: job.h, mode: job.mode }), ms: null } : await runJob(job);
       process.send({ id: job.id, ok: true, data: r.data, ms: r.ms, rss: process.memoryUsage().rss });
     } catch (e) {
       process.send({ id: job.id, ok: false, error: String(e?.message ?? e).slice(0, 200) });

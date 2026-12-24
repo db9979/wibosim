@@ -17,7 +17,7 @@ import { K, D, L, PX, RX, CW, num, pct, wd, T, R, Ln, delta, lh } from './pages.
 import { viewPrefs } from './livepages.js';
 import { subsOn } from './subpages.js';
 import { effSize, minFont } from './textstyle.js';
-import { sceneRef, sceneImage, articleScenePlan } from './sceneart.js';
+import { pictureRef, sceneImage, articleScenePlan } from './sceneart.js';
 import { BILDER_PAGE } from './bildpages.js';
 
 /** höchstens so viele Zeitungsseiten (Unterseiten, wie subpages.js SUB_MAX) */
@@ -185,7 +185,7 @@ function zeitungModel(g, p, ctx = {}) {
   const subsOk = subsOn(p).zeitung === true;
   // Titelbild (sceneart.js): nur wenn fertig gezeichnet – sonst die Textfassung und das Bild wird bestellt. Nicht bei der
   // Leer-Prüfung (livepages.js ruft das Modell ohne Seitennummer)
-  const art = !ctx.warm && !Number.isFinite(ctx.index) ? null : sceneRef(leadPlan(g, main), LEAD_ART.w, LEAD_ART.h, ctx.gray ? 'gray' : 'bw', { prio: !ctx.warm });
+  const art = !ctx.warm && !Number.isFinite(ctx.index) ? null : pictureRef(g, { photo: lead.gimg, plan: leadPlan(g, main) }, LEAD_ART.w, LEAD_ART.h, ctx.gray ? 'gray' : 'bw', { prio: !ctx.warm, pos: 0.4 });
   return {
     ...(art ? { art } : {}),
     name: plain(main.name) || 'Die Schlussglocke',

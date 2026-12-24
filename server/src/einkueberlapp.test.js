@@ -16,6 +16,7 @@ const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 const { buildModel, withNotes, pageSvg, PAGE_IDS } = await import('./eink/pages.js');
 const { setViewPrefs, rememberBase, FONT_CHOICES } = await import('./eink/livepages.js');
+const { subCount, subModel, subSvg } = await import('./eink/subpages.js');
 const { LAND_PAGES } = await import('./eink/landpages.js');
 const { textWidth, wrap } = await import('./eink/fontmetrics.js');
 const { stakeTotal } = await import('./firmvalue.js');
@@ -67,7 +68,10 @@ function checkAll(pl, what) {
     setViewPrefs(g, pl, { font, land });
     for (const id of [...PAGE_IDS, 'nacht', 'fazit']) {
       if (land !== 'aus' && !LAND_PAGES.includes(id)) continue;
-      for (const o of overlaps(pageSvg(withNotes(g, pl, id, { index: 1, count: 12, battery: 62 }), '10:35'))) bad.push(`${what} ${id} (${font}, ${land}): ${o}`);
+      const m = withNotes(g, pl, id, { index: 1, count: 12, battery: 62 });
+      for (const o of overlaps(pageSvg(m, '10:35'))) bad.push(`${what} ${id} (${font}, ${land}): ${o}`);
+      if (id !== 'chef') continue;
+      for (let k = 1; k <= subCount(pl, m); k++) for (const o of overlaps(subSvg(subModel(g, pl, m, k, {}), '10:35', pageSvg))) bad.push(`${what} ${id}/${k} (${font}): ${o}`);
     }
   }
   setViewPrefs(g, pl, { font: 'normal', land: 'aus' });

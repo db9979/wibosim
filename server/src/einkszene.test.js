@@ -7,6 +7,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import '../test/tmpclean.js';
 
 process.env.NODE_ENV = 'test';
@@ -23,7 +24,8 @@ const D = await import('./eink/dither.js');
 const { sanitize, visible, clampPath } = await import('./eink/scenejob.js');
 const SA = await import('./eink/sceneart.js');
 const { LEAD_ART, leadPlan } = await import('./eink/lesepages.js');
-const { BILD_PORTRAIT, BILD_LAND, dayScenes, ROT_MIN } = await import('./eink/bildpages.js');
+const { cropBox } = await import('./eink/photojob.js');
+const { FOTO_PORTRAIT, BILD_PORTRAIT, BILD_LAND, dayScenes, ROT_MIN } = await import('./eink/bildpages.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, agmEnabled: false });
 settings.news.enabled = false;
@@ -289,4 +291,55 @@ test('Börsennachrichten: Szenenbild auf der Unterseite unter dem Text, wenn Pla
     const iy = Number(svg.match(/<image x="\d+" y="(\d+)"/)[1]);
     assert.ok(iy + s.data.art.h <= 724, `Unterkante ${iy + s.data.art.h}`);
   } finally { SA.sceneReset(); SA.setSceneArt({ enabled: false, dir: null }); }
+});
+
+test('Fotos vom Bildmodell: statt der Zeichnung, unbeschnitten auf „Bilder des Tages“, im Chefbüro; verworfen → Zeichnung', { timeout: 180_000 }, async () => {
+  const { g, p, now } = await setup();
+  SA.sceneReset();
+  SA.setSceneArt({ enabled: true, dir: tmp('foto') });
+  // Schein-Foto 800 × 450: links dunkel, rechts hell
+  const px = new Uint8Array(800 * 450 * 4);
+  for (let i = 0; i < 800 * 450; i++) px.set(i % 800 < 400 ? [20, 30, 40, 255] : [230, 225, 220, 255], i * 4);
+  const jpg = Buffer.from(createRequire(import.meta.url)('jpeg-js').encode({ data: px, width: 800, height: 450 }, 80).data);
+  const name = `${'ab'.repeat(32)}.jpg`, files = new Map([[name, jpg]]), asked = [];
+  g.imagegen = { file: (n, o) => { asked.push([n, o?.small]); return files.get(n) ?? null; }, hqImgFor: () => ({ day: name }) };
+  g.press.issues = [];
+  g.news.find((n) => n.id === 'szene-0').gimg = name;
+  let m = withNotes(g, p, 'bilder', ctxOf(now));
+  assert.equal(m.data.art, undefined, 'erst bestellt');
+  assert.deepEqual(asked[0], [name, true], 'kleine Fassung genügt');
+  assert.ok(await SA.sceneIdle(120_000));
+  m = withNotes(g, p, 'bilder', ctxOf(now));
+  assert.deepEqual([m.data.art.w, m.data.art.h], [FOTO_PORTRAIT.w, FOTO_PORTRAIT.h]);
+  assert.ok(Math.abs(FOTO_PORTRAIT.w / FOTO_PORTRAIT.h - 16 / 9) < 0.02, '16 : 9, nichts abgeschnitten');
+  const lv = SA.sceneLevels(m.data.art), mean = (x0, x1) => { let s = 0, n = 0; for (let y = 0; y < m.data.art.h; y++) for (let x = x0; x < x1; x++) { s += lv[y * m.data.art.w + x]; n++; } return s / n; };
+  assert.ok(mean(0, 200) < 0.6 && mean(280, 476) > 2.4, 'dunkel und hell wie im Foto');
+  assert.match(pageSvg(m, '10:00'), /WEITERE BILDER DES TAGES/);
+  // Unterseite der Börsennachricht nimmt dasselbe Foto
+  const over = withNotes(g, p, 'boersennews', ctxOf(now)), k = over.data.items.findIndex((x) => /Hafenlogistik/.test(x.title)) + 1;
+  asked.length = 0;
+  subModel(g, p, over, k, ctxOf(now));
+  assert.equal(asked[0]?.[0], name);
+  // Chefbüro
+  p.trades = 30; p.xp = 9000; p.cash = 600_000; p.unl = { legacy: true, all: true, at: now };
+  g.firm.found(p, { name: 'Tannweg Pumpen', legal: 'AG', sector: 'industry', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Pumpen für Gebäude in Wiborien.', capital: 50_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } });
+  withNotes(g, p, 'chef', ctxOf(now));
+  assert.ok(await SA.sceneIdle(120_000));
+  assert.ok(withNotes(g, p, 'chef', ctxOf(now)).data.firm.art, 'Foto des Firmensitzes');
+  // Foto verworfen (Datei weg, Zuordnung weg): die Zeichnung tritt an seine Stelle
+  g.imagegen.hqImgFor = () => ({}); delete g.news.find((n) => n.id === 'szene-0').gimg;
+  withNotes(g, p, 'chef', ctxOf(now)); withNotes(g, p, 'bilder', ctxOf(now));
+  assert.ok(await SA.sceneIdle(120_000));
+  assert.ok(withNotes(g, p, 'chef', ctxOf(now)).data.firm.art, 'Zeichnung des Firmensitzes');
+  assert.equal(withNotes(g, p, 'bilder', ctxOf(now)).data.art.h, BILD_PORTRAIT.h);
+  SA.setSceneArt({ enabled: false });
+});
+
+test('Fotos: Ausschnitt ohne Verzerren, mittig quer, Höhe nach Wunsch', () => {
+  assert.ok(cropBox(1600, 900, 476, 268)[2] >= 1598 && cropBox(1600, 900, 476, 268)[3] >= 898, '16 : 9 bleibt ganz');
+  const [x, y, w, h] = cropBox(800, 450, 476, 130, 0);
+  assert.deepEqual([x, y, w], [0, 0, 800]);
+  assert.ok(Math.abs(w / h - 476 / 130) < 0.02);
+  assert.equal(cropBox(800, 450, 476, 130, 1)[1], 450 - h);
+  assert.equal(cropBox(800, 450, 100, 200)[0], Math.round((800 - 225) / 2));
 });

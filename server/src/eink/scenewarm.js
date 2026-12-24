@@ -1,5 +1,5 @@
 // Szenenbilder vorausberechnen (sceneart.js): jede Minute aus routes/eink.js. Für jeden Spieler mit gekoppeltem Gerät (in
-// den letzten 2 Tagen gemeldet) und eingeschalteter Seite „Zeitung lesen“, „Börsennachrichten“ oder „Bilder des Tages“ baut
+// den letzten 2 Tagen gemeldet) und eingeschalteter Seite „Zeitung lesen“, „Börsennachrichten“, „Bilder des Tages“ oder „Chefbüro“ baut
 // es die Seitenmodelle mit ctx.warm – die bestellen fehlende Bilder mit niedriger Priorität, ohne etwas zu zeichnen. Nur wenn
 // sich die Lage geändert hat (neue Ausgabe, neue Meldungen, andere Seiten), sonst kostet es nichts. Gezeichnet wird danach im
 // Kindprozess, nacheinander – meist ist das Bild fertig, bevor das Gerät das nächste Mal fragt.
@@ -23,7 +23,7 @@ export function warmScenes(g, devices, now = Date.now()) {
     if (d.revoked || !d.player || !(now - (d.lastSeen ?? 0) < SEEN_MS)) continue;
     const p = g.players?.get(d.player);
     if (!p) continue;
-    const pages = devices.prefs(p).pages.filter((id) => id === 'zeitung' || id === 'boersennews' || id === 'bilder');
+    const pages = devices.prefs(p).pages.filter((id) => id === 'zeitung' || id === 'boersennews' || id === 'bilder' || id === 'chef');
     if (!pages.length) continue;
     const gray = optOf(d).gray !== false;
     const sig = `${base}|${pages.join(',')}|${gray ? 'g' : 'b'}|${JSON.stringify(p.eink?.view ?? {})}`;
@@ -36,6 +36,7 @@ export function warmScenes(g, devices, now = Date.now()) {
       try {
         if (id === 'zeitung' || id === 'bilder') LESE_PAGES[id].model(g, p, now, ctx);
         if (id === 'bilder' && optOf(d).slide) LESE_PAGES[id].model(g, p, now, { ...ctx, slide: true });
+        if (id === 'chef') withNotes(g, p, id, ctx);
         if (id === 'boersennews') {
           const m = withNotes(g, p, id, ctx);
           for (let k = 1; k <= subCount(p, m); k++) subModel(g, p, m, k, ctx);

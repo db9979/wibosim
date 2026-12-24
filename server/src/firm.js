@@ -1736,6 +1736,19 @@ export class Firms {
     return { todo, cal: I.calendar(this, pf, s), cash: I.cashView(pf, s), coach: I.coach(this, pf, s, todo) };
   }
 
+  /**
+   * Infomonitor: die Teile von firmView.firm, aus denen public/js/firmchoice.js die offenen Entscheidungen bildet – ohne den
+   * Rest der Ansicht, ohne Einrichtung und ohne Aufträge an das Sprachmodell
+   */
+  decideView(pf, p) {
+    const s = this.stockOf(pf), run = !!s?.fund && pf.status !== 'ipo' && pf.status !== 'closed', on = run && C.on(this);
+    return {
+      isFounder: pf.owner === p.id, info: { day: this.g.day, todo: run ? I.todo(this, pf, s, p) : [] },
+      acc: pf.holders[p.id] && s ? ACC.view(this, pf, s) : null, ctl: on ? C.view(this, pf) : null, risk: on ? RK.view(this, pf, s) : null,
+      anlass: on ? AN.view(this, pf, s) : null, depth: on ? D.view(this, pf, p) : null, p1: on ? P1.view(this, pf, p) : null,
+    };
+  }
+
   /** Startseite „Meine Firma“ für einen Spieler */
   view(p) {
     const g = this.g, cfg = this.cfg;

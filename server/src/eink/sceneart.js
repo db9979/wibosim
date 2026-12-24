@@ -15,6 +15,8 @@
 //    public/js/art und dither.js) – ändert sich eine Szene im Spiel, wird neu gezeichnet.
 //  - Vorausberechnen: warmScenes (jede Minute aus routes/eink.js) bestellt die Bilder der neuesten Zeitung und der stärksten
 //    Meldungen für alle Spieler mit Gerät und passender Seite – meist liegt das Bild schon bereit, wenn das Gerät fragt.
+//  - Gibt es zur Meldung, zum Artikel oder zur Firma ein Foto vom Bildmodell (imagegen.js), nimmt pictureRef das Foto statt der
+//    Zeichnung: gleicher Weg über Warteschlange, Kindprozess (photojob.js) und Zwischenspeicher.
 //  - Nur fiktive Inhalte: Ein Plan trägt Motiv, Kulisse, Licht und Bildzeichen (Kürzel fiktiver Firmen, feste Losungen),
 //    nie den Wortlaut einer Meldung – echte Schlagzeilen kommen nicht ins Bild (art/newsmatch.js).
 //  - Aus: Umgebungsvariable EINK_SCENES=0; in Tests (NODE_ENV=test) ab Werk aus, setSceneArt({ enabled: true }) schaltet ein.
@@ -110,8 +112,9 @@ export function newsRef(g, n) {
   if (!n?.title) return null;
   const k = `${n.id ?? ''}|${n.title}|${n.symbol ?? ''}|${n.sentiment ?? ''}|${n.real === true ? 1 : 0}`;
   const r = newsRefs.get(k);
-  if (r && plans.has(r)) return r;
-  const ref = planRef(newsScenePlan(g, n));
+  const note = (ref) => { if (!ref) return ref; if (isPhoto(n.gimg)) photos.set(ref, n.gimg); else photos.delete(ref); if (photos.size > PLANS_MAX) photos.delete(photos.keys().next().value); return ref; };
+  if (r && plans.has(r)) return note(r);
+  const ref = note(planRef(newsScenePlan(g, n)));
   newsRefs.set(k, ref);
   if (newsRefs.size > 1000) newsRefs.delete(newsRefs.keys().next().value);
   return ref;
@@ -130,6 +133,7 @@ export function sceneCaption(plan) {
 // ---------------------------------------------------------------- Zwischenspeicher
 const mem = new Map();     // Kennung → { w, h, mode, data, uri }
 let memBytes = 0;
+const photos = new Map();   // Kennung des Plans → Foto der Meldung (Dateiname), siehe newsRef
 const failed = new Map();  // Kennung → Zeitpunkt des Fehlers
 const idOf = (plan, w, h, mode) => crypto.createHash('sha1').update(`${artRev()}|${JSON.stringify(plan)}|${w}x${h}|${mode}`).digest('hex').slice(0, 20);
 function memPut(id, e) {
@@ -218,6 +222,46 @@ export function sceneRef(plan, w, h, mode = 'gray', { prio = true } = {}) {
   stats.misses++;
   order(id, plan, w, h, mode, prio);
   return null;
+}
+const PHOTO_RE = /^[0-9a-f]{64}\.jpg$/;
+export const isPhoto = (f) => typeof f === 'string' && PHOTO_RE.test(f);
+/** Foto der Meldung zu einem Plan (newsRef), falls es eins gibt */
+export const photoOf = (ref) => photos.get(ref) ?? null;
+/** Stand der Fotoregeln (photojob.js): bei Änderungen erhöhen */
+export const PHOTO_REV = 1;
+/**
+ * Foto vom Bildmodell als fertiges Rasterbild oder null; file: Dateiname (gimg, himg.day), pos: Lage des Ausschnitts bei
+ * abweichendem Format (0 = oben, 1 = unten). Fehlt es, wird es bestellt wie eine Szene. → { ref, wait: bestellt }
+ */
+function photoRef(g, file, w, h, mode, { prio = true, pos = 0.5 } = {}) {
+  if (!cfg.enabled || !isPhoto(file) || !g.imagegen?.file) return { ref: null, wait: false };
+  w = Math.max(16, Math.min(792, Math.round(w)));
+  h = Math.max(16, Math.min(792, Math.round(h)));
+  const id = crypto.createHash('sha1').update(`foto|${DITHER_REV}|${PHOTO_REV}|${file}|${w}x${h}|${mode}|${pos}`).digest('hex').slice(0, 20);
+  if (memGet(id)) { stats.hits++; return { ref: { id, w, h, mode }, wait: false }; }
+  const data = diskGet(id, w, h, mode);
+  if (data) { stats.diskHits++; memPut(id, { w, h, mode, data, uri: null }); return { ref: { id, w, h, mode }, wait: false }; }
+  if (queued.has(id) || busy?.id === id) return { ref: null, wait: true };
+  const f = failed.get(id);
+  if (f && Date.now() - f < FAIL_MS) return { ref: null, wait: false };
+  let src = null;
+  try { src = g.imagegen.file(file, { small: true }); } catch { src = null; }
+  if (!src) return { ref: null, wait: false };   // verworfen oder gelöscht: die Zeichnung bleibt
+  stats.misses++;
+  order(id, { cat: 'foto', motif: file.slice(0, 8), photo: { src, pos } }, w, h, mode, prio);
+  return { ref: null, wait: true };
+}
+/**
+ * Bild einer Seite: das Foto vom Bildmodell, wenn es eins gibt, sonst die gezeichnete Szene. Solange das Foto noch
+ * vorbereitet wird, bleibt eine schon fertige Szene stehen, eine neue wird nicht bestellt.
+ */
+export function pictureRef(g, { photo = null, plan = null } = {}, w, h, mode = 'gray', o = {}) {
+  mode = mode === 'bw' ? 'bw' : 'gray';
+  const f = photoRef(g, photo, w, h, mode, o);
+  if (f.ref) return f.ref;
+  if (!f.wait) return sceneRef(plan, w, h, mode, o);
+  const id = plan?.key ? idOf(plan, Math.round(w), Math.round(h), mode) : null;
+  return id && memGet(id) ? { id, w: Math.round(w), h: Math.round(h), mode } : null;
 }
 /** Bild schon da? (ohne zu bestellen) */
 export const sceneReady = (ref) => !!(ref?.id && mem.has(ref.id));
@@ -402,7 +446,7 @@ function pump() {
   const n = ++seq;
   busy = { ...job, n, at: Date.now(), timer: setTimeout(() => timeout(n), JOB_TIMEOUT_MS) };
   busy.timer.unref?.();
-  try { child.send({ id: job.id, n, plan: job.plan, w: job.w, h: job.h, mode: job.mode }); } catch (e) { finish(false, e.message); }
+  try { child.send({ id: job.id, n, ...(job.plan.photo ? { photo: job.plan.photo } : { plan: job.plan }), w: job.w, h: job.h, mode: job.mode }); } catch (e) { finish(false, e.message); }
 }
 
 function finish(ok, err) {
@@ -479,7 +523,7 @@ export function sceneReset({ keepDisk = true } = {}) {
   queue.length = 0; queued.clear(); failed.clear();
   if (busy) { clearTimeout(busy.timer); busy = null; }
   if (child) { const c = child; child = null; try { c.kill(); } catch { /* egal */ } }
-  mem.clear(); memBytes = 0; plans.clear(); newsRefs.clear(); jpgMem.clear(); jpgBytes = 0;
+  mem.clear(); memBytes = 0; plans.clear(); newsRefs.clear(); photos.clear(); jpgMem.clear(); jpgBytes = 0;
   for (const id of [...waiters.keys()]) settle(id, null);
   if (!keepDisk) { const d = diskDir(); if (d) try { fs.rmSync(d, { recursive: true, force: true }); diskOk = null; } catch { /* egal */ } }
   for (const k of Object.keys(stats)) stats[k] = 0;

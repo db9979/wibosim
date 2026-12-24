@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.265.0', date: '2026-12-24', title: 'Infomonitor: Fotos und neues Chefbüro', items: [
+    { type: 'neu', text: 'Der Infomonitor zeigt jetzt die Fotos aus dem Spiel in Graustufen: auf „Bilder des Tages“, in der Zeitung, bei Börsennachrichten und im Chefbüro. Fehlt ein Foto, bleibt die Zeichnung.' },
+    { type: 'neu', text: 'Chefbüro neu aufgebaut wie die Übersicht deiner Firma: Bild des Firmensitzes, vier Kennzahlen, die dringendste Entscheidung mit ihren Möglichkeiten sowie Umsatz und Ergebnis je Quartal.' },
+    { type: 'neu', text: 'Zwei Unterseiten im Chefbüro: „Termine & Projekte“ und „Zahlen & Team“. Ein kurzer Druck auf „Weiter“ blättert dorthin.' },
+    { type: 'fix', text: 'Was im Chefbüro als Entscheidung ansteht, etwa die Tarifrunde, steht nicht noch einmal unter den Terminen.' },
+  ] },
   { version: '0.264.0', date: '2026-12-24', title: 'Infomonitor: Fehler behoben, Warnung vor Insolvenz', items: [
     { type: 'fix', text: 'Rangliste auf dem Infomonitor: Plätze und Abstände folgen jetzt wie im Spiel der Wertungsrendite. Bisher zählte dort der Depotwert, dein Platz konnte also falsch sein.' },
     { type: 'fix', text: 'Meine Firma und Chefbüro zeigen vor dem Börsengang den Firmenwert, der auch in deinem Depot zählt.' },

@@ -7,29 +7,22 @@
 // enthält alles, was auf dem Bild steht, und bleibt bei unveränderten Daten gleich (Hash = ETag). Keine laufenden Uhrzeiten
 // oder Countdowns: Meldungen tragen ihre feste Uhrzeit, Fristen zählen in Handelstagen. Kursveränderungen stehen unter
 // `ch` bzw. `change` (devices.js: erst ab 0,1 Prozentpunkten wesentlich). Fehlt ein Wert, fällt die Kachel weg.
-import { stakeTotal } from '../firmvalue.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
 import { dayChangePct } from '../offex.js';
 import { newsCat } from '../../public/js/newscat.js';
 import { TOPICS } from '../newsanalysis.js';
 import { SECTORS } from '../world.js';
-import { RATINGS, N_CCC } from '../ratings.js';
-import { KEY_ROLES, STAGES } from '../firmrules.js';
+import { chefModel, chefBody } from './chefpage.js';
 import { firstFit, badge, outlineBadge } from './livepages.js';
 import { newsRef, sceneArtOn } from './sceneart.js';
-import { effSize } from './textstyle.js';
 import {
-  K, D, L, WH, PX, RX, CW, num, sgn, pct, when, sameDay, heldSet, T, R, Ln, delta, bar, marketStatus, lh,
+  K, D, L, WH, PX, RX, CW, num, sgn, pct, when, sameDay, heldSet, T, R, Ln, delta, marketStatus, lh,
 } from './pages.js';
 
 export const BIZ_PAGE_IDS = ['boersennews', 'chef'];
 
 const p2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
 const HOUR = 3_600_000;
-const mio = (x) => (!Number.isFinite(x) ? '–' : Math.abs(x) >= 1e9 ? `${num(x / 1e9, 1)} Mrd. €` : Math.abs(x) >= 1e6 ? `${num(x / 1e6, 1)} Mio. €` : Math.abs(x) >= 1e4 ? `${num(x / 1e3, 0)} Tsd. €` : `${num(x, 0)} €`);
-/** Betrag knapp ohne €: „53 Mio.“, „1,2 Mio.“, „840 Tsd.“ */
-const short = (x) => (Math.abs(x) >= 1e9 ? `${num(x / 1e9, 1)} Mrd.` : Math.abs(x) >= 1e7 ? `${num(x / 1e6, 0)} Mio.` : Math.abs(x) >= 1e6 ? `${num(x / 1e6, 1)} Mio.` : Math.abs(x) >= 1e3 ? `${num(x / 1e3, 0)} Tsd.` : num(x, 0));
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 // ================================================================ Börsennachrichten
 /** Zeitraum der Seite */
@@ -220,253 +213,13 @@ function svgNewsBoard(d, B) {
   return o.join('');
 }
 
-// ================================================================ Chefbüro (Meine Firma)
-const STATUS_TXT = { startup: 'Start-up', ipo: 'im Börsengang', listed: 'börsennotiert' };
-const ROLE_TXT = { founder: 'Gründer', cofounder: 'Mitgründer' };
-const dayTxt = (n) => (n <= 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`);
-
-/** Ohne Firma: was das Spiel für die Gründung verlangt (firm.canFound, gleiche Texte wie im Spiel) */
-function noFirm(g, p) {
-  let why = [];
-  try { why = g.firm?.canFound?.(p) ?? ['Firmen sind auf diesem Server nicht verfügbar']; } catch { why = []; }
-  let level = null;
-  try { level = g.unl?.lockOf?.(p, 'firm')?.req?.level ?? null; } catch { level = null; }
-  let invites = [];
-  try { invites = (g.firm?.active?.() ?? []).filter((x) => (x.invites ?? []).some((i) => i.pid === p.id)).map((x) => String(x.name).slice(0, 40)).slice(0, 2); } catch { invites = []; }
-  // die Stufe steht schon in der Überschrift; das Mindestkapital gilt immer (firm.canFound)
-  const cap = Number(g.firm?.cfg?.firmMinCapital ?? g.cfg?.firmMinCapital ?? 25_000);
-  const capPct = Number(g.firm?.cfg?.firmMaxCapitalPct ?? g.cfg?.firmMaxCapitalPct ?? 50);
-  return {
-    why: why.filter((x) => !(level && /Stufe/.test(x))).map((x) => String(x).slice(0, 140)).slice(0, 4), level, invites,
-    cap: Number.isFinite(cap) && !why.some((x) => /Mindestkapital/.test(x)) ? `Startkapital mindestens ${num(cap, 0)} € (frei verfügbar, höchstens ${num(capPct, 0)} % deines Depotwerts)` : '',
-  };
-}
-
-/** Chefbüro: Status, Kurs, Kennzahlen, Projekte, Termine und Entscheidungen, Besetzung, Warnung */
-function chefModel(g, p) {
-  const out = { day: g.day, firm: null, none: null };
-  let pf = null;
-  try { pf = g.firm?.firmOf?.(p.id) ?? null; } catch { pf = null; }
-  if (!pf) { out.none = noFirm(g, p); return out; }
-  const F = g.firm;
-  const s = F.stockOf(pf);
-  const f = s?.fund;
-  const listed = pf.status === 'listed' && s && !s.delisted;
-  const me = pf.holders?.[p.id];
-  const isFounder = pf.owner === p.id;
-  // Kurs (nur notiert)
-  let quote = null;
-  if (listed) {
-    quote = { px: p2(s.last), ch: p2(dayChangePct(s)), mcap: Math.round(s.last * s.shares), own: me && s.shares ? Math.round((me.shares / s.shares) * 1000) / 10 : null, value: me ? Math.round(F.stakeValue(pf, p.id)) : null };
-  } else {
-    // vor dem Börsengang: der Wert, der auch im Depot zählt (firmvalue.js), nicht der geschätzte Börsenwert
-    let val = null;
-    try { val = stakeTotal(F, pf, s); } catch { val = null; }
-    quote = { px: null, ch: null, mcap: null, val: Number.isFinite(val) ? Math.round(val) : null, own: me && s?.shares ? Math.round((me.shares / s.shares) * 1000) / 10 : null, value: me ? Math.round(F.stakeValue(pf, p.id)) : null };
-  }
-  // Kennzahlen (Kacheln): nur, was das Spiel hat
-  const tiles = [];
-  const qs = f?.quarters ?? [];
-  const q1 = qs.at(-1), q0 = qs.at(-2);
-  // Umsatz steht in den Quartalszahlen in Mio. € (wie im Spiel), Ergebnis und Kasse in €
-  if (Number.isFinite(q1?.revenue)) {
-    const rev = q1.revenue * 1e6;
-    const rc = Number.isFinite(q0?.revenue) && q0.revenue > 0 ? Math.round((q1.revenue / q0.revenue - 1) * 100) : null;
-    tiles.push({ k: `Umsatz ${q1.label ?? 'Quartal'}`.slice(0, 22), v: mio(rev), s: rc === null ? 'erstes Quartal' : `${sgn(rc, 0)} % zum Vorq.`, d: rc ?? 0 });
-    let op = null;
-    try { op = F.quarterOp(pf, s, q1); } catch { op = null; }
-    if (Number.isFinite(op)) tiles.push({ k: 'Ergebnis', v: mio(op), s: rev > 0 ? `Marge ${num((op / rev) * 100, 1)} %` : '', d: 0 });
-  }
-  // offene Punkte, Termine, Kasse und Warnungen wie unter „Meine Firma“ (firm.chefInfo → firminfo.js)
-  let info = null;
-  try { info = s?.fund ? F.chefInfo(pf, p) : null; } catch { info = null; }
-  const cash = info?.cash ?? null;
-  if (cash && Number.isFinite(cash.now)) {
-    const dc = Number.isFinite(cash.since) ? cash.now - cash.since : null;
-    tiles.push({ k: 'Kasse', v: mio(cash.now), s: dc === null ? '' : `${dc >= 0 ? '+' : '−'}${short(Math.abs(dc))} im Q.`, d: 0 });
-  }
-  const rn = f?.cr && Number.isFinite(f.cr.n) ? f.cr.n : null;
-  if (rn !== null) tiles.push({ k: 'Bonität', v: RATINGS[rn] ?? '–', s: f.cr.outlook ? `${String(f.cr.outlook).charAt(0).toUpperCase()}${String(f.cr.outlook).slice(1)}` : '', d: 0 });
-  else if (Number.isFinite(f?.bs?.debt) && f.bs.debt > 0) tiles.push({ k: 'Schulden', v: mio(f.bs.debt), s: '', d: 0 });
-  if (Number.isFinite(s?.employees)) {
-    const mood = pf.staff?.mood;
-    tiles.push({ k: 'Mitarbeiter', v: num(s.employees, 0), s: Number.isFinite(mood) ? `Stimmung ${Math.round(mood)}` : `${plural((pf.sites ?? []).length || 1, 'Standort', 'Standorte')}`, d: 0 });
-  }
-  if (Number.isFinite(pf.trust) && tiles.length < 6) tiles.push({ k: 'Vertrauen', v: `${Math.round(pf.trust * 100)}/100`, s: pf.misses ? `${pf.misses}× verfehlt` : 'nie verfehlt', d: 0 });
-  // Projekte: Stufe, Fortschritt (Stufen und Zeit in der laufenden Stufe), Handelstage bis zur Entscheidung
-  const projects = (pf.projects ?? []).slice(0, 3).map((x) => {
-    const st = STAGES[x.kind] ?? [];
-    const n = Math.max(1, st.length);
-    const a = Number.isFinite(x.stageStart) ? x.stageStart : g.day, e = Number.isFinite(x.stageEnd) ? x.stageEnd : null;
-    const inStage = e !== null && e > a ? Math.max(0, Math.min(1, (g.day - a) / (e - a))) : 0;
-    return {
-      name: String(x.name ?? 'Projekt').slice(0, 40), stage: st[x.stage]?.label ?? '–', step: Math.min(n, (x.stage ?? 0) + 1), of: n,
-      frac: Math.round((((x.stage ?? 0) + inStage) / n) * 100) / 100, left: e !== null ? Math.max(0, e - g.day) : null,
-    };
-  });
-  // Entscheidungen (offene Punkte aus „Meine Firma“) und Termine
-  const todos = (info?.todo ?? []).filter((t) => isFounder || t.founder === false);
-  const cal = info?.cal ?? [];
-  const warns = (info?.coach ?? []).filter((c) => c.level === 'warn');
-  const decide = todos.filter((t) => t.level !== 'idea').slice(0, 3).map((t) => ({ title: String(t.title).slice(0, 90), in: Number.isFinite(t.due) ? Math.max(0, t.due - g.day) : null, warn: t.level === 'warn' }));
-  // Termine ohne Doppelungen: die Krise steht schon bei den Entscheidungen, Projektstufen im Abschnitt Projekte
-  const skip = new Set(['project', ...(decide.length && pf.crisis ? ['crisis'] : [])]);
-  const decided = new Set(decide.map((t) => t.title));
-  const dates = cal.filter((c) => Number.isFinite(c.in) && c.in >= 0 && !skip.has(c.kind) && !decided.has(c.title)).slice(0, Math.max(2, 5 - decide.length)).map((c) => ({ in: c.in, title: String(c.title).slice(0, 90), warn: c.level === 'warn' }));
-  // Warnkasten: Krise mit Frist heute, Übernahmeangebot, Insolvenzgefahr, Kasse knapp, sonst dringende Frist heute
-  const alerts = [];
-  if (pf.crisis) { const left = pf.crisis.due - g.day; alerts.push({ title: left <= 0 ? 'Krisenfrist heute' : `Krise offen · ${dayTxt(left)}`, text: String(todos.find((t) => /^crisis-/.test(t.id))?.text ?? 'Ohne Entscheidung gilt die schlechteste Reaktion.').slice(0, 120) }); }
-  const offer = todos.find((t) => /^offer-|^buyin$/.test(t.id));
-  if (offer) alerts.push({ title: /Fusion/.test(offer.title) ? 'Fusionsangebot' : 'Übernahmeangebot', text: offer.title.slice(0, 90) });
-  if (rn !== null && rn >= N_CCC) alerts.push({ title: 'Insolvenzgefahr', text: `Bonität ${RATINGS[rn]} – Ausfall droht. Schulden senken, Kapital nachschießen.` });
-  else if (cash && cash.now < 0) alerts.push({ title: 'Kasse im Minus', text: 'Die Firmenkasse ist leer – Schulden steigen, die Bonität leidet.' });
-  const cw = warns.find((c) => c.id === 'cash');
-  if (cw) alerts.push({ title: 'Liquidität knapp', text: String(cw.title).slice(0, 90) });
-  for (const t of todos) if (t.level === 'warn' && Number.isFinite(t.due) && t.due <= g.day && !alerts.some((a) => a.text === t.title)) alerts.push({ title: 'Frist heute', text: String(t.title).slice(0, 90) });
-  // Besetzung: Gründergruppe und Vorstand (Schlüsselpersonen)
-  const holders = Object.values(pf.holders ?? {}).map((h) => ({ name: String(h.name ?? '').slice(0, 24), role: ROLE_TXT[h.role] ?? '', pct: s?.shares ? Math.round((h.shares / s.shares) * 1000) / 10 : null }))
-    .sort((a, b) => (b.role === 'Gründer') - (a.role === 'Gründer') || (b.pct ?? 0) - (a.pct ?? 0)).slice(0, 3);
-  const keys = Object.keys(KEY_ROLES).map((r) => { const k = (pf.keys ?? []).find((y) => y.role === r); return k ? { role: KEY_ROLES[r].label, name: String(k.name ?? '').slice(0, 24) } : null; }).filter(Boolean);
-  out.firm = {
-    name: String(pf.name).slice(0, 60), symbol: pf.symbol, sector: SECTORS[pf.sector]?.name ?? '', status: STATUS_TXT[pf.status] ?? pf.status, listed: !!listed,
-    since: listed && Number.isFinite(pf.ipoDay) ? `seit Handelstag ${pf.ipoDay}` : Number.isFinite(pf.foundedDay) ? `gegründet Handelstag ${pf.foundedDay}` : '',
-    role: isFounder ? 'Gründer' : 'Mitgründer', quote, tiles: tiles.slice(0, 6), projects, decide, dates,
-    alert: alerts[0] ?? null, alerts: alerts.length, holders, keys, keyMax: Object.keys(KEY_ROLES).length,
-  };
-  return out;
-}
-
-function svgChef(d, B) {
-  const o = [];
-  const f = d.firm;
-  if (!f) {
-    const n = d.none ?? { why: [], level: null, invites: [] };
-    let y = 80;
-    const head = n.level ? `Gründen ab Stufe ${n.level} (Voraussetzung)` : n.why.length ? 'Noch nicht möglich' : 'Du kannst gründen';
-    const lines = [];
-    for (const w of n.why) lines.push(...wrap(`– ${w}`, 18, CW - 40, 2));
-    if (n.cap && n.level) lines.push(...wrap(`– ${n.cap}`, 18, CW - 40, 3));
-    if (!n.why.length && !n.level) lines.push(...wrap('Alle Voraussetzungen sind erfüllt. Gründe im Spiel unter „Meine Firma“ dein eigenes Unternehmen in Wiborien.', 18, CW - 40, 3));
-    for (const v of n.invites) lines.push(...wrap(`Einladung als Mitgründer: ${v}`, 18, CW - 40, 2));
-    const h = Math.min(B - y, 112 + lines.length * lh(20, 25));
-    o.push(R(PX + 1, y + 1, CW - 2, h, { stroke: D, sw: 2, r: 14 }));
-    o.push(T(PX + 20, y + 46, 'Noch keine Firma', { size: 28, w: 700, fam: 'Inter Display' }));
-    o.push(T(PX + 20, y + 78, fit(head, 20, CW - 40, { weight: 700 }), { size: 20, w: 700 }));
-    lines.forEach((l, i) => { if (y + 110 + i * 25 < y + h) o.push(T(PX + 20, y + 110 + i * lh(18, 25), l, { size: 18, c: D })); });
-    y += h + 34;
-    if (y + 60 <= B) wrap('Diese Seite zeigt dann Kurs, Kennzahlen, Projekte, Fristen und offene Entscheidungen deiner Firma. Auf dem Gerät erscheint sie erst, wenn du eine Firma führst.', 17, CW, 4)
-      .forEach((l, i) => { if (y + i * 23 <= B) o.push(T(PX, y + i * lh(17, 23), l, { size: 17, c: D })); });
-    return o.join('');
-  }
-  let y = 64;
-  // Kopf: Name, Status
-  o.push(T(PX, y + 30, fit(f.name, 28, CW, { family: 'Inter Display', weight: 700 }), { size: 28, w: 700, fam: 'Inter Display' }));
-  const st = [f.symbol, f.status, f.since, f.sector].filter(Boolean).join(' · ');
-  o.push(T(PX, y + 56, fit(st, 17, CW), { size: 17, c: D }));
-  y += 70;
-  // Kurs bzw. Bewertung, eigener Anteil
-  const q = f.quote;
-  if (q) {
-    o.push(Ln(PX, y, RX, y, K, 2));
-    const own = [q.own !== null ? `dein Anteil ${num(q.own, 1)} %` : '', Number.isFinite(q.value) ? `im Depot ${mio(q.value)}` : ''].filter(Boolean).join(' · ');
-    if (f.listed) {
-      const ps = `${num(q.px, 2)} €`;
-      o.push(T(PX - 1, y + 42, ps, { size: 34, w: 700, fam: 'Inter Display' }));
-      const pw = textWidth(ps, 34, { family: 'Inter Display', weight: 700 });
-      if (q.ch !== null) o.push(delta(PX + pw + 14, y + 40, q.ch, pct(q.ch), 22).svg);
-      o.push(T(RX, y + 40, 'heute', { size: 16, c: D, a: 'end' }));
-      o.push(T(PX, y + 66, firstFit([[`Börsenwert ${mio(q.mcap)}`, own].filter(Boolean).join(' · '), `Börsenwert ${mio(q.mcap)}${q.own !== null ? ` · dein Anteil ${num(q.own, 1)} %` : ''}`, `Börsenwert ${mio(q.mcap)}`], 16, CW), { size: 16, w: 600 }));
-      y += 76;
-    } else {
-      o.push(T(PX, y + 28, fit(q.val !== null ? `Firmenwert ${mio(q.val)} (vor dem Börsengang)` : 'noch nicht börsennotiert', 19, CW, { weight: 600 }), { size: 19, w: 600 }));
-      if (own) o.push(T(PX, y + 52, fit(own, 16, CW), { size: 16, c: D }));
-      y += own ? 62 : 40;
-    }
-  }
-  // Warnkasten (invertiert)
-  if (f.alert) {
-    const tl = fit(f.alert.text, 17, CW - 28);
-    const more = f.alerts > 1 ? `+${f.alerts - 1}` : '';
-    o.push(R(PX, y + 4, CW, 62, { fill: K, r: 10 }));
-    o.push(T(PX + 14, y + 27, fit(f.alert.title.toUpperCase(), 16, CW - 80, { weight: 700 }), { size: 16, w: 700, c: WH, ls: 1 }));
-    if (more) o.push(T(RX - 14, y + 27, more, { size: 16, w: 700, c: WH, a: 'end' }));
-    o.push(T(PX + 14, y + 52, tl, { size: 17, c: WH }));
-    y += 76;
-  } else y += 8;
-  // Kennzahlen-Kacheln (3 je Reihe)
-  // Grundlinien nach der gezeichneten Schrift (große Schrift: höhere Kacheln, nichts überlappt)
-  const ty1 = 4 + effSize(14), ty2 = ty1 + 4 + effSize(22), ty3 = ty2 + 2 + effSize(13);
-  const cols = 3, gap = 10, tw = (CW - gap * (cols - 1)) / cols, th = Math.max(74, ty3 + 8);
-  const rows = Math.ceil(f.tiles.length / cols);
-  for (let r = 0; r < rows; r++) {
-    if (y + th > B) break;
-    f.tiles.slice(r * cols, r * cols + cols).forEach((t, i) => {
-      const x = PX + i * (tw + gap);
-      o.push(R(x, y, tw, th, { fill: L, r: 10 }));
-      o.push(T(x + 10, y + ty1, fit(t.k, 14, tw - 18, { weight: 600 }), { size: 14, w: 600 }));
-      o.push(T(x + 10, y + ty2, fit(t.v, 22, tw - 18, { weight: 700 }), { size: 22, w: 700 }));
-      if (t.s) o.push(t.d ? delta(x + 10, y + ty3, t.d, fit(t.s, 13, tw - 36), 13, { w: 600 }).svg : T(x + 10, y + ty3, fit(t.s, 13, tw - 18), { size: 13, w: 600, c: K }));
-    });
-    y += th + gap;
-  }
-  // Entscheidungen und Termine
-  const sec = (title, yy) => { o.push(T(PX, yy, title.toUpperCase(), { size: 14, w: 700, c: D, ls: 1.2 })); };
-  const items = [...f.decide.map((t) => ({ ...t, dec: true })), ...f.dates];
-  if (items.length && y + 50 <= B) {
-    y += 14;
-    sec(f.decide.length ? 'Du musst entscheiden · Termine' : 'Nächste Termine', y + 4);
-    y += 12;
-    // Platz für bis zu zwei Projekte freihalten (mindestens zwei Termine, wenn es welche gibt)
-    const keep = Math.min(2, f.projects.length) ? 32 + Math.min(2, f.projects.length) * 46 : 0;
-    let n = 0;
-    for (const it of items) {
-      if (y + 28 > B || (n >= 2 && y + 28 > B - keep)) break;
-      n++;
-      o.push(Ln(PX, y, RX, y, L, 1));
-      const right = it.in === null ? '' : dayTxt(it.in);
-      const rw = right ? textWidth(right, 16, { weight: 700 }) + 12 : 0;
-      let x = PX;
-      if (it.warn) { o.push(R(PX, y + 7, 6, 16, { fill: K, r: 2 })); x += 12; }
-      o.push(T(x, y + 21, fit(it.dec ? `Entscheiden: ${it.title}` : it.title, 17, RX - x - rw, { weight: it.dec ? 700 : 400 }), { size: 17, w: it.dec ? 700 : 400 }));
-      if (right) o.push(T(RX, y + 21, right, { size: 16, w: 700, c: it.in <= 1 ? K : D, a: 'end' }));
-      y += 28;
-    }
-  }
-  // Projekte
-  if (f.projects.length && y + 70 <= B) {
-    y += 18;
-    sec('Projekte', y + 4);
-    y += 14;
-    for (const pr of f.projects) {
-      if (y + 44 > B) break;
-      const right = pr.left === null ? '' : pr.left <= 0 ? 'Entscheidung heute' : `noch ${pr.left} Tag${pr.left === 1 ? '' : 'e'}`;
-      const rw = right ? textWidth(right, 15, { weight: 600 }) + 12 : 0;
-      o.push(T(PX, y + 18, fit(`${pr.name} · ${pr.stage} (${pr.step}/${pr.of})`, 17, CW - rw, { weight: 600 }), { size: 17, w: 600 }));
-      if (right) o.push(T(RX, y + 18, right, { size: 15, w: 600, c: D, a: 'end' }));
-      o.push(bar(PX, y + 25, CW, 14, pr.frac));
-      y += 46;
-    }
-  }
-  // Besetzung
-  if (y + 30 <= B && (f.holders.length || f.keys.length)) {
-    y += 8;
-    o.push(Ln(PX, y, RX, y, D, 1));
-    const ppl = f.holders.map((h) => `${h.name} (${h.role}${h.pct !== null ? ` ${num(h.pct, 0)} %` : ''})`).join(', ');
-    const ks = f.keys.length ? `Vorstand: ${f.keys.map((k) => `${k.role} ${k.name}`).join(', ')}` : `Vorstand: ${f.keyMax} Stellen offen`;
-    const l1 = fit(ppl, 15, CW), lh2 = lh(15, 20);
-    o.push(T(PX, y + 21, l1, { size: 15, c: D }));
-    if (y + 22 + lh2 <= B) o.push(T(PX, y + 21 + lh2, fit(ks, 15, CW), { size: 15, c: D }));
-  }
-  return o.join('');
-}
-
 // ================================================================ Schnittstelle für pages.js
 /** Chefbüro nur, solange der Spieler an einer aktiven Firma beteiligt ist */
 export function chefVisible(g, p) {
   try { return !!g.firm?.firmOf?.(p.id); } catch { return false; }
 }
-export function bizModel(g, p, id, now) {
-  return id === 'boersennews' ? newsBoardModel(g, p, now) : chefModel(g, p);
+export function bizModel(g, p, id, now, ctx = {}) {
+  return id === 'boersennews' ? newsBoardModel(g, p, now) : chefModel(g, p, ctx);
 }
 export const BIZ_RIGHT = {
   boersennews: (d) => (d.total ? `${d.total} Meldung${d.total === 1 ? '' : 'en'} · 24 Std.` : 'letzte 24 Std.'),
@@ -476,5 +229,5 @@ export const BIZ_RIGHT = {
 export const CONTENT_BOTTOM = 724;
 export const BIZ_BODY = {
   boersennews: (d, B) => svgNewsBoard(d, Math.min(B, CONTENT_BOTTOM)),
-  chef: (d, B) => svgChef(d, Math.min(B, CONTENT_BOTTOM)),
+  chef: (d, B) => chefBody(d, Math.min(B, CONTENT_BOTTOM)),
 };
