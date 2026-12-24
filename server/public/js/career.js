@@ -1,5 +1,5 @@
 // Karriere über alle Saisons (career.js am Server): Reiter „Karriere“ unter Fortschritt (Rang, Punkte, Zwischenstand,
-// Trophäenregal, Archiv, Rahmen und Titel), Ranglisten „Ewig“ und „Jahr“, Karriere im Spielerprofil und im
+// Trophäenregal, Archiv, Rahmen und Titel), Ranglisten „Alle Saisons“ und „Jahr“, Karriere im Spielerprofil und im
 // Saisonrückblick. Nur Prestige: Karrierepunkte geben kein Startgeld und keine Spielwerte.
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
@@ -149,7 +149,7 @@ export function careerTabHtml() {
   const nx = c.rank.next;
   const kpi = (k, v, sub) => `<div class="td-kpi"><small>${k}</small><b>${v}</b><span>${sub}</span></div>`;
   const kpis = [
-    kpi('Karrierepunkte', int(c.points), b?.eternal ? `Ewig: Platz ${int(b.eternal.rank)} von ${int(b.eternal.of)}` : 'noch nicht platziert'),
+    kpi('Karrierepunkte', int(c.points), b?.eternal ? `Alle Saisons: Platz ${int(b.eternal.rank)} von ${int(b.eternal.of)}` : 'noch nicht platziert'),
     kpi(`Jahr ${int(c.year.n)}`, `${int(c.year.pts)} <small>P.</small>`, `Saisons ${int(c.year.from)}–${int(c.year.to)}${b?.year ? ` · Platz ${int(b.year.rank)}` : ''}`),
     kpi('Ø-Perzentil', c.avgPct === null ? '–' : int(c.avgPct), 'letzte 4 gewerteten Saisons'),
     kpi('Beste Saison', `${int(c.best)} <small>P.</small>`, `${int(c.seasons)} ${plural(c.seasons, 'Saison', 'Saisons')} gespielt`),
@@ -181,7 +181,7 @@ export function careerTabHtml() {
   </div>`;
 }
 
-/** Ranglisten „Ewig“ (Karrierepunkte gesamt) und „Jahr“ (vier Saisons) */
+/** Ranglisten „Alle Saisons“ (Karrierepunkte gesamt) und „Jahr“ (vier Saisons) */
 export function careerLbHtml(kind, podium, me) {
   const b = S.careerBoard;
   if (!b) return '<p class="muted">Lade …</p>';
@@ -189,7 +189,7 @@ export function careerLbHtml(kind, podium, me) {
   const list = year ? b.year.rows : b.eternal;
   const head = year
     ? `<p class="small">Jahreswertung ${int(b.year.year)}: Saisons ${int(b.year.from)} bis ${int(b.year.to)} · ${int(b.year.done)} von 4 gewertet${b.year.skipped?.length ? ` (Saison ${b.year.skipped.map((k) => int(k)).join(', ')} ohne Wertung beendet)` : ''}. Wer nach der vierten Saison vorn liegt, wird Jahresmeister und kommt in die Ruhmeshalle.</p>`
-    : '<p class="small">Ewige Rangliste: alle Karrierepunkte seit dem ersten Tag. Daneben das Ø-Perzentil der letzten vier gewerteten Saisons – die faire Kennzahl für Spieler, die erst später eingestiegen sind.</p>';
+    : '<p class="small">Alle Saisons: alle Karrierepunkte seit dem ersten Tag. Daneben das Ø-Perzentil der letzten vier gewerteten Saisons – die faire Kennzahl für Spieler, die erst später eingestiegen sind.</p>';
   const mine = year ? b.me?.year : b.me?.eternal;
   const own = loggedIn() ? (mine ? `Dein Platz: <b>${int(mine.rank)}</b> von ${int(mine.of)} · ${int(mine.pts)} Punkte` : 'Du hast hier noch keine Punkte.') : '';
   if (!list.length) return head + emptyArt(year ? 'laurel' : 'trophy', year ? 'In diesem Karrierejahr ist noch keine Saison abgeschlossen.' : 'Die ewige Rangliste füllt sich mit dem ersten Saisonende.', { size: 'sm' });

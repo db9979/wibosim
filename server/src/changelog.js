@@ -2,6 +2,17 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.263.0', date: '2026-12-24', title: 'Neue Balance: Rohstoffe, Wertung, Firmen', items: [
+    { type: 'besser', text: 'Rohstoffe, Dollar und WiboCoin pendeln nicht mehr um einen festen Kurs. Der Winter beim Gas und die Ernte beim Weizen sind im Kurs schon eingepreist. „Billig kaufen und warten“ ist damit kein sicherer Gewinn mehr.' },
+    { type: 'besser', text: 'Wertung ab der nächsten Saison: Hohes Risiko kostet mehr. Ein breit gestreutes Depot ohne Hebel verliert dadurch nichts oder nur wenig. Die Rangliste „Ewig“ heißt jetzt „Alle Saisons“ und steht neben „Gesamt“.' },
+    { type: 'besser', text: 'Firmen vor dem Börsengang: Der Anteilswert folgt zu drei Vierteln dem geschätzten Marktwert und zu einem Viertel dem Buchwert. Er schwankt täglich und kann auch fallen. Beim Umstellen ändert sich dein Wert nicht.' },
+    { type: 'neu', text: 'Spielerfirmen an der Börse zahlen für neue und auslaufende Kredite 0,5 Prozentpunkte weniger Zinsen.' },
+    { type: 'neu', text: 'Zahlungsschwierigkeiten: Firmen mit schwacher Bonität können insolvent gehen. Eine Warnung kommt immer rund 25 Handelstage vorher, in etwa der Hälfte der Fälle gelingt die Rettung. Fusionen werden seltener.' },
+    { type: 'besser', text: 'Börsengänge: Alle offenen Zeichnungen zusammen dürfen höchstens 10 % deines Depotwerts binden. Ältere Zeichnungen bleiben gültig.' },
+    { type: 'besser', text: 'Eigene Firma: ab Stufe 8, nach 10 Trades und 10 Handelstagen. Wer schon gegründet oder das freigeschaltet hat, behält es.' },
+    { type: 'besser', text: 'Tagesaufgaben: höchstens eine reine Klickaufgabe am Tag.' },
+    { type: 'neu', text: 'Umsatzzuschlag: Wer an einem Tag mehr als das 10-Fache seines Depotwerts handelt, zahlt auf den Rest 0,02 % zusätzlich.' },
+  ] },
   { version: '0.262.0', date: '2026-12-23', title: 'Firmenporträts übersichtlicher', items: [
     { type: 'besser', text: 'Firmenporträts neu geordnet: oben ein Bild mit Logo und vier Kennzahlen, darunter fünf Reiter (Überblick, Zahlen, Aktie, Firma, Nachrichten). Jeder beginnt mit einem Satz und meist einem Diagramm, Einzelheiten klappst du auf.' },
     { type: 'besser', text: 'Der Reiter „Unternehmen“ einer Aktie und die Ansicht fremder Spielerfirmen sehen genauso aus. Das doppelte Kopfbild und leere Flächen sind weg.' },

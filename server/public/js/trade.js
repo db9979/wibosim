@@ -75,7 +75,7 @@ let firstTifSet = false;
 /** Einstieg „Erste Order“: keine Aktie vorausgewählt – der Kaufknopf wartet, bis der Spieler selbst einen Wert anklickt */
 let pickFirst = false;
 export function askPick() { pickFirst = true; if (v('ticket')) updateTicket(); }
-const FIRST_WHY = 'Deine erste Order: Warum dieser Wert? Kennst du die Firma, liegt das Kursziel der Analysten über dem Kurs (Reiter „Unternehmen“), passt die Branche? Kauf zum Start nur einen kleinen Teil deines Geldes – ein Stop-Loss begrenzt später den Verlust.';
+const FIRST_WHY = 'Deine erste Order: Warum dieser Wert? Kennst du die Firma, überzeugen dich die letzten Zahlen (Reiter „Unternehmen“), passt die Branche? Kursziele der Analysten sind Schätzungen, kein Kaufsignal. Kauf zum Start nur einen kleinen Teil deines Geldes – ein Stop-Loss begrenzt später den Verlust.';
 let navigate = () => {};
 let lastNewsId = null;
 
@@ -121,10 +121,10 @@ export function unitOf(t) {
 /** Was treibt den Preis (Rohstoffe/Devisen) */
 const DRIVERS = {
   OEL: ['Weltkonjunktur (BIP-Wachstum über/unter Trend)', 'Marktstimmung', 'Förderentscheidungen des Petrolia-Kartells (Angebotsschocks, klingen über Wochen ab)', 'Wirkt zurück: teures Öl erhöht die Inflation und belastet Auto, Industrie und Handel – Energiewerte profitieren'],
-  GAS: ['Heizsaison: im Winter teurer, im Sommer billiger (etwa ±15 % um den Jahresdurchschnitt)', 'Füllstand der Gasspeicher: Sind sie vor oder im Winter knapper gefüllt als üblich, steigt der Preis deutlich', 'Lieferungen und Ereignisse: Pipelines, Flüssiggas-Terminals, Kältewellen, Gaspreis-Meldungen (auch echte)', 'Schwach an Öl und Konjunktur gekoppelt', 'Wirkt zurück: teures Gas erhöht die Inflation, belastet Haushalte, energieintensive Industrie und Handel – Versorger profitieren'],
+  GAS: ['Terminkontrakt: Der Aufschlag des Winters (Spotpreis etwa ±15 % um den Jahresdurchschnitt) ist das ganze Jahr eingepreist', 'Füllstand der Gasspeicher: Sind sie vor oder im Winter knapper gefüllt als üblich, steigt der Preis deutlich', 'Lieferungen und Ereignisse: Pipelines, Flüssiggas-Terminals, Kältewellen, Gaspreis-Meldungen (auch echte)', 'Schwach an Öl und Konjunktur gekoppelt', 'Wirkt zurück: teures Gas erhöht die Inflation, belastet Haushalte, energieintensive Industrie und Handel – Versorger profitieren'],
   GOLD: ['Realzins (Leitzins minus Inflation): fallende Realzinsen machen Gold attraktiver', 'Angst: schlechte Stimmung treibt den sicheren Hafen', 'Risikoaufschlag auf Wiborien-Anleihen (Zweifel an den Staatsfinanzen)'],
   WIBC: ['Stimmung und Hype: Krypto-Meldungen (auch echte) und Ereignisse wie Börsenzulassungen, Hackerangriffe oder Verbotsdebatten', 'Risikoappetit: gute Marktstimmung treibt, Angst belastet stark', 'Zinsen: steigende Leitzinsen machen den zinslosen Coin unattraktiver', 'Handel rund um die Uhr – auch nachts und am Wochenende, ohne Auktionen; deutlich weiterer Preiskorridor, keine Leerverkäufe'],
-  WEIZ: ['Saison: nach der Ernte im Sommer billig, bis zum Frühsommer teurer (Lagerkosten)', 'Ernte: Wetter in der Wachstumszeit verschiebt die Ernteprognose, der Erntebericht legt sie fest', 'Weltmarkt: Ausfuhrstopps, Rekordernten und Schädlinge in anderen Ländern (fiktiv)', 'Agrarpolitik: Exportstopp senkt den Inlandspreis, eine Getreidereserve dämpft Schocks', 'Energie: teures Öl und Gas verteuern Dünger und Diesel', 'Wirkt zurück: teurer Weizen erhöht die Lebensmittelpreise, belastet Konsumwerte leicht und hebt die Stimmung der Landbevölkerung'],
+  WEIZ: ['Terminkontrakt: Der Verlauf über das Erntejahr (nach der Ernte billig, im Frühsommer teurer) ist eingepreist', 'Ernte: Wetter in der Wachstumszeit verschiebt die Ernteprognose, der Erntebericht legt sie fest', 'Weltmarkt: Ausfuhrstopps, Rekordernten und Schädlinge in anderen Ländern (fiktiv)', 'Agrarpolitik: Exportstopp senkt den Inlandspreis, eine Getreidereserve dämpft Schocks', 'Energie: teures Öl und Gas verteuern Dünger und Diesel', 'Wirkt zurück: teurer Weizen erhöht die Lebensmittelpreise, belastet Konsumwerte leicht und hebt die Stimmung der Landbevölkerung'],
   USD: ['Zinsdifferenz: Auslandszins minus Leitzins – sinkt der Leitzins relativ, wird der Dollar teurer', 'Risikoaufschlag Wiboriens (Kapitalflucht schwächt den Euro)', 'Wirkt zurück: teurer Dollar hilft Exporteuren und erhöht die Inflation'],
 };
 const groupClosed = new Set(store.get('mgrpClosed', []));
@@ -1188,7 +1188,8 @@ function instrumentHtml(c) {
       <h3 class="h4">Kennzahlen</h3>
       <dl class="kv">
         <dt>Kurs</dt><dd>${eur(t?.last ?? c.last)} ${esc(unit)}</dd>
-        <dt>Basiskurs</dt><dd>${eur(i.base)}</dd>
+        ${c.spot ? `<dt>Spotpreis jetzt</dt><dd>${eur(c.spot.spot)} <small class="muted">(Saison ${chg(c.spot.seasonPct)}, im Kurs eingepreist)</small></dd>` : ''}
+        <dt>Startkurs</dt><dd>${eur(i.base)}</dd>
         <dt>Seit Spielstart</dt><dd>${chg(i.base ? ((t?.last ?? c.last) / i.base - 1) * 100 : i.changeFromStart)}</dd>
         <dt>Vortag</dt><dd>${eur(c.prevClose)}</dd>
         <dt>Volatilität p. a.</dt><dd>${frac(volOf(c), 0)} <small class="muted">(normal ${frac(c.baseVol, 0)})</small></dd>
@@ -1226,7 +1227,7 @@ export function gasHtml(g, { link = false, id = 'gasChart' } = {}) {
       <div title="${src}"><small>Füllstand</small><b>${p(g.storage)}\u00a0%</b><small>${esc(gasSourceTag(g))} · üblich ${p(g.norm)}\u00a0%</small></div>
       <div><small>Abweichung</small><b class="${dirCls(gap)}">${gap > 0 ? '+' : gap < 0 ? '−' : '±'}${num(Math.abs(gap) * 100, 0)}\u00a0Pp.</b><small>${g.filling ? 'wird gefüllt' : 'wird geleert'}</small></div>
       <div><small>Monat</small><b>${esc(g.month)}</b><small>${g.heating ? 'Heizsaison' : 'Sommerhalbjahr'}</small></div>
-      <div><small>Saisonaufschlag</small><b class="${dirCls(g.season)}">${chg(g.season * 100)}</b><small>Speicher ${chg(g.storagePremium * 100)}</small></div>
+      <div><small>Saison am Spotmarkt</small><b class="${dirCls(g.season)}">${chg(g.season * 100)}</b><small>eingepreist · Speicher ${chg(g.storagePremium * 100)}</small></div>
     </div>
     ${meter(g.storage, { label: 'Füllstand der Gasspeicher', cls: g.storage < g.norm - 0.08 ? 'hi' : g.storage < g.norm - 0.03 ? 'mid' : '' })}
     <div class="chart-wrap mini"><canvas id="${id}" role="img" aria-label="Füllstand der Gasspeicher ${p(g.storage)} Prozent, üblich ${p(g.norm)} Prozent"></canvas></div>

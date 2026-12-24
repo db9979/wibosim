@@ -335,16 +335,18 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
   Nachrichtenthema `crypto` (Krypto). Admin-Aktion `cryptoEvent`: zufälliges fiktives Krypto-Ereignis.
 - Börsengänge:
   - `ipoList` → `{ipo: {pending[], history[], day}}`; `pending[]` = `{id, symbol, name, sector, sectorName, desc, hq, founded, employees,
-    lo, hi, offered, totalShares, growth, payout, closeDay, status, source ('auto'|'admin'|'news'), news, subscribers, mine}`.
+    lo, hi, offered, totalShares, growth, payout, closeDay, status, source ('auto'|'admin'|'news'), news, subscribers, mine, cap?}`. `cap {pct, max, used, free}` (€): Obergrenze der eigenen
+    Zeichnungen, `used` in anderen offenen Zeichnungen gebunden, `free` für diese.
   - `ipoSubscribe {id, qty}` → Zeichnung setzen/ändern (`qty: 0` zieht zurück). Reserviert `qty × hi` plus Gebühr als Kaufkraft
-    (zählt in `reserved.cash`). Nur Hauptdepot.
+    (zählt in `reserved.cash`). Nur Hauptdepot. Alle offenen Zeichnungen einer Person zusammen höchstens `ipoMaxPct` (Vorgabe 10) %
+    des Depotwerts, gerechnet zum Höchstpreis; ältere größere Zeichnungen bleiben, dürfen aber nicht wachsen.
   - Server → Client `ipo {ipo, listed?}` bei Ankündigung, Absage und Erstnotiz.
   - Admin-Aktion `ipo` mit `value: {sector?, name?}`.
   - Ablauf: Zeichnungsschluss in der Vorbörse von `closeDay`; Nachfrage unter 60 % des Angebots → Absage, sonst Preis in der Spanne
     nach Überzeichnung, Kleinanleger-Tranche 30 % anteilig, Erstnotiz in der Eröffnungsauktion desselben Tages.
   - Echte Meldungen mit „Börsengang“, „IPO“, „Börsendebüt“ … lösen höchstens alle 12 Stunden einen **fiktiven** Börsengang derselben Branche aus.
   - Einstellungen (Gruppe „Börsengänge“): `ipoEnabled` (`IPO=off`), `ipoEveryDays` (`IPO_EVERY_DAYS`), `ipoSignupDays`,
-    `ipoMaxStocks` (`IPO_MAX_STOCKS`), `ipoFromNews`. Zustand in `meta.ipo`.
+    `ipoMaxStocks` (`IPO_MAX_STOCKS`), `ipoMaxPct`, `ipoFromNews`. Zustand in `meta.ipo`.
 
 ## Feierabend: Abendhandel, Hauptversammlungen, Tippspiel, Plan, Analysen
 
@@ -909,7 +911,7 @@ Client `public/js/firm.js`, Ansicht „Meine Firma“ = `#gruender`).
   `firmClose` mit `value: {id}` (Startups und notierte Firmen). Spieler löschen löst die Firma eines Gründers vor dem Börsengang auf.
 - MCP: Werkzeuge `list_player_firms {symbol?}` (mit Ad-hoc-Meldungen, Hinweisen der Aufsicht, Lobbyregister, Hauptversammlung,
   Analysten und Rang) und `player_firm_ranking` (Unternehmer der Saison, Ruhmeshalle), beide nur lesen.
-- Einstellungen (Gruppe „Spielerfirmen“): `firmEnabled` (`FIRMS=off`), Mindeststufe über `unlFirmLvl` (Stufen, Vorgabe 8), `firmMinCapital`, `firmMaxCapitalPct`,
+- Einstellungen (Gruppe „Spielerfirmen“): `firmEnabled` (`FIRMS=off`), Mindeststufe über `unlFirmLvl` (Stufen, Vorgabe 8), dazu `unlFirmTrades` und `unlFirmDays` (je 10), `firmMarketValue` (Anteilswert vor dem Börsengang marktnah statt Buchwert), `firmListedKdPp` (Zinsvorteil notierter Firmen), `firmMinCapital`, `firmMaxCapitalPct`,
   `firmScale`, `firmMaxPerSeason`, `firmMaxActive`, `firmIpoMinQuarters`, `firmIpoMinRevenue`, `firmLockupDays` (0 = eine Saison),
   `firmWindowDays`, `firmDealMaxPct`, `firmMaxStakePct`, `firmMinJoin`, `firmCofounderMax`; Schritt B: `firmPayMax`,
   `firmInsideEvents`, `firmTakeovers`, `firmInsolvency`, `firmLobbyEnabled`, `firmLobbyScandal`, `firmRivalMax`, `firmRivalChance`.
@@ -1013,7 +1015,7 @@ angegeben. Kosten und Erträge sind in Quartalsgewinnen der Firma bemessen und w
   Aufsichtsrat mit offenem Antrag, Anleihen, Investorentag).
 - Finanzierung vor dem Börsengang: `firmPreDiv` setzt die Ausschüttungsquote (einmal je Quartal, höchstens `firmPreDivMax`);
   ausgezahlt wird beim nächsten Quartalsbericht mit Gewinn, anteilig an alle Inhaber als `kind: 'dividend', firm: true` (mit
-  Abgeltungsteuer). `firmTopUp` (Gründer und Mitgründer) bucht `kind: 'firm', side: 'join'` und gibt neue Aktien zum Buchwert je
+  Abgeltungsteuer). `firmTopUp` (Gründer und Mitgründer) bucht `kind: 'firm', side: 'join'` und gibt neue Aktien zum Anteilswert je
   Aktie aus; einmal je Quartal, mindestens `firmTopUpMin`, Summe der Einlagen höchstens `firmMaxCapitalPct` des Depotwerts,
   nicht im Quartal einer Ausschüttung; danach ruht die Ausschüttung `firmPreDivHoldQ` Quartalsberichte.
 - Admin: Aktionen `firmCrisis {value: {id, kind?}}` (Krise sofort auslösen) und `firmTender {value: {sector?}}` (Ausschreibung
@@ -2006,3 +2008,14 @@ Glossar-Beispiel) bekommen nur Daten der betroffenen Person und gehen nur an sie
   („Firmen-Steckbrief“, `src/eink/lesepages.js`: Kürzel aus `view.card` oder reihum Depot und Merkliste als Unterseiten).
 - Taby: Watchlist-Ereignisse (`inbox`/`notice` mit `item.kind = 'watch'` und `ch.taby`) → Erinnerung `reminders_create`; Weg „Taby“ in der
   Kategorie „Watchlist & Depot: Firmenereignisse“ (Vorgabe aus), Schalter „Watchlist-Ereignisse“ in den Taby-Einstellungen.
+
+## Balancing-Paket D (0.259)
+
+- `company` für `GAS` und `WEIZ`: `spot {spot, seasonPct}` – Spotpreis mit planbarem Saisonanteil. Der Kurs selbst ist ein Terminkontrakt ohne diesen Anteil.
+- `firm.mine.share {ps, close, book, market, total, w}` (nur vor dem Börsengang, Beträge in €): Anteilswert je Aktie, Auszahlung des eigenen
+  Anteils bei Auflösung nach Kosten, Buchwert, Marktwert und Anteilswert aller Aktien, Gewicht des Buchwerts.
+- `leaderboard.risk {on, from, k, free, next?}`: `next {from, k, free}`, solange die laufende Saison noch mit dem alten Schwankungsabzug zählt.
+- `portfolio.scoreAvg {n, pct, plus}`: mittlere Wertungsrendite der letzten bis zu acht gewerteten Saisons und Zahl der Saisons vor dem Index.
+- `company.credit.distress {day, due, left, p}`: Firma verhandelt mit ihren Gläubigern; Entscheidung an Handelstag `due`, Chance `p` auf eine Insolvenz.
+  Meldungen `distress-…` und `distress-ok-…`. Einstellungen `npcDistress`, `npcDistressEveryDays`, `npcDistressDays`, `npcDistressFail`.
+- `quests.daily` enthält höchstens eine reine Klickaufgabe (`d_company`, `d_paper`, `d_comment`, `d_alert`) und kann an Tagen ohne Handel aus zwei statt drei Aufgaben bestehen.

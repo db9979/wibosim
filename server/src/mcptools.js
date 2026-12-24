@@ -198,7 +198,7 @@ export const TOOLS = [
         const text = [`${c.name} (${c.symbol}) – ${c.kindName}`, c.desc ? String(c.desc).slice(0, 300) : '', `Kurs ${eur(c.last)} · Vortag ${eur(c.prevClose)}${Number.isFinite(info.yield) ? ` · Rendite ${num(info.yield, 2)} %` : ''}${Number.isFinite(info.duration) ? ` · Duration ${num(info.duration, 1)}` : ''}`,
           c.credit ? `Emittent: ${c.credit.issuerName ?? c.credit.issuer ?? ''} · Rating ${c.credit.rating ?? '–'} · Risikoaufschlag ${num((c.credit.spread ?? 0) * 100, 0)} Bp. ggü. Staatsanleihen` : '',
           Number.isFinite(info.coupon) && info.kind === 'bond' ? `Kupon ${num(info.coupon, 3)} % p. a. · Restlaufzeit ${num(info.maturity, 2)} Jahre${fb ? ` · fällig in ${days(fb.matIn)} (Rückzahlung zu 100 €) · Status ${fb.status}` : ' (konstant)'}` : '',
-          w ? `Weizen: ${w.month} (${w.stage}) · Saisonanteil ${pct(w.season * 100, 1)} · Ernteprognose ${pct(w.forecast * 100, 1)} ggü. Mittel · Weltmarkt ${pct(w.world * 100, 1)} · nächster Erntebericht in ${days(w.nextHarvestIn)}${w.exportStop ? ' · Exportstopp gilt' : ''}${w.reserve ? ' · Getreidereserve gilt' : ''}` : ''].filter(Boolean).join('\n');
+          w ? `Weizen: ${w.month} (${w.stage}) · Saisonanteil am Spotmarkt ${pct(w.season * 100, 1)} (im Kurs eingepreist) · Ernteprognose ${pct(w.forecast * 100, 1)} ggü. Mittel · Weltmarkt ${pct(w.world * 100, 1)} · nächster Erntebericht in ${days(w.nextHarvestIn)}${w.exportStop ? ' · Exportstopp gilt' : ''}${w.reserve ? ' · Getreidereserve gilt' : ''}` : ''].filter(Boolean).join('\n');
         return {
           text,
           data: {
@@ -432,7 +432,7 @@ export const TOOLS = [
       const list = v.archive.slice(0, a.seasons ?? 8);
       const lines = [
         `${who.name}: ${v.title} · ${v.points} Karrierepunkte${v.rank.next ? ` (nächster Rang „${v.rank.next.title}“ ab ${v.rank.next.min})` : ' (höchster Rang)'}`,
-        `Ewige Rangliste: ${b.me?.eternal ? `Platz ${b.me.eternal.rank} von ${b.me.eternal.of}` : 'noch nicht platziert'} · Jahreswertung ${v.year.n} (Saisons ${v.year.from}–${v.year.to}): ${v.year.pts} Punkte${b.me?.year ? `, Platz ${b.me.year.rank}` : ''} · Ø-Perzentil letzte 4 Saisons: ${v.avgPct ?? '–'}`,
+        `Alle Saisons: ${b.me?.eternal ? `Platz ${b.me.eternal.rank} von ${b.me.eternal.of}` : 'noch nicht platziert'} · Jahreswertung ${v.year.n} (Saisons ${v.year.from}–${v.year.to}): ${v.year.pts} Punkte${b.me?.year ? `, Platz ${b.me.year.rank}` : ''} · Ø-Perzentil letzte 4 Saisons: ${v.avgPct ?? '–'}`,
         ...list.map((e) => `Saison ${e.n}: ${e.pts} Punkte · ${e.rank ? `Platz ${e.rank} von ${e.of}` : 'nicht gewertet'} · ${pct(e.returnPct)}${Number.isFinite(e.indexPct) ? ` (Index ${pct(e.indexPct)})` : ''}${e.tier ? ` · Liga ${e.tier}${e.leagueChange ? ` (${e.leagueChange})` : ''}` : ''}${e.trophy ? ` · Trophäe: ${e.trophy.label}` : ''}${e.firm ? ` · Firma ${e.firm.name}${e.firm.rank ? ` Platz ${e.firm.rank}` : ''}` : ''}${e.est ? ' · aus Altdaten' : ''}`),
       ];
       if (v.details) for (const e of list.slice(0, 1)) { const d = v.details[e.n]; if (d) lines.push(`So kamen die Punkte in Saison ${e.n} zustande: ${d.parts.map((x) => `${x.label} ${x.pts} (${x.why})`).join('; ')}${d.capped ? ` – gedeckelt auf ${v.cap}` : ''}`); }

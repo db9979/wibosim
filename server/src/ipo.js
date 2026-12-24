@@ -215,6 +215,21 @@ export class Ipo {
     return sum;
   }
 
+  /**
+   * Obergrenze je Person (docs/BALANCING.md 68): Alle offenen Zeichnungen zusammen höchstens ipoMaxPct % des Depotwerts,
+   * gerechnet zum Höchstpreis. used: in anderen Börsengängen gebunden. Liefert { max, used, free } in € oder null (keine Grenze).
+   */
+  capOf(p, exceptId = null) {
+    const pct = Number(this.cfg.ipoMaxPct ?? 10);
+    if (!(pct > 0 && pct < 100)) return null;
+    let used = 0;
+    for (const x of this.pending) if (x.status === 'signup' && x.id !== exceptId && x.orders[p.id]) used += x.orders[p.id] * x.hi;
+    const max = Math.max(0, (this.g.equity(p) * pct) / 100);
+    return { pct, max: r2(max), used: r2(used), free: r2(Math.max(0, max - used)) };
+  }
+  /** noch freier Betrag für Zeichnungen in € */
+  subCap(p) { return this.capOf(p)?.free ?? Infinity; }
+
   subscribe(p, id, qty) {
     const x = this.pending.find((i) => i.id === String(id ?? ''));
     if (!x || x.status !== 'signup') throw new Error('Diese Zeichnung ist nicht (mehr) offen');
@@ -223,6 +238,11 @@ export class Ipo {
     if (!(qty >= 0 && qty <= x.offered)) throw new Error('Ungültige Stückzahl');
     const prev = x.orders[p.id] ?? 0;
     if (qty > prev) {
+      const cap = this.capOf(p, x.id);
+      if (cap && qty * x.hi > cap.free + 1e-6) {
+        const n = Math.floor(cap.free / x.hi);
+        throw new Error(`Zeichnen kannst du höchstens ${fmt(cap.pct)} % deines Depotwerts (${fmt(Math.floor(cap.max))} €${cap.used > 0 ? `, davon ${fmt(Math.ceil(cap.used))} € schon in anderen Zeichnungen` : ''}), bei ${fmt(x.hi)} € Höchstpreis also ${n > 0 ? `bis zu ${n.toLocaleString('de-DE')} Aktien` : 'keine Aktie mehr'}`);
+      }
       const extra = (qty - prev) * x.hi * (1 + this.cfg.feeRate);
       if (extra > this.g.freeCash(p) + 1e-6) throw new Error(`Nicht genug Kaufkraft: reserviert wird der Höchstpreis ${fmt(x.hi)} € je Aktie`);
     }
@@ -431,7 +451,7 @@ export class Ipo {
       id: x.id, symbol: x.symbol, name: x.name, sector: x.sector, sectorName: SECTORS[x.sector]?.name, desc: x.desc, hq: x.hq, founded: x.founded, employees: x.employees,
       lo: x.lo, hi: x.hi, offered: x.offered, totalShares: x.totalShares, growth: x.growth, payout: x.payout, closeDay: x.closeDay, announcedDay: x.announcedDay,
       status: x.status, price: x.price ?? null, ratio: x.ratio ?? null, source: x.source, news: x.news,
-      subscribers: Object.keys(x.orders ?? {}).length, mine: viewer ? x.orders?.[viewer.id] ?? 0 : undefined, mark: this.g.marks?.of(x.symbol) ?? null,
+      subscribers: Object.keys(x.orders ?? {}).length, mine: viewer ? x.orders?.[viewer.id] ?? 0 : undefined, cap: viewer && x.status === 'signup' ? this.capOf(viewer, x.id) ?? undefined : undefined, mark: this.g.marks?.of(x.symbol) ?? null,
       story: x.status === 'signup' ? this.g.story?.view?.(x.symbol) ?? null : null, prospectus: x.prospectus ?? null,
       ...(x.firm ? { firm: { id: x.firm, founder: x.founder ?? null, float: x.float ?? null, facts: x.facts ?? null } } : {}),
     };

@@ -189,7 +189,7 @@ test('Jahreswertung: Jahresmeister nach vier Saisons in die Ruhmeshalle, Rahmen 
   const start = g.cfg.startCash;
   g.season.n = 1;
   for (let i = 0; i < 4; i++) {
-    a.trades = 10; a.cash = start * 1.1;
+    a.trades = 10; a.cash = start * 1.05;
     b.trades = 10; b.cash = start * 1.02;
     g.endSeason();
   }

@@ -53,7 +53,7 @@ export function wheatHtml(w) {
     <h3 class="h4">${gl('Ernte', 'Ernte')} &amp; Saison</h3>
     <div class="kpis">
       <div><small>Spielmonat</small><b>${esc(w.month)}</b><small>${esc(w.stage)}</small></div>
-      <div><small>Saisonanteil</small><b class="${dirCls(w.season)}">${p(w.season)}</b><small>billig nach der Ernte</small></div>
+      <div><small>Saisonanteil</small><b class="${dirCls(w.season)}">${p(w.season)}</b><small>Spotpreis, eingepreist</small></div>
       <div><small>Ernteprognose</small><b class="${dirCls(w.forecast)}">${p(w.forecast)}</b><small>ggü. Mittel · ${fcW} % eingepreist</small></div>
       <div><small>Letzte Ernte</small><b class="${dirCls(w.crop ?? 0)}">${w.crop === null || w.crop === undefined ? '–' : p(w.crop)}</b><small>Wirkung ${chg((w.cropEffect ?? 0) * 100)}</small></div>
       <div><small>Weltmarkt</small><b class="${dirCls(-(w.world ?? 0))}">${chg((w.world ?? 0) * 100)}</b><small>klingt ab</small></div>

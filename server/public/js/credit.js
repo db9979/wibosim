@@ -62,6 +62,7 @@ export function creditHtml(c) {
       <h3 class="h4">Bilanz &amp; Bonität ${help('Buchwert')}</h3>
       <div class="cc-rating">${gl('Rating')} ${ratingBadge(k.rating, k.outlook)} <small class="muted">Ausblick ${esc(k.outlook)}${k.highYield ? ' · Hochzins' : ''}</small></div>
     </div>
+    ${k.distress ? `<p class="note small warn" id="ccDistress"><b>Zahlungsschwierigkeiten:</b> Die Firma verhandelt mit ihren Gläubigern, Entscheidung ${k.distress.left > 1 ? `in ${int(k.distress.left)} Handelstagen` : 'am nächsten Handelstag'}. Scheitern die Gespräche (Chance etwa ${int((k.distress.p ?? 0) * 100)} %), wird die Aktie wertlos.</p>` : ''}
     <div class="kpis">
       ${kpi('Eigenkapital', `${compact(k.equity)} €`, null)}
       ${k.bank ? kpi('Bilanzsumme', `${compact(k.assets)} €`, null) : kpi('Finanzschulden', `${compact(k.debt)} €`, null, `Kasse ${compact(k.cash)} €`)}

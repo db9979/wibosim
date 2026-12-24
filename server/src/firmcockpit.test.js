@@ -108,10 +108,10 @@ test('Ohne Entscheidung: ruhige Zeile mit dem nächsten Termin statt leerer Kart
   assert.match(html, /wartet keine Entscheidung/); assert.match(html, /in 4 Tagen/); assert.match(html, /id="firmNext"/);
 });
 
-test('Kopf: genau vier Kennzahlen; Buchwert vor der Börse, Kurs danach; Name maskiert', () => {
+test('Kopf: genau vier Kennzahlen; Anteilswert vor der Börse, Kurs danach; Name maskiert', () => {
   const n = (h) => (h.match(/class="ck-kpi"/g) ?? []).length;
   const a = kpis4Html(firm());
-  assert.equal(n(a), 4); assert.match(a, /Buchwert je Aktie/); assert.match(a, /\+20,0\s%/);
+  assert.equal(n(a), 4); assert.match(a, /Anteilswert je Aktie/); assert.match(a, /\+20,0\s%/);
   const li = firm({ status: 'listed', listedInfo: { last: 11, ipoPrice: 10, mcap: 1e8 } });
   const b = kpis4Html(li, [8, 9, 10]);
   assert.equal(n(b), 4); assert.match(b, /Kurs je Aktie/); assert.match(b, /in 3 Tagen/); assert.match(kpis4Html(li), /seit Ausgabe/);

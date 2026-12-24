@@ -34,13 +34,13 @@ const clock = { t: 0 };
 const day = (g, n = 1, each = null) => { for (let i = 0; i < n; i++) { clock.t += 60_000; g.day += 1; g.econ.newDay(); g.ipo.newDay(); g.firm.newDay(); each?.(g); } };
 const qd = () => settings.game.quarterDays;
 
-async function setup(found, { seed = 4711, soft = true } = {}) {
+async function setup(found, { seed = 4711, soft = true, market = false } = {}) {   // market: marktnaher Anteilswert (firmvalue.js) – hier geht es um die Verteilung im Buchwert
   Math.random = rng(seed);
   clock.t = Date.UTC(2026, 0, 5, 6, 0, 0);
   Date.now = () => clock.t;
   let u = 0;
   setUidSource((n) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] = (u++ * 37 + 11) & 255; return b; });
-  Object.assign(settings.game, { firmAcc: 5, firmAcc4b: true, firmAcc6: true, firmAccWm: true, firmAccWmSoft: soft, firmScStage: 2 });
+  Object.assign(settings.game, { firmAcc: 5, firmAcc4b: true, firmAcc6: true, firmAccWm: true, firmAccWmSoft: soft, firmMarketValue: market, firmScStage: 2 });
   const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-acc10-'))) });
   const out = [];
   for (const [i, [name, sector, debt, capital]] of found.entries()) {
@@ -51,7 +51,7 @@ async function setup(found, { seed = 4711, soft = true } = {}) {
   }
   return { g, firms: out };
 }
-function done() { setUidSource(null); Date.now = realNow; Object.assign(settings.game, { firmAcc: 0, firmAcc4b: false, firmAcc6: false, firmAccWm: true, firmAccWmSoft: true, firmScStage: 0, firmIpoMinRevenue: 2 }); }
+function done() { setUidSource(null); Date.now = realNow; Object.assign(settings.game, { firmAcc: 0, firmAcc4b: false, firmAcc6: false, firmAccWm: true, firmAccWmSoft: true, firmMarketValue: true, firmScStage: 0, firmIpoMinRevenue: 2 }); }
 async function list(g, x, inv) {
   settings.game.firmIpoMinRevenue = 0;
   const sh = g.firm.stockOf(x.pf);

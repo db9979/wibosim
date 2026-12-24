@@ -8,7 +8,7 @@
 // verzögert mit dem nächsten Quartalsbericht. Nichts wirkt direkt auf den Kurs; der Markt bewertet nur neue Zahlen.
 import * as R from './firmrules.js';
 import { SECTORS } from './world.js';
-import { INSTRUMENTS, gasSeason } from './assets.js';
+import { INSTRUMENTS } from './assets.js';
 import { REAL, kiValidate } from './kicheck.js';
 import { ROUND_KEY } from './kistyle.js';
 import * as D from './firmdepth.js';
@@ -643,16 +643,14 @@ export function refPrice(F, inst) {
   const st = g.stocks.get(HEDGE_SYM[inst]);
   return st ? (st.fv > 0 ? st.fv : st.last) : BASE[HEDGE_SYM[inst]] ?? 1;
 }
-function baseOf(inst) { return inst === 'strom' ? 100 : BASE[HEDGE_SYM[inst]]; }
 /** höchstens so viele offene Absicherungen je Firma */
 export const HEDGE_OPEN_MAX = 6;
 /** Terminpreis für eine Laufzeit in Handelstagen */
 export function hedgeForward(F, inst, days) {
-  const g = F.g, H = R.HEDGE[inst];
-  const ref = refPrice(F, inst);
-  if (inst !== 'gas') return R.forward(ref, baseOf(inst), days, H.half);
-  const sNow = gasSeason(g.assets.phaseAt(g.day)), sT = gasSeason(g.assets.phaseAt(g.day + days));
-  return R.forward(ref / Math.exp(sNow), baseOf(inst), days, H.half, sT);
+  const H = R.HEDGE[inst];
+  // Rohstoffe und Dollar: Nur der vorübergehende Teil der Abweichung baut sich ab, das Niveau wandert mit (assets.js, BALANCING.md 68)
+  if (inst !== 'strom' && F.g.assets?.forward) return F.g.assets.forward(HEDGE_SYM[inst], days, H.half);
+  return R.forward(refPrice(F, inst), 100, days, H.half);
 }
 /** Preisabweichungen für die Energiekosten (log.) */
 function energyDev(F) {

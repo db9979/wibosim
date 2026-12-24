@@ -22,6 +22,7 @@ import { clamp, fmt, gauss, r2, rnd, shuffled, uid, plural } from './util.js';
 import { finiteOr } from './faults.js';
 import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating → Förderung
 import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Anleihen mit Erlös und Rückzahlung
+import * as MV from './firmvalue.js';
 import { effCash } from './fundamentals.js';
 
 const AMT = 'Ministerium für Wirtschaft Wiboriens';
@@ -370,10 +371,10 @@ export function bondsView(F, p = null) {
 }
 
 // ====================================================================== 6b. Finanzierung vor dem Börsengang
-// Gewinnausschüttung (Quote des Quartalsgewinns, nur bei Gewinn) und Nachschuss der Inhaber (neue Aktien zum Buchwert).
+// Gewinnausschüttung (Quote des Quartalsgewinns, nur bei Gewinn) und Nachschuss der Inhaber (neue Aktien zum Anteilswert, firmvalue.js).
 // Gegen das schnelle Hin und Her: nach einem Nachschuss ruht die Ausschüttung zwei Quartalsberichte lang, und im
 // Quartal einer Ausschüttung gibt es keinen Nachschuss. Beides ist depotneutral: Geld wandert zwischen Depot und
-// Beteiligung (Buchwert), die Ausschüttung kostet zusätzlich Abgeltungsteuer und Wachstum.
+// Beteiligung, die Ausschüttung kostet zusätzlich Abgeltungsteuer und Wachstum.
 export const PRE_RATES = [0, 0.25, 0.5];
 const preHold = (F) => Math.max(0, Math.round(F.cfg.firmPreDivHoldQ ?? 2));
 /** Ausschüttungsquote vor dem Börsengang festlegen (Gründer) */
@@ -412,10 +413,11 @@ function quarterPreDiv(F, pf, s) {
   const room = Math.max(0, Math.min(f.bs.eq - 0.9 * paid, f.bs.bank ? Infinity : effCash(f.bs) * 0.5));   // Hauptbuch (Stufe 2): Kasse mit Überleitung
   const amount = Math.min(pf.levers.payout * q.eps * s.shares, room);
   if (!(amount > 1)) { pf.preDivSkip = { report: pf.reports, why: 'Eigenkapital oder Kasse zu knapp' }; return; }
-  const eq0 = f.bs.eq;
+  const before = MV.stakeTotal(F, pf, s, true), k = MV.lossK(F, s, amount);
   g.credit.onPayout(s, amount);
   F.cashNote?.(pf, 'ausschuettung', -amount);
-  f.consensus = Math.max(0.01, f.consensus * (1 - amount / Math.max(1, eq0)));   // weniger Kapital, weniger Gewinnkraft
+  f.consensus = Math.max(0.01, f.consensus * (1 - k));   // weniger Kapital, weniger Gewinnkraft
+  MV.settle(F, pf, s, before, -amount);
   let total = 0;
   for (const [pid, h] of Object.entries(pf.holders)) {
     const p = g.players.get(pid);
@@ -433,7 +435,7 @@ function quarterPreDiv(F, pf, s) {
   pf.preDivSkip = null;
   F.logDecision(pf, { kind: 'finance', text: `Gewinnausschüttung vor dem Börsengang: ${fmt(total)} € an die Inhaber` });
 }
-/** Einlage nachschießen (Gründer und Mitgründer, nur vor dem Börsengang): neue Aktien zum Buchwert je Aktie */
+/** Einlage nachschießen (Gründer und Mitgründer, nur vor dem Börsengang): neue Aktien zum Anteilswert je Aktie */
 export function topUp(F, p, o = {}) {
   const g = F.g, cfg = F.cfg;
   const pf = F.firmOf(p.id);
@@ -451,16 +453,18 @@ export function topUp(F, p, o = {}) {
   const cap = (g.equity(p) * (cfg.firmMaxCapitalPct ?? 50)) / 100;
   if ((h.paid ?? 0) + amount > cap + 1e-6) throw new Error(`Alle Einlagen zusammen höchstens ${cfg.firmMaxCapitalPct ?? 50} % deines Depotwerts (noch ${fmt(Math.max(0, Math.floor(cap - (h.paid ?? 0))))} €)`);
   const s = F.stockOf(pf);
-  const bps = Math.max(0.01, F.unitPrice(pf));   // Anteilswert je Aktie (Paket 10: mit verteilter Wertminderung, sonst Buchwert)
+  const before = MV.stakeTotal(F, pf, s, true);
+  const bps = Math.max(0.01, before / s.shares);   // Anteilswert je Aktie (firmvalue.js)
   const real = amount * pf.scale;
   const n = Math.round(real / bps);
   // wie beim Einstieg eines Mitgründers: Kapital und Gewinnkraft wachsen, die anderen werden nicht verwässert
-  const k = real / Math.max(1, s.fund.bs.eq);
+  const k = MV.gainK(F, s, real);
   s.fund.consensus = r4(s.fund.consensus * (1 + k) * (s.shares / (s.shares + n)));
   F.freezeQuarters?.(s);
   s.shares += n;
   g.credit.onCapitalIncrease(s, real);
   F.cashNote?.(pf, 'kapital', real);
+  MV.settle(F, pf, s, before, real);
   s.last = s.prevClose = s.close = Math.max(0.01, finiteOr(s.fund.bs.eq / s.shares, s.last));
   p.cash -= amount;
   g.recordFill({ ts: g.clock.now(), owner: p.id, account: p.id, symbol: pf.symbol, side: 'join', qty: 0, price: 0, fee: 0, realized: 0, kind: 'firm', cash: -amount });
@@ -469,7 +473,7 @@ export function topUp(F, p, o = {}) {
   h.paid = (h.paid ?? 0) + amount;
   pf.topUps[p.id] = pf.reports;
   pf.lastTopUp = pf.reports;
-  F.logDecision(pf, { kind: 'finance', text: `${p.name} schießt ${fmt(amount)} € nach (neue Aktien zum Buchwert)` });
+  F.logDecision(pf, { kind: 'finance', text: `${p.name} schießt ${fmt(amount)} € nach (neue Aktien zum Anteilswert)` });
   F.tell(pf, `Nachschuss: ${pf.name}`, `${p.name} zahlt ${fmt(amount)} € in die Firmenkasse ein. Ausschüttungen ruhen jetzt ${preHold(F)} Quartalsberichte.`);
   F.touch();
   return F.view(p);

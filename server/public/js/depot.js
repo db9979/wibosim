@@ -131,7 +131,7 @@ const SEG_ORDER = ['cash', 'stock', 'etf', 'bond', 'commodity', 'fx', 'crypto', 
 function firmSoftHtml(p) {
   const x = p.firmSoft;
   if (!x || !(x.mine > 0)) return '';
-  return `<p class="muted small dp-soft" id="dpFirmSoft">Firmenbeteiligung ${esc(x.name)}: Nach der Wertminderung des Firmenwerts zählt dein Anteil noch ${eur(x.mine, 0)} über dem Buchwert. Das baut sich über ${int(x.q)} Quartalsabschlüsse ab (noch ${int(x.left)}), dann gilt wieder der Buchwert je Aktie.</p>`;
+  return `<p class="muted small dp-soft" id="dpFirmSoft">Firmenbeteiligung ${esc(x.name)}: Nach der Wertminderung des Firmenwerts sind ${eur(x.mine, 0)} davon noch nicht in deinem Anteilswert enthalten. Das baut sich über ${int(x.q)} Quartalsabschlüsse ab (noch ${int(x.left)}), dann ist die Wertminderung ganz enthalten.</p>`;
 }
 function allocation(p) {
   const sum = Object.fromEntries(SEG_ORDER.map((k) => [k, 0]));

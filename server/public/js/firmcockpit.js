@@ -46,7 +46,7 @@ export function kpis4Html(f, px = []) {
     ${kpi('finanzen/ergebnis', `Ergebnis ${a ? a.label : 'des Quartals'}`, a ? mio(a.profit) : 'noch offen', a && b ? deltaHtml(a.profit - b.profit, sMio(a.profit - b.profit), `zu ${b.label}`) : `<span class="ck-d">${a ? 'erster Bericht' : `Zahlen ${esc(inDays(f.nextReportIn) || 'nach dem Quartal')}`}</span>`, sparkHtml(q.map((x) => x.profit), `Ergebnis der letzten ${q.length} Quartale`))}
     ${kpi('finanzen/kasse', 'Kasse', mio(f.balance?.cash), cash?.since != null ? deltaHtml(cash.now - cash.since, sMio(cash.now - cash.since), a ? `seit ${a.label}` : 'seit Gründung') : '', sparkHtml(cashHist, 'Verlauf der Kasse'))}
     ${li ? kpi('vorstand/kapitalmarkt', 'Kurs je Aktie', `${num(last)} €`, deltaHtml(pxD, sPct(pxD), line.length > 2 ? `in ${int(line.length - 1)} Tagen` : 'seit Ausgabe'), sparkHtml(line, `Kurs der letzten ${line.length} Handelstage`))
-    : kpi('finanzen/bilanz', 'Buchwert je Aktie', f.valuation?.bps != null ? `${num(f.valuation.bps)} €` : '–', f.valuation?.fv != null ? `<span class="ck-d">innerer Wert ${nb(`${num(f.valuation.fv)} €`)}</span>` : '')}
+    : kpi('finanzen/bilanz', 'Anteilswert je Aktie', (m.share?.ps ?? f.valuation?.bps) != null ? `${num(m.share?.ps ?? f.valuation.bps)} €` : '–', f.valuation?.bps != null ? `<span class="ck-d">Buchwert ${nb(`${num(f.valuation.bps)} €`)}</span>` : '')}
   </div>`;
 }
 /**
@@ -154,7 +154,7 @@ export function flowHtml(f, daily = '') {
     share, a ? dt(LBL.adj, mio(a.op)) : '',
     dt('Deine Einlage', dep(m.paid)), m.divs ? dt('Dividenden erhalten', dep(m.divs)) : '',
     li ? dt('Börsenwert', mio(li.mcap), `Ausgabepreis ${num(li.ipoPrice)} €`) : '',
-    m.soft ? dt('Anteilswert je Aktie', `${num(m.soft.ps)} €`) : '',
+    !li && f.valuation?.fv != null ? dt('Innerer Wert je Aktie', `${num(f.valuation.fv)} €`) : '',
     led ? dt('Umsatz gebucht', `${num(a.revLed, 1)} Mio. €`, 'laut Hauptbuch') : Number.isFinite(f.growth) ? dt('Wachstum erwartet', frac(f.growth, 1)) : '',
   ].join('');
   const soft = m.soft ? `<p class="small" id="firmSoftKpi">${esc(softNote(m.soft, { short: true }))}</p>` : '';

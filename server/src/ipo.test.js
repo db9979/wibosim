@@ -27,7 +27,10 @@ test('Börsengang: Zeichnen reserviert Kaufkraft, Zuteilung, Erstnotiz, überste
   const ipo = g.ipo.pending.find((i) => i.id === x.ipo);
   assert.ok(ipo && ipo.status === 'signup');
   assert.ok(g.news.some((n) => n.title.includes('Testwerk AG')));
+  assert.throws(() => g.ipo.subscribe(p, ipo.id, Math.floor(before / ipo.hi) + 10), /höchstens/);
+  settings.game.ipoMaxPct = 0;
   assert.throws(() => g.ipo.subscribe(p, ipo.id, Math.floor(before / ipo.hi) + 10), /Kaufkraft/);
+  settings.game.ipoMaxPct = 10;
   g.ipo.subscribe(p, ipo.id, 100);
   const held = before - g.freeCash(p);
   assert.ok(held >= 100 * ipo.hi && held < 100 * ipo.hi * 1.01, 'Höchstpreis reserviert');

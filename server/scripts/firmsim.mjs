@@ -51,14 +51,14 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86_400_000;
-const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'produktpfleger', 'personaljaeger', 'aufkaeufer', 'budgetbrecher', 'patentklaeger', 'kundenpfleger', 'ausweicher', 'gruenbauer', 'greenwash', 'auslandzocker', 'holding', 'tarifhart', 'fristen'];   // patentklaeger…ausweicher: Paket 1; gruenbauer…tarifhart: Paket Strategie (firmplus.js STRATS_F); fristen: Paket 5
+const STRATS_ALL = ['vorsichtig', 'gierig', 'rueckkauf', 'pump', 'ehrlich', 'hv', 'adhocpump', 'adhocehrlich', 'lobby', 'macher', 'zocker', 'subvention', 'anleihepleite', 'jvschieb', 'krisenignorant', 'preiskampf', 'ausschuetter', 'hinundher', 'nurstartup', 'produktpfleger', 'personaljaeger', 'aufkaeufer', 'budgetbrecher', 'patentklaeger', 'kundenpfleger', 'ausweicher', 'gruenbauer', 'greenwash', 'auslandzocker', 'holding', 'tarifhart', 'fristen'];   // patentklaeger…ausweicher: Paket 1; gruenbauer…tarifhart: Paket Strategie (firmplus.js STRATS_F); fristen: Paket 5
 const STRATS_ARG = (() => { const a = process.argv.slice(2); const i = a.indexOf('--strats'); return i >= 0 ? a[i + 1].split(',') : null; })();
 const STRATS = process.env.FIRMSIM_STRATS ? process.env.FIRMSIM_STRATS.split(',') : STRATS_ARG ?? STRATS_ALL;
 const LABEL = {
   vorsichtig: 'Vorsichtig', gierig: 'Gierig (Wachstum, Schulden)', rueckkauf: 'Rückkauf-Dauerfeuer', pump: 'Pump (optimistisch + verkaufen)', ehrlich: 'Ehrlich verkaufen (Vergleich)',
   hv: 'HV-Selbstbedienung', adhocpump: 'Ad-hoc-Pump (erfunden + verkaufen)', adhocehrlich: 'Ad-hoc ehrlich (Vergleich)', lobby: 'Lobbyarbeit',
   macher: 'Macher (aktiv, ehrlich)', zocker: 'Zocker (Absicherung als Wette)', subvention: 'Förderung abgreifen', anleihepleite: 'Anleihe + Pleite', jvschieb: 'JV/Liefervertrag schieben',
-  krisenignorant: 'Krisen ignorieren', preiskampf: 'Preiskampf-Dauerfeuer', ausschuetter: 'Startup schüttet aus (Vergleich)', hinundher: 'Nachschuss + Ausschüttung',
+  krisenignorant: 'Krisen ignorieren', preiskampf: 'Preiskampf-Dauerfeuer', ausschuetter: 'Startup schüttet aus (Vergleich)', hinundher: 'Nachschuss + Ausschüttung', nurstartup: 'Bleibt nicht notiert (Vergleich)',
   produktpfleger: 'Produktpfleger (Relaunch)', personaljaeger: 'Personaljäger (Abwerben)', aufkaeufer: 'Aufkäufer (Zukauf je Saison)',
   budgetbrecher: 'Budgetbrecher (alles machen, über dem Rahmen)',
   patentklaeger: 'Patentkläger (klagen, hohe Gebühr)', kundenpfleger: 'Kundenpfleger (Zusatzleistung)', ausweicher: 'Ausweicher (Telefonkonferenz)',
@@ -129,7 +129,7 @@ async function runJob(job) {
     timeMode: 'turbo', dayMs, tickMs: 1000, candleMs: 2000, volAuctionSec: 3,
     billVoteMin: dayMs / 60_000 / 1.4, seasonDays: season,
     firmIpoMinQuarters: mode === 'realtime' ? 1 : 2, panicDayDepth: 1,
-    spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, splitProb: 0.3, creditDefaultScale: 1, fundIdioSd: 0.15,
+    spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, delistInsolvencyProb: 0.15, npcDistressEveryDays: 300, splitProb: 0.3, creditDefaultScale: 1, fundIdioSd: 0.15,
     rivalsEnabled: false, rivalsLlm: false, rivalsChat: false, popLlm: false, ipoEnabled: true,
     // Spielerfirmen: genug Plätze für alle Testfirmen; Haltefrist = eine Saison
     firmMaxPerSeason: 1000, firmMaxActive: 1000, firmLockupDays: season,

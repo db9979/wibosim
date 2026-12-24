@@ -507,7 +507,7 @@ const THEMA = [
       sWert: ['[Deine Beteiligung|Dein Anteil|Dein Firmenanteil] [ist|steht bei|liegt bei] {firma.wertT}[ wert|]; [zum Depotwert trägt sie|für die Rangliste zählt|seit Saisonstart bringt sie] {firma.deltaT}[ bei|][?plus: – ein Plus seit Saisonbeginn|][?!plus: – ein Minus seit Saisonbeginn|].'],
       sStatus: [
         { if: 'notiert', t: ['[{firma.name} ist börsennotiert|Deine Firma notiert an der Börse|Die Aktie von {firma.name} wird gehandelt] – [für den Beteiligungswert zählt der Kurs|bewertet wird mit dem Kurs|der Kurs bestimmt deinen Anteil][ ohne Prognose-Aufschlag|, bereinigt um Prognosen|].'] },
-        { if: '!notiert', t: ['[{firma.name} ist noch nicht an der Börse|Deine Firma notiert noch nicht|Vor dem Börsengang] [zählt der Buchwert|bewertet das Spiel mit dem Buchwert|gilt der Buchwert je Aktie][ – also Eigenkapital je Aktie|, das Eigenkapital geteilt durch die Aktien|].'] },
+        { if: '!notiert', t: ['[{firma.name} ist noch nicht an der Börse|Deine Firma notiert noch nicht|Vor dem Börsengang] [zählt der Anteilswert|bewertet das Spiel mit dem Anteilswert|gilt der Anteilswert je Aktie][ – zu drei Vierteln geschätzter Marktwert, zu einem Viertel Buchwert|, ein Mischwert aus Marktwert und Buchwert|].'] },
       ],
       sMech: [
         '[Als Gründer|Als Insider|Mit eigener Firma] [darfst du|kannst du] mit der eigenen Aktie nicht frei handeln[ – Insiderregeln gelten auch im Spiel|; es gilt eine Sperrfrist|].',

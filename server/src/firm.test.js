@@ -168,7 +168,7 @@ test('Startup-Takt, Vorstand, Börsengang, Lock-up, Eigengeschäfte, Neustart', 
   settings.game.firmIpoMinRevenue = 2;
 });
 
-test('Startup übersteht Neustart; Auflösen zahlt Buchwert aus; Saisonwechsel setzt Stand neu', async () => {
+test('Startup übersteht Neustart; Auflösen zahlt höchstens den Buchwert aus; Saisonwechsel setzt Stand neu', async () => {
   const d = dir();
   const g = new Game({ store: new Store(d) });
   const p = await player(g, 'Aufloeser');
@@ -185,13 +185,15 @@ test('Startup übersteht Neustart; Auflösen zahlt Buchwert aus; Saisonwechsel s
   assert.equal(pf2.reports, 1);
   const p2 = g2.players.get(p.id);
   const stake = g2.firm.stakeValue(pf2, p.id);
+  const pay = g2.firm.view(p2).firm.mine.share.close;   // Auszahlung nach Kosten: der kleinere aus Buchwert und Marktwert
   const cash = p2.cash;
   const eq = g2.equity(p2);
   assert.throws(() => g2.firm.dissolve(p2, {}), /bestätigen/);
   g2.firm.dissolve(p2, { confirm: true });
   assert.equal(pf2.status, 'closed');
-  assert.ok(Math.abs(p2.cash - cash - stake * 0.95) < 1);
-  assert.ok(Math.abs(g2.equity(p2) - (eq - stake * 0.05)) < 1, 'Depotwert: nur die Abwicklungskosten gehen verloren');
+  assert.ok(Math.abs(p2.cash - cash - pay) < 1);
+  assert.ok(pay <= stake * 0.95 + 1, 'Auflösen bringt nie mehr als den Anteilswert abzüglich Kosten');
+  assert.ok(Math.abs(g2.equity(p2) - (eq - stake + pay)) < 1, 'Depotwert: nur der Abschlag beim Auflösen geht verloren');
   assert.equal(g2.marks.of(pf2.symbol), null, 'Logo wieder frei');
   g2.endSeason();
   assert.ok(Math.abs(g2.equity(p2) - settings.game.startCash) < 1);

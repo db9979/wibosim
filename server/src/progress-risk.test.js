@@ -37,7 +37,7 @@ test('Rangliste und Liga nach Wertungsrendite; Rendite und Wertung getrennt sich
   shape(g, a, calm); shape(g, b, wild);
   const bd = g.prog.refresh();
   assert.equal(bd.risk.on, true, 'neue Spielwelt: Wertung gilt sofort');
-  assert.equal(bd.risk.k, 2);
+  assert.equal(bd.risk.k, 3);
   const rows = bd.equity.filter((r) => ['Ruhig', 'Zocker'].includes(r.name));
   assert.deepEqual(rows.map((r) => r.name), ['Ruhig', 'Zocker'], 'ruhiges Depot vor dem Zocker');
   const z = rows[1];
@@ -93,5 +93,5 @@ test('Bestehender Spielstand: Wertungsrendite erst ab der nächsten Saison', asy
     g.prog = again; again.riskFrom = n;
     const r2 = again.refresh().equity.filter((r) => ['Alt1', 'Alt2'].includes(r.name));
     assert.deepEqual(r2.map((r) => r.name), ['Alt2', 'Alt1']);
-  } finally { g.cfg.scoreRiskK = 2; }
+  } finally { g.cfg.scoreRiskK = 3; }
 });

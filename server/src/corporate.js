@@ -189,7 +189,7 @@ export class Corporate {
     if (s.kind !== 'stock' || s.allDay || s.delisted) return false;
     // Spielerfirmen (firmgov.js): nur als Ziel; der Vorstand empfiehlt, die Inhaber entscheiden (Admin-Schalter firmTakeovers)
     if (s.firm && (role !== 'target' || this.cfg.firmTakeovers === false || g.firm?.bySymbol?.(s.symbol)?.status !== 'listed')) return false;
-    if (this.inDeal(s.symbol)) return false;
+    if (this.inDeal(s.symbol) || s.fund?.ds) return false;   // ds: Zahlungsschwierigkeiten (npcdistress.js)
     if (s.firm && g.firm?.league?.reserved?.(s.symbol)) return false;   // Vorkaufsvorsprung eines Mitspielers hat Vorrang (firmleague.js)
     if (g.merger?.dealOf?.(s.symbol) || g.spinoff?.badge?.(s.symbol)) return false;   // laufende Fusion oder Abspaltung
     if (s.control && g.day <= s.control.untilDay) return false;

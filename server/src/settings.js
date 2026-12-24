@@ -149,6 +149,8 @@ const GAME_SCHEMA = {
   feeRate:         [num('FEE_RATE', 0.0005), { group: 'Gebühren & Orders', label: 'Taker-Gebühr', unit: 'Anteil', min: 0, max: 0.01 }],
   makerFeeRate:    [0.0004, { group: 'Gebühren & Orders', label: 'Maker-Gebühr (Limit im Buch)', unit: 'Anteil', min: -0.001, max: 0.01 }],
   fixedFee:        [0.9, { group: 'Gebühren & Orders', label: 'Fixentgelt je Order', unit: '€', min: 0, max: 50 }],
+  turnoverFree:    [10, { group: 'Gebühren & Orders', label: 'Umsatzzuschlag: erst ab diesem Vielfachen des Depotwerts am Handelstag (0 = aus)', unit: '×', min: 0, max: 1000 }],
+  turnoverFee:     [0.0002, { group: 'Gebühren & Orders', label: 'Umsatzzuschlag auf den Umsatz darüber', unit: 'Anteil', min: 0, max: 0.01 }],
   cancelFee:       [0.1, { group: 'Gebühren & Orders', label: 'Entgelt je übermäßigem Storno', unit: '€', min: 0, max: 10 }],
   maxOpenOrders:   [100, { group: 'Gebühren & Orders', label: 'Max. offene Orders je Depot', unit: 'Stück', min: 5, max: 1000 }],
   maxCondOrders:   [50, { group: 'Gebühren & Orders', label: 'Max. bedingte Orders je Spieler', unit: 'Stück', min: 1, max: 500 }],
@@ -297,8 +299,8 @@ const GAME_SCHEMA = {
   imgQueueMax:     [200, { group: 'Eigene Bilder', label: 'Höchstens so viele Bilder gleichzeitig in der Warteschlange', unit: 'Bilder', min: 10, max: 5000 }],
   minTradesRanked: [5, { group: 'Spieler & Saison', label: 'Mindest-Trades für die Wertung', unit: 'Trades', min: 0, max: 1000 }],
   // Wertungsrendite (riskscore.js): Rendite minus Faktor × (Schwankung − Freibetrag); Saisonrang, Liga und Karriere
-  scoreRiskK:      [2, { group: 'Spieler & Saison', label: 'Wertung: Faktor des Schwankungsabzugs (0 = Wertung nach reiner Rendite)', unit: 'Faktor', min: 0, max: 10 }],
-  scoreFreeVol:    [2, { group: 'Spieler & Saison', label: 'Wertung: freie Tagesschwankung ohne Abzug (Freibetrag = Wert × Wurzel der Handelstage)', unit: '% je Tag', min: 0, max: 20 }],
+  scoreRiskK:      [3, { group: 'Spieler & Saison', label: 'Wertung: Faktor des Schwankungsabzugs (0 = Wertung nach reiner Rendite)', unit: 'Faktor', min: 0, max: 10 }],
+  scoreFreeVol:    [1.25, { group: 'Spieler & Saison', label: 'Wertung: freie Tagesschwankung ohne Abzug (Freibetrag = Wert × Wurzel der Handelstage)', unit: '% je Tag', min: 0, max: 20 }],
   leagueSize:      [30, { group: 'Spieler & Saison', label: 'Spieler je Ligagruppe', unit: 'Spieler', min: 5, max: 200 }],
   motd:            ['Willkommen bei WiBoSim – viel Erfolg an der Börse!', { group: 'Spieler & Saison', label: 'Begrüßungstext', maxLen: 300 }],
   // Clans & Fonds
@@ -363,6 +365,7 @@ const GAME_SCHEMA = {
   ipoEnabled:      [process.env.IPO !== 'off', { group: 'Börsengänge', label: 'Neue Unternehmen gehen während der Saison an die Börse' }],
   ipoEveryDays:    [num('IPO_EVERY_DAYS', 20), { group: 'Börsengänge', label: 'Ein Börsengang etwa alle', unit: 'Handelstage', min: 0, max: 100 }],
   ipoSignupDays:   [2, { group: 'Börsengänge', label: 'Zeichnungsfrist', unit: 'Handelstage', min: 1, max: 10 }],
+  ipoMaxPct:       [10, { group: 'Börsengänge', label: 'Zeichnen: alle offenen Zeichnungen einer Person zusammen höchstens (100 = keine Grenze)', unit: '% des Depotwerts', min: 1, max: 100 }],
   ipoMaxStocks:    [num('IPO_MAX_STOCKS', 72), { group: 'Börsengänge', label: 'Höchstzahl Aktien insgesamt', unit: 'Aktien', min: 10, max: 100 }],
   ipoFromNews:     [true, { group: 'Börsengänge', label: 'Echte Meldungen über Börsengänge lösen einen fiktiven Börsengang derselben Branche aus' }],
   ipoTargetStocks: [num('IPO_TARGET_STOCKS', 60), { group: 'Börsengänge', label: 'Ziel-Anzahl gelisteter Aktien (darunter kommen Börsengänge häufiger, z. B. nach einem Börsenrückzug, darüber seltener; 0 = ohne Ziel)', unit: 'Aktien', min: 0, max: 100 }],
@@ -371,7 +374,7 @@ const GAME_SCHEMA = {
   spinoffEveryDays:  [40, { group: 'Abspaltung & Fusion', label: 'Eine Abspaltung etwa alle (0 = nie)', unit: 'Handelstage', min: 0, max: 500 }],
   spinoffNoticeDays: [3, { group: 'Abspaltung & Fusion', label: 'Stichtag der Abspaltung nach der Ankündigung', unit: 'Handelstage', min: 1, max: 20 }],
   mergerEnabled:     [process.env.NODE_ENV !== 'test', { group: 'Abspaltung & Fusion', label: 'Unternehmen fusionieren per Aktientausch (Fusion)' }],
-  mergerEveryDays:   [45, { group: 'Abspaltung & Fusion', label: 'Eine Fusion etwa alle (0 = nie)', unit: 'Handelstage', min: 0, max: 500 }],
+  mergerEveryDays:   [100, { group: 'Abspaltung & Fusion', label: 'Eine Fusion etwa alle (0 = nie)', unit: 'Handelstage', min: 0, max: 500 }],
   mergerDays:        [6, { group: 'Abspaltung & Fusion', label: 'Dauer von der Ankündigung bis zum Vollzug (Hauptversammlung zur Hälfte)', unit: 'Handelstage', min: 2, max: 30 }],
   mergerFailProb:    [0.15, { group: 'Abspaltung & Fusion', label: 'Wahrscheinlichkeit, dass eine Fusion scheitert (Hauptversammlung oder Kartellamt)', unit: 'Anteil', min: 0, max: 0.9 }],
   // Produkte & Forschung der Computerfirmen (npcproducts.js) und Firmenmeldungen aus echten Nachrichten (npcrss.js); in Tests nur auf Anforderung
@@ -386,6 +389,10 @@ const GAME_SCHEMA = {
   npcRssLlmVerify:    [true, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Sprachmodell prüft auch sichere Regeltreffer gegen (Veto nur bei hoher Sicherheit des Modells)' }],
   npcRssLlmPerHour:   [20, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Höchstens so viele Prüfungen von Firmenmeldungen durch das Sprachmodell je Stunde (0 = aus)', unit: 'Anfragen', min: 0, max: 500 }],
   // Rückzug von der Börse (delist.js); in Tests ohne Zufall, damit Sanierung und Übernahme vorhersagbar bleiben
+  npcDistress:          [true, { group: 'Börsenrückzug', label: 'Computerfirmen mit schwacher Note können in Zahlungsschwierigkeiten geraten (Vorwarnung, dann Rettung oder Insolvenz)' }],
+  npcDistressEveryDays: [process.env.NODE_ENV === 'test' ? 0 : 300, { group: 'Börsenrückzug', label: 'Zahlungsschwierigkeiten: im Mittel eine Computerfirma alle (0 = nie)', unit: 'Handelstage', min: 0, max: 5000 }],
+  npcDistressDays:      [25, { group: 'Börsenrückzug', label: 'Zahlungsschwierigkeiten: von der Vorwarnung bis zur Entscheidung der Gläubiger', unit: 'Handelstage', min: 3, max: 120 }],
+  npcDistressFail:      [50, { group: 'Börsenrückzug', label: 'Zahlungsschwierigkeiten: Chance auf eine Insolvenz (sonst Rettung; steht in der Meldung und im Kurs)', unit: '%', min: 0, max: 95 }],
   delistInsolvency:     [true, { group: 'Börsenrückzug', label: 'Insolvenz kann zur Abwicklung und zum Rückzug von der Börse führen (sonst immer Sanierung)' }],
   delistMinRecovery:    [0.22, { group: 'Börsenrückzug', label: 'Abwicklung, wenn der Restwert der Anleihen höchstens so hoch ist (Vermögen deckt die Schulden kaum)', unit: 'Anteil', min: 0, max: 0.5 }],
   delistRepeatQuarters: [4, { group: 'Börsenrückzug', label: 'Abwicklung bei erneuter Insolvenz innerhalb von (0 = aus)', unit: 'Quartalen', min: 0, max: 20 }],
@@ -461,6 +468,8 @@ const GAME_SCHEMA = {
   firmAcc6:          [process.env.NODE_ENV === 'test' ? false : true, { group: 'Spielerfirmen: Buchhaltung', label: 'Größenordnungen der Bilanz (mit Stufe 5): Gründung als Übernahme eines Mittelständlers mit Sachanlagen, Personal, Energie und Mindestkasse in den Bändern der Branche, Rest des Kaufpreises als Firmenwert; Erlös des Börsengangs bleibt Kasse; bestehende Firmen stellen ohne Sprung um (docs/FIRMA-BUCHHALTUNG.md, Abschnitt 21)' }],
   firmAccWm:         [true, { group: 'Spielerfirmen: Buchhaltung', label: 'Werthaltigkeitstest des Firmenwerts (mit Paket 6): einmal je Geschäftsjahr und bei Anlass; liegt der erzielbare Betrag unter dem Buchwert des Eigenkapitals, wird der Firmenwert aus der Übernahme außerplanmäßig abgeschrieben, nie zugeschrieben (docs/FIRMA-BUCHHALTUNG.md, Abschnitt 22)' }],
   firmAccViu:        [true, { group: 'Spielerfirmen: Buchhaltung', label: 'Werthaltigkeitstest mit Nutzungswert: erzielbarer Betrag ist das Höhere aus dem Wert der Firma und dem Barwert der erwarteten Gewinne über fünf Jahre (ohne Aufschlag der eigenen Prognose, gekürzt nach verfehlten Erwartungen, höchstens das 1,5-Fache des Werts der Firma; docs/FIRMA-BUCHHALTUNG.md, Abschnitt 24)' }],
+  firmMarketValue:   [true, { group: 'Spielerfirmen', label: 'Anteilswert nicht notierter Firmen marktnah (Gewinne, Zinsen, Branche, Schwankung) statt reiner Buchwert; aus = Buchwert' }],
+  firmListedKdPp:    [0.5, { group: 'Spielerfirmen', label: 'Zinsvorteil notierter Spielerfirmen gegenüber nicht notierten (Zugang zum Kapitalmarkt)', unit: 'Prozentpunkte', min: 0, max: 3 }],
   firmAccWmSoft:     [true, { group: 'Spielerfirmen: Buchhaltung', label: 'Anteilswert nicht notierter Firmen nach einer Wertminderung des Firmenwerts: die Wertminderung geht über acht Quartalsabschlüsse verteilt in den Beteiligungswert ein (höchstens der Buchwert vor der Wertminderung; Einstieg und Nachschuss zu diesem Anteilswert, Auflösung zum Buchwert; docs/FIRMA-BUCHHALTUNG.md, Abschnitt 25)' }],
   firmAccRevLedger:  [false, { group: 'Spielerfirmen: Buchhaltung', label: 'Stufe 4: Umsatz der Quartalsberichte aus dem Hauptbuch (Erlöse der Euro-Treiber) statt aus Gewinn und Marge – aus: auch auf Stufe 5 liegen die Erlöse im zweiten und dritten Jahr je Firma bei 0,6 bis 1,2 des bisherigen Umsatzes; kein gemeinsamer Faktor für Firmenstufen, Börsengang und Kennzahlen (docs/FIRMA-BUCHHALTUNG.md, Umsetzung E5)' }],
   // Lieferkette der Spielerfirmen (firmsc.js, scrules.js, scindex.js – docs/LIEFERKETTE.md Abschnitt 10)
@@ -1080,9 +1089,10 @@ export const TIME_MIGRATION = { from: null };
 /**
  * Standardwerte, die sich geändert haben: Abschnitt → Schlüssel → alter Standard. Ein gespeicherter Wert, der genau dem alten
  * Standard entspricht, wurde nie bewusst gewählt (das Admin-Menü speichert immer alle Werte) und weicht dem neuen.
+ * scoreRiskK 2 → 3, scoreFreeVol 2 → 1,25 und mergerEveryDays 45 → 100 (Abschnitt 68; die Wertung einer laufenden Saison bleibt, progress.js).
  * botImpactScale 0,35 → 0,1 (docs/BALANCING.md, Abschnitt 62); misSd 0,08 → 0,04 und misHalfLifeDays 45 → 100 (alte Echtzeit-Vorgaben vor Abschnitt 60.3).
  */
-export const DEFAULT_MOVES = { game: { botImpactScale: 0.35, misSd: 0.08, misHalfLifeDays: 45 } };
+export const DEFAULT_MOVES = { game: { botImpactScale: 0.35, misSd: 0.08, misHalfLifeDays: 45, scoreRiskK: 2, scoreFreeVol: 2, mergerEveryDays: 45 } };
 
 // gespeicherte Werte laden (unbekannte/ungültige Einträge werden ignoriert)
 // Bestehende Installation ohne gespeicherte Feed-Liste: die bisherige Standardauswahl bleibt aktiv (der neue Katalog

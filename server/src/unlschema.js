@@ -6,9 +6,12 @@ const G = 'Freischaltungen';
 /**
  * Stand der Stufentabelle. 2 = Stufen 1–10 (Schnell-Battle, Firma, neue Reihenfolge, Agenten folgen den Stufen).
  * 3 = gestreckte Handelstage (Einstieg über etwa fünf Handelstage, dazu höchstens eine Freischaltung je Handelstag).
+ * 4 = eigene Firma zusätzlich erst nach 10 Trades und 10 Handelstagen (docs/BALANCING.md 68).
  */
-export const UNL_TABLE_VERSION = 3;
+export const UNL_TABLE_VERSION = 4;
 
+// Tests und Messläufe gründen Firmen ohne Vorlauf; geprüft wird die Bedingung in balancing68.test.js mit den echten Vorgaben
+const TEST = process.env.NODE_ENV === 'test';
 export function unlSchema() {
   const out = {
     unlAllOpen: [false, { group: G, label: 'Alles sofort freigeschaltet (für alle Spieler; aus = neue Konten starten gestuft, Bestandsspieler haben immer alles frei)' }],
@@ -19,8 +22,8 @@ export function unlSchema() {
   for (const f of UNL_FEATURES) {
     const name = f.short ?? f.title;
     out[unlKey(f.id, 'Lvl')] = [f.level, { group: G, label: `${name}: ab Stufe`, unit: 'Stufe', min: 1, max: 50 }];
-    out[unlKey(f.id, 'Trades')] = [f.trades, { group: G, label: `${name}: und mindestens so viele Trades`, unit: 'Trades', min: 0, max: 1000 }];
-    out[unlKey(f.id, 'Days')] = [f.days, { group: G, label: `${name}: und so viele Handelstage seit Beitritt`, unit: 'Tage', min: 0, max: 365 }];
+    out[unlKey(f.id, 'Trades')] = [TEST && f.id === 'firm' ? 0 : f.trades, { group: G, label: `${name}: und mindestens so viele Trades`, unit: 'Trades', min: 0, max: 1000 }];
+    out[unlKey(f.id, 'Days')] = [TEST && f.id === 'firm' ? 0 : f.days, { group: G, label: `${name}: und so viele Handelstage seit Beitritt`, unit: 'Tage', min: 0, max: 365 }];
   }
   return out;
 }
@@ -50,6 +53,9 @@ const V2 = {
   unlPoliticsDays: 3, unlShortDays: 3, unlDerivsDays: 5, unlTakeoverDays: 7,
 };
 
+/** Vorgaben der Stufentabelle 3 für die eigene Firma */
+const V3 = { unlFirmTrades: 0, unlFirmDays: 0 };
+
 /**
  * Gespeicherte Spiel-Einstellungen auf die aktuelle Stufentabelle heben (rein, testbar; ändert `game`).
  * firmMinLevel (frühere eigene Firmen-Sperre) geht in unlFirmLvl auf – eine bewusst geänderte Mindeststufe bleibt.
@@ -67,6 +73,7 @@ export function unlMigrate(game, defaults) {
   };
   if (ver < 2) lift(V1);
   if (ver < 3) lift(V2);
+  if (ver < 4) lift(V3);
   if ('firmMinLevel' in game) {
     if (Number(game.firmMinLevel) !== 5 && !('unlFirmLvl' in game)) { game.unlFirmLvl = Number(game.firmMinLevel); out.push('unlFirmLvl'); }
     delete game.firmMinLevel;

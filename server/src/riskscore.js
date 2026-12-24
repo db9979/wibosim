@@ -15,12 +15,20 @@
 // keine geschätzte Standardabweichung; der Freibetrag gilt von Anfang an wie für 20 Handelstage.
 
 /** Voreinstellungen (settings.js scoreRiskK, scoreFreeVol) */
-export const RISK_DEFAULTS = { k: 2, freeDaily: 0.02, minDays: 20 };
+export const RISK_DEFAULTS = { k: 3, freeDaily: 0.0125, minDays: 20 };
+/** Voreinstellungen bis 0.258: Eine Saison, die damit begonnen hat, endet auch damit (progress.js risk2On) */
+export const RISK_OLD = { k: 2, freeDaily: 0.02 };
 
 /** Einstellungen aus der Konfiguration (scoreFreeVol in Prozent je Handelstag) */
 export function riskParams(cfg = {}) {
   const k = Number(cfg.scoreRiskK), f = Number(cfg.scoreFreeVol);
   return { k: Number.isFinite(k) && k >= 0 ? k : RISK_DEFAULTS.k, freeDaily: Number.isFinite(f) && f >= 0 ? f / 100 : RISK_DEFAULTS.freeDaily };
+}
+/** Einstellungen der laufenden Saison: Vor der Umstellung (neu: false) gelten statt der neuen Voreinstellungen noch die alten; eigene Werte der Spielleitung bleiben */
+export function riskParamsFor(cfg, neu) {
+  const p = riskParams(cfg);
+  if (neu) return p;
+  return { k: p.k === RISK_DEFAULTS.k ? RISK_OLD.k : p.k, freeDaily: p.freeDaily === RISK_DEFAULTS.freeDaily ? RISK_OLD.freeDaily : p.freeDaily };
 }
 
 /**
@@ -50,4 +58,10 @@ export function seriesOf(p, equityNow) {
   const h = (p.eqHist ?? []).filter((v) => Number.isFinite(v));
   if (Number.isFinite(equityNow) && (!h.length || Math.abs(equityNow / Math.max(1e-9, h.at(-1)) - 1) > 1e-6)) return [...h, equityNow];
   return h;
+}
+
+/** Mittlere Wertungsrendite der letzten (bis zu) acht gewerteten Saisons – über mehrere Saisons gleicht sich Glück aus (null unter zwei Saisons) */
+export function avgScore(seasons) {
+  const list = (seasons ?? []).filter((s) => s.n && s.rank && Number.isFinite(s.scorePct)).slice(-8);
+  return list.length >= 2 ? { n: list.length, pct: Math.round((list.reduce((a, s) => a + s.scorePct, 0) / list.length) * 100) / 100, plus: list.filter((s) => s.scorePct > (Number.isFinite(s.indexPct) ? s.indexPct : 0)).length } : null;
 }

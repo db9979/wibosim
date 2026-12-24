@@ -5303,3 +5303,147 @@ Fusionen behalten die einfache Mehrheit.
 (`MARGIN_BY_SYMBOL`, 9 % statt rund 3 %) passen jetzt zu Umsatz und Branche. Gewinn, Konsens, innerer Wert und Kurs bleiben gleich.
 
 Tests: `src/rechenregeln.test.js`.
+
+## 68. Gesamtprüfung, Paket D: Balancing (2026-12-23)
+
+Ziel, Kennzahlen und Startwerte standen vor den Endmessungen fest. Abgestimmt wurde auf anderen Startwerten als bestätigt. „Punkte“
+sind Prozentpunkte des Startgelds je Saison gegenüber „ETF auf alle Aktien halten“, SE ist der Standardfehler über die Startwerte.
+
+### Rohstoffe, Dollar, WiboCoin: wanderndes Niveau
+
+**Vorher:** Öl, Gas, Gold, Weizen, Dollar und WiboCoin kehrten immer zu ihrem festen Startwert zurück, Gas stieg jeden Winter
+planbar. „Billig kaufen, teuer verkaufen“ war deshalb eine sichere Quelle.
+
+**Jetzt** (`src/assets.js`): Der Preis kehrt zu einem Niveau zurück, das selbst wandert (`asset.lvl`). Von jeder Abweichung, die
+abklingt, bleibt ein Teil dauerhaft: Drift 0,90, Schocks, Hype und Meldungen 0,85, Grundrauschen 0,85 (`PERM_*`). Die Schwankung je
+Tag bleibt gleich. Der planbare Verlauf übers Jahr (Heizsaison, Ernte) steckt im Terminaufschlag: Gehandelt wird der Terminkontrakt,
+der Spotpreis steht daneben. Dasselbe gilt für Turbos, sie folgen dem Terminkontrakt.
+
+- **Üblicher Meldungsfluss zählt nicht als dauerhaft** (`keepFlow`, gleitendes Mittel mit 120 Tagen Halbwertszeit): Die simulierten
+  Ölmeldungen sind im Mittel negativ. Ohne diese Regel fiel Öl um rund 0,35 (log.) je Jahr.
+- **Leitplanke:** Jenseits von `LEVEL_FREE` (log. 0,9; Weizen 0,6; Dollar 0,25) zieht es das Niveau um 1 % je Tag zurück.
+- **Kopplung:** Inflation, Firmengewinne und Haushalt sehen nur die Abweichung vom wandernden Niveau (`dev`). Sie verhält sich wie
+  früher die Abweichung vom Startwert. Absicherungen der Spielerfirmen rechnen den Terminpreis mit `assets.forward`.
+- **Laufende Spielstände:** Das Niveau startet beim Laden so, dass Kurs und innerer Wert gleich bleiben (`migrateLevel`).
+
+Volle Läufe, je 3 Spieljahre (alt: 15 Startwerte, neu: 8, alle gepaart: 611–618), Ziel höchstens +2 Punkte je Saison:
+
+| Strategie | alt | neu | gepaart neu − alt |
+|---|---|---|---|
+| kennt die Startwerte, kauft billig, verkauft teuer | +6,4 (SE 0,3) | −0,2 (SE 0,9) | −6,0 (SE 1,0) |
+| kennt die Startwerte, nur Käufe | +4,8 (SE 0,3) | +0,7 (SE 0,7) | −3,8 (SE 0,9) |
+| nur Kurshistorie (252 Tage), nur Käufe | +3,8 (SE 0,4) | −0,1 (SE 0,8) | −3,5 (SE 1,1) |
+| nur Kurshistorie, mit Shorts | +4,5 (SE 0,4) | −1,1 (SE 1,1) | −5,1 (SE 1,2) |
+| Gas vor dem Winter | +2,2 (SE 0,3) | +0,2 (SE 0,8) | −1,7 (SE 0,9) |
+| Trendfolge 60 Tage | −4,3 (SE 0,5) | +0,8 (SE 0,4) | +5,3 (SE 0,7) |
+
+Schwankung je Jahr wie vorher (Öl 41/42 %, Gas 64/65 %, Gold 16/17 %, WiboCoin 73/78 %). Leitzins, Inflation, Arbeitslosigkeit,
+Wachstum, Haushalt und Indexanstieg unterscheiden sich nicht nachweisbar, ebenso der Gleichlauf von Energieaktien mit Öl und Gas. Der Index
+schwankte etwas weniger (19,6 statt 21,2 % je Jahr, Unterschied SE 0,8), vermutlich wegen der selteneren Fusionen. Kein Rohstoff
+driftet nachweisbar. Kursspannen in 3 Jahren (Vielfaches des Startkurses): Öl 0,33–2,8, Gas 0,19–4,2, Gold 0,56–1,7, WiboCoin 0,13–6,8.
+
+**Grenze:** Ein Preis, der über Jahrzehnte in einem Band bleibt, wirft bei hoher Schwankung im Mittel etwas ab (rund σ²/2 je Jahr).
+Für WiboCoin ist das viel. Im Tagesmodell brachte die Kenntnis der Startwerte nach 40 Jahren ohne Neustart rund 3,8 Punkte je Saison
+vor Gebühren, in den ersten drei Jahren rund 2. Ganz weg ginge das nur mit Haltekosten (Rollverlust).
+99 % der Kurse lagen im selben Modell über 40 Jahre zwischen: Öl 0,25 und 3,3, Gas 0,19 und 3,8, Gold 0,31 und 2,9, WiboCoin 0,09
+und 6 (Vielfaches des Startkurses). Das vorab gesetzte Band 1/6 bis 6 hält WiboCoin nach unten damit nicht ein.
+
+### Anteilswert nicht notierter Firmen
+
+Regel und Begründung: FIRMA-BUCHHALTUNG.md, Abschnitt 26. Der Anteilswert folgt zu 75 % einem marktnahen Wert mit Schwankung, zu
+25 % dem Buchwert. Vorteil des Börsengangs: 0,5 Prozentpunkte weniger Zins (`firmListedKdPp`).
+
+2 Spieljahre, 3 Firmen je Strategie, Rendite in Prozentpunkten gegen „Ehrlich“, gepaart je Startwert. Leitplanke: keine Strategie
+mehr als 5 Punkte vorn bei t über 2.
+
+| Strategie | alt, 801–808 | neu, 801–808 |
+|---|---|---|
+| Startup schüttet aus | +3,5 (SE 6,0) | −4,2 (SE 6,2) |
+| Nachschuss und Ausschüttung | −9,5 (SE 8,4) | −10,7 (SE 7,8) |
+| bleibt nicht notiert | +6,0 (SE 5,8) | +12,9 (SE 8,0) |
+| Pump | +12,7 (SE 12,0) | −13,0 (SE 7,8) |
+| Holding | −5,1 (SE 2,9) | −1,0 (SE 9,8) |
+
+„Bleibt nicht notiert“ lag neu auffällig hoch, deshalb acht weitere Startwerte (809–816): −2,4 (SE 9,4), alle 16 zusammen +5,2 (SE 6,3).
+Die Leitplanke hält. **Nicht nachgewiesen** ist, dass die neue Bewertung den Vorteil gesenkt hat: Der frühere Befund (rund +30, auf
+701–703 ebenso) zeigte sich auf 801–808 schon mit der alten Regel nicht. Nicht notierte gegen notierte Strategien, neu minus alt: +6,5 (SE 10,9).
+Ein Vorteil unter etwa 13 Punkten in zwei Jahren wäre mit dieser Zahl von Läufen nicht erkennbar.
+
+### Wertung, Analysten
+
+`scoreRiskK` 2 → 3, `scoreFreeVol` 2 → 1,25 %. Eine laufende Saison endet nach alter Regel (`risk2From`). Gespeicherte alte Vorgaben
+werden angehoben, eigene Werte der Spielleitung bleiben. Die Rangliste „Alle Saisons“ steht jetzt direkt neben „Gesamt“, in der
+Karriere steht die mittlere Wertungsrendite.
+
+Podestanteile bei 37 Teilnehmern in 84 Saisonabschnitten (Startwerte 901–906), dieselben Verläufe nach alter und neuer Formel:
+
+| Strategie | k 2, frei 2 % | k 3, frei 1,25 % |
+|---|---|---|
+| Turbo Faktor 5 | 7,7 % | 2,1 % |
+| Turbo Faktor 3 | 17,1 % | 10,3 % |
+| 1–2 zufällige Aktien | 15,3 % | 10,1 % |
+| 5 zufällige Aktien | 9,8 % | 14,3 % |
+| ETF halten | 0 % | 2,4 % |
+| höchste Kursziele | 2,1 % | 2,4 % |
+
+Bei Zufall bekäme jeder 8,1 %. ETF und Kursziele bleiben auch neu darunter: Eine einzelne Saison belohnt weiter Streuung nach oben.
+
+**Kursziele nicht geändert.** Ziel war ein Informationswert von 1 bis 2 Punkten je Saison (10 höchste Abstände zum Kursziel, alle 10
+Tage neu, gegen ETF). Heute sind es −1,1 (SE 1,0). Selbst wer den inneren Wert genau kennt, kommt nur auf +2,3 (SE 1,1). Höhere
+Gewichte des inneren Werts bei üblicher Staffelung lagen zwischen −1,6 und −1,2 (SE 0,8–1,3), tägliche, fast fehlerfreie Kursziele bei +0,2 (SE 0,6).
+Das Ziel ist so nicht erreichbar, ohne die Staffelung aus Abschnitt 60 aufzugeben. Hilfe und Glossar sagen jetzt, was Kursziele sind und was nicht.
+
+### Börsengänge und Einstieg
+
+- **Zeichnung:** alle offenen Zeichnungen einer Person zusammen höchstens 10 % des Depotwerts (`ipoMaxPct`), geprüft im Server und
+  damit auch über MCP. Ältere Zeichnungen darüber bleiben, sie lassen sich nur verkleinern.
+- **Eigene Firma:** Stufe 8, 10 Trades und 10 Handelstage (`unlFirm*`, Tabelle 4). Wer gegründet oder freigeschaltet hat, behält das.
+- **Tagesaufgaben:** höchstens eine reine Klickaufgabe je Tag (`CLICK_MAX`). An Tagen ohne Handel können es dadurch zwei statt drei
+  Aufgaben sein.
+
+Wer jede Emission zeichnet und am ersten Handelstag verkauft, kam gegen den ETF alt auf +1,3 Punkte je Saison (SE 0,4), neu auf
++0,05 (SE 0,1), gepaart −1,0 (SE 0,5).
+
+### Insolvenzen von Computerfirmen
+
+`src/npcdistress.js`: Im Mittel alle 300 Handelstage gerät eine Firma mit Note BB oder schlechter in Zahlungsschwierigkeiten. Meldung
+und Nachricht an Halter nennen Frist (25 Handelstage) und Chance (50 %). Danach folgt Insolvenz oder Rettung. Kurs und Anleihe
+entsprechen vom ersten Tag an dem Erwartungswert. Aktie 0 €, Anleihen zum Restwert, Hebelprodukte werden abgerechnet, Index und
+ETFs verlieren das Gewicht der Firma. Zufall nur aus einem Hash, die übrigen Zufallsfolgen bleiben. Fusionen: `mergerEveryDays` 45 → 100.
+
+Tagesmodell, je 3 Spieljahre, Ziel 0,3 bis 0,8 Insolvenzen je Jahr (alt 20 Startwerte, neu 30 andere, nicht zum Abstimmen benutzt):
+
+| je Spieljahr | alt | neu |
+|---|---|---|
+| Warnungen | 0 | 1,06 (SE 0,06) |
+| Insolvenzen | 0,07 (SE 0,03) | 0,51 (SE 0,05), alle mit Warnung |
+| Fusionen | 4,8 (SE 0,1) | 2,0 (SE 0,1) |
+| Übernahmen | 0,8 (SE 0,1) | 0,8 (SE 0,1) |
+| Aktien nach 3 Jahren | 66 | 71 |
+
+### Limit-Programme auf Nebenwerten: Umsatzzuschlag
+
+Programme, die bei Nebenwerten dauernd beide Seiten einen Tick besser stellen, 10 Handelstage, Vorsprung gegen „ETF halten“ in
+Prozentpunkten. Geplant waren 8 Startwerte. Weil die Werte stark streuten, kamen 8 dazu (1002–1017). Schwelle: über +5 bei t über 2.
+
+| Programm | ohne Zuschlag (16) | mit Zuschlag (8 neue, 1020–1027) |
+|---|---|---|
+| 3 Werte, höchstens 4 Befehle je Minute | **+8,0 (SE 3,6)** | −9,9 (SE 4,1) |
+| 6 Werte, höchstens 10 Befehle je Minute (MCP-Grenze) | +10,0 (SE 6,2) | −28,2 (SE 2,2) |
+| 20 Werte, ohne Grenze | +21,3 (SE 14,3), einmal +174 | −89,7 (SE 3,1) |
+
+Nur das langsamste Programm überschritt die Schwelle (t 2,2), knapp und nach Verlängerung der Messung. In unruhigen Wochen gewannen aber alle drei
+deutlich. Sie schlugen ihr Depot dabei 100- bis 1000-mal am Tag um und verdienten 0,3 bis 1,8 Basispunkte vom Umsatz.
+
+**Regel** (`exchange.js turnoverOver`): Umsatz eines Handelstags über dem 10-Fachen des Depotwerts (`turnoverFree`) kostet zusätzlich
+0,02 % (`turnoverFee`). Eine Meldung am Tag weist darauf hin. Nicht gemessen: ein Programm, das an der Grenze aufhört. Bei höchstens 1,8
+Basispunkten Gewinn blieben ihm in 10 Tagen rund 2 % vom Depotwert.
+
+### Gewinn je Aktie vierstellig (0.257.0 gegen 0.258.0, nur gemessen)
+
+Keine systematische Verschiebung günstiger Aktien
+nachweisbar. Tagesmodell, 30 Startwerte, ein Jahr, mittlere log. Änderung: Konsens unter 10 € −0,2 % (SE 4,0), ab 10 € −1,0 % (SE 0,7);
+innerer Wert unter 10 € −0,3 % (SE 4,0), ab 10 € −1,2 % (SE 0,7). In vollen Läufen (6 Startwerte, 3–6 günstige Aktien je Lauf) lagen
+günstige Aktien nach einem Jahr 10,6 % (SE 3,8) höher, nach eineinhalb Jahren 2,7 % (SE 18) tiefer. Wenige Prozent wären so nicht erkennbar.
+
+Tests: `src/balancing68.test.js`, `src/npcdistress.test.js`.

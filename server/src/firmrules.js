@@ -322,7 +322,7 @@ export const HEDGE = {
 export const HEDGE_FEE = 0.012;
 export const HEDGE_MAX_Q = 4;                // Laufzeit höchstens 4 Quartale
 export const HEDGE_PNL_CAP = 0.5;            // Gewinn/Verlust höchstens 50 % des Nennwerts
-/** Terminpreis = erwarteter Preis bei Fälligkeit (Rückkehr zum Mittel und Jahreszeit), damit es keine sichere Wette gibt */
+/** Terminpreis = erwarteter Preis bei Fälligkeit (Rückkehr zum Mittel), damit es keine sichere Wette gibt */
 export function forward(ref, base, days, half, season = 0) {
   const w = 0.5 ** (Math.max(0, days) / Math.max(1, half));
   return base ** (1 - w) * ref ** w * Math.exp(season);

@@ -135,7 +135,7 @@ Startup-Takt und bietet die Aktionen (`firmActions`) an.
 - Wer `s.firm` sieht, behandelt die Aktie als Spielerfirma: `corporate.js` (keine Zufallsereignisse, Übernahme nur als
   Ziel), `merger.js` (nur als Ziel) und `spinoff.js` lassen sie aus, `agm.js` fragt `g.firm` nach Tagesordnung und Gewichten, `exchange.js` ruft `g.firm.checkOrder` (Insiderregel),
   `economy.js` meldet Zahlen und Dividenden an `g.firm`, `politics.js` trifft auch die Schattenaktien.
-- Maßstab: Beteiligungswert = Anteile × Kurs (vor dem Börsengang Buchwert je Aktie) ÷ `firmScale`. In `game.equity`
+- Maßstab: Beteiligungswert = Anteile × Kurs (vor dem Börsengang Anteilswert je Aktie, `firmvalue.js`) ÷ `firmScale`. In `game.equity`
   zählt `g.firm.equityOf(pid)` = Wert minus Stand zum Saisonbeginn (`holder.base`, `rebase()` beim Saisonwechsel).
 - Prognose: `fund.gbias` verschiebt nur den Konsens; das Ergebnis richtet sich nach der Wahrheit (`fundamentals.js`).
   `fund.credLog` ist der Glaubwürdigkeitsabschlag im inneren Wert. Der Ranglistenwert rechnet `gbias` heraus.
@@ -387,7 +387,7 @@ selbst liegt am Spieler (`p.career = {points, best, seasons[], adj[], yearWins[]
 | Saisonwechsel erklären | `dayClose` (aus `day.js`) schickt einmal je Saison den Hinweis `seasonChangeText`, „Mein Tag“ über `registerTodo('career')`; die Saisonende-Meldung nennt Karrierepunkte und ggf. „Deine Firma und deine Gründerbeteiligung bleiben“. |
 | Kosmetik | Rahmen und Titel (`setStyle`), Rundruf `frames`; `avatar()` zeichnet den Rahmen (`setAvatarFrames`). |
 | Abgrenzung | Level (`progress.js`, XP) = Aktivität und Freischaltungen; Karriererang = Leistung über Saisons, nur Kosmetik. |
-| Client | `public/js/career.js`: Reiter „Karriere“ in Fortschritt, Ranglisten „Ewig“/„Jahr“, Jahresmeister in der Ruhmeshalle, Abschnitt im Spielerprofil und im Saisonrückblick; Admin-Dialog „Karriere“ in `adminplayers.js`. |
+| Client | `public/js/career.js`: Reiter „Karriere“ in Fortschritt, Ranglisten „Alle Saisons“/„Jahr“, Jahresmeister in der Ruhmeshalle, Abschnitt im Spielerprofil und im Saisonrückblick; Admin-Dialog „Karriere“ in `adminplayers.js`. |
 
 Prüfen: `src/career.test.js`.
 
@@ -502,7 +502,7 @@ Aufgaben & Ligen). **Der Server rendert, das Gerät zeigt nur an.** Ausführlich
 |---|---|
 | Tabelle | `public/js/unlocks.js` (gemeinsam für Server und Client): `UNL_FREE` (Stufe 1), `UNL_FEATURES` (Stufen 2–9 mit Trades und Handelstagen), `UNL_FINAL` (Stufe 10), `unlXpFor` (Kurve), `unlStages(cfg)` (Leiter mit Admin-Schwellen). Admin-Schwellen `unl<Id>Lvl/Trades/Days` aus `unlschema.js`. |
 | Sperre am Server | `Unlocks.check` im Gateway (`server/actions.js` → `runAction`) für Browser, Handelsschlüssel und MCP; gibt die genutzten Funktionen zurück (`prog.used` → „Neu frei“-Aufgaben). Erklärungen für Gegenüber ohne Freischaltung: Herausforderung (`battles`) und Clan-Einladung (`clans`). Firma: `firm.canFound` fragt `unl.lockOf(p, 'firm')`. |
-| Einstellungen | `unlMigrate` hebt gespeicherte alte Vorgaben einmalig auf Tabelle 2 (Marke `unlTable`, nicht im Admin-Menü). |
+| Einstellungen | `unlMigrate` hebt gespeicherte alte Vorgaben einmalig auf Tabelle 4 (Marke `unlTable`, nicht im Admin-Menü). |
 | Stufenaufstieg | `Progress.addXp` → `unl.refresh(p, { withLevel })` → Nachricht `levelUp` mit `unlocked`, `names`, `next`, `final`; der Client zeigt eine Feier mit der Liste (`unlockui.levelUpCard`). Stufe 10: Erfolg `boersenprofi` und Titel (`career.grantProfi`). |
 | Aufgaben | `QUESTS` mit `need` (Machbarkeit: `open`, `weekend`, `afterAny`, `held`, `tips`, `agm`, `bill`, `paper`, `cfg:<k>`), geprüft von `questOk(def, questEnv(p))`. Auswahl um 0 Uhr (`clock.localDay`); einmal je Tag (`q.chk`) ersetzt `questFair` unbegonnene, heute unmachbare oder gesperrte Aufgaben. Handelstag aus `isTradingDate` (Wochenende, Feiertage). `atClose`-Aufgaben (Wochenrendite) wertet `dayClose` nur zum letzten Handelsschluss der Woche. |
 | Neu frei | `UNL_QUESTS` → `p.quests.fresh` (`u_<id>`), ohne Frist; Fortschritt über `use_<id>` aus dem Gateway. |

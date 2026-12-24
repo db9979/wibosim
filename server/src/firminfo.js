@@ -20,7 +20,6 @@ import * as C from './firmops.js';
 import * as X from './firmmarket.js';
 import * as M from './firmmodel.js';
 import * as G from './firmgov.js';
-import { INSTRUMENTS } from './assets.js';
 import { registerTodo } from './todo.js';
 import { checkFirmText, DESC_FIGURE_RE, START_CASH } from './firm.js';
 import { clamp, cleanText, r2, uid, plural } from './util.js';
@@ -35,7 +34,6 @@ import * as Z from './firmzahl.js';   // eine Zahl je Größe: berichtet, berein
 
 const mio = (x) => Z.mioTxt(x);   // wie die Anzeige: Mio. € ab 50 Tsd. €, sonst Tsd. € (firmzahl.js)
 const pctS = (x, d = 0) => `${(x * 100).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
-const BASE = Object.fromEntries(INSTRUMENTS.map((i) => [i.symbol, i.price]));
 const HEDGE_SYM = { gas: 'GAS', oel: 'OEL', usd: 'USD' };
 
 // ====================================================================== Gewinnbrücke
@@ -594,9 +592,9 @@ export function coach(F, pf, s, open = null) {
     }
     const share = inst === 'usd' ? 0 : need.need * (need[inst] ?? 0);
     if (share < 0.02) continue;
-    const now = C.refPrice(F, inst), base = inst === 'strom' ? 100 : BASE[HEDGE_SYM[inst]] ?? now;
+    const now = C.refPrice(F, inst), base = inst === 'strom' ? 100 : g.assets?.anchor?.(HEDGE_SYM[inst]) ?? now;
     const dev = base > 0 && now > 0 ? Math.log(now / base) : 0;
-    if (dev > 0.15 && hedged < 0.3) add(`hedge-${inst}`, 'hint', `${R.HEDGE[inst].label} teuer, kaum abgesichert`, `Der Preis liegt etwa ${pctS(Math.exp(dev) - 1)} über dem langjährigen Mittel; abgesichert sind ${pctS(hedged)} des Bedarfs.`, [`Anteil an den Kosten etwa ${pctS(share, 1)}`, 'Der Terminpreis rechnet die erwartete Rückkehr zum Mittel schon ein – Absichern ist Versicherung, kein sicherer Gewinn.']);
+    if (dev > 0.15 && hedged < 0.3) add(`hedge-${inst}`, 'hint', `${R.HEDGE[inst].label} teuer, kaum abgesichert`, `Der Preis liegt etwa ${pctS(Math.exp(dev) - 1)} über dem üblichen Niveau; abgesichert sind ${pctS(hedged)} des Bedarfs.`, [`Anteil an den Kosten etwa ${pctS(share, 1)}`, 'Der Terminpreis rechnet eine erwartete Rückkehr zum Üblichen schon ein – Absichern ist Versicherung, kein sicherer Gewinn.']);
   }
   // Handelsfenster bald zu
   if (pf.status === 'listed' && !F.windowWhy(pf)) {

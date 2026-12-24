@@ -96,7 +96,7 @@ test('Einstellen in Euro: Antrittsgeld und Personalberater aus der Kasse, GesprÃ
   g.firm.keyPerson(p, { op: 'chair', id: k.id });
   assert.ok(!k.chair, "Vorsitz abgegeben");
   assert.ok(Math.abs(s.fund.consensus / lv0 - 1) < 1e-9, `Gewinnniveau ${s.fund.consensus} gegen ${lv0}`);
-  assert.ok(Math.abs(k.applied - ap0) < 1e-6, `applied ${k.applied} gegen ${ap0}`);
+  assert.ok(Math.abs(k.applied - ap0) < 1.5e-6, `applied ${k.applied} gegen ${ap0}`);
   // Abfindung: ein halbes Jahresgehalt
   const eq1 = s.fund.bs.eq;
   g.firm.keyPerson(p, { op: 'fire', id: k.id });

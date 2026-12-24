@@ -4,7 +4,7 @@
 import { SECTORS, SECTOR_OF } from './world.js';
 import { tzParts, isTradingDate, zonedTs } from './calendar.js';
 import { UNL_BY_ID, UNL_FINAL, UNL_MAX_LEVEL, unlXpFor, unlMissText } from '../public/js/unlocks.js';
-import { riskScore, riskParams, seriesOf } from './riskscore.js';
+import { riskScore, riskParams, riskParamsFor, seriesOf } from './riskscore.js';
 import { realReturnPct, priceChangePct } from './kaufkraft.js';
 import { shuffled } from './util.js';
 import { CLAN_MIN_RANKED } from './clubs.js';
@@ -30,22 +30,25 @@ export const TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
  *   bill      laufende Abstimmung im Parlament, noch nicht abgestimmt
  *   paper     Börsenzeitung eingeschaltet und mindestens eine Ausgabe da
  *   cfg:<k>   Admin-Schalter <k> ist an
+ * click: reine Klickaufgabe (ohne Entscheidung am Markt) – höchstens CLICK_MAX davon je Tag (docs/BALANCING.md 68)
  * atClose: Zustandsaufgabe, die nur am letzten Handelsschluss der Woche gewertet wird.
  */
+/** so viele reine Klickaufgaben höchstens je Tag */
+export const CLICK_MAX = 1;
 export const QUESTS = {
   daily: [
     { id: 'd_trade3',  kind: 'trade',     n: 3, xp: 30, text: 'Führe 3 Trades aus', need: ['open', 'trade'] },
     { id: 'd_stop',    kind: 'stop',      n: 1, xp: 30, text: 'Sichere eine Aktie aus deinem Depot mit Stop-Loss, Trailing-Stop oder OCO ab', alt: { feat: 'advorders', text: 'Sichere eine Aktie aus deinem Depot mit einem Stop-Loss ab' }, need: ['held'] },
     { id: 'd_vote',    kind: 'vote',      n: 1, xp: 25, text: 'Stimme im Parlament ab', need: ['bill'] },
     { id: 'd_maker',   kind: 'makerfill', n: 1, xp: 35, text: 'Lass eine Limit-Order im Buch ausführen (Maker)', need: ['open', 'book'] },
-    { id: 'd_company', kind: 'company',   n: 2, xp: 20, text: 'Sieh dir 2 Unternehmensprofile an' },
+    { id: 'd_company', kind: 'company',   n: 2, xp: 20, click: true, text: 'Sieh dir 2 Unternehmensprofile an' },
     { id: 'd_profit',  kind: 'profit',    n: 1, xp: 40, text: 'Schließe einen Trade mit Gewinn', need: ['open', 'trade', 'held'] },
     { id: 'd_auction', kind: 'auction',   n: 1, xp: 35, text: 'Nimm an einer Eröffnungs- oder Schlussauktion teil', need: ['open', 'auction'] },
-    { id: 'd_comment', kind: 'comment',   n: 1, xp: 15, text: 'Schreibe einen Kommentar zu einer Aktie oder Vorlage' },
+    { id: 'd_comment', kind: 'comment',   n: 1, xp: 15, click: true, text: 'Schreibe einen Kommentar zu einer Aktie oder Vorlage' },
     { id: 'd_agm',     kind: 'agm',       n: 1, xp: 30, text: 'Stimme auf einer Hauptversammlung ab', need: ['agm'] },
     { id: 'd_tip',     kind: 'tip',       n: 3, xp: 25, text: 'Gib 3 Tipps im Prognose-Tippspiel ab', need: ['tips'] },
-    { id: 'd_paper',   kind: 'paper',     n: 1, xp: 15, text: 'Lies die aktuelle Börsenzeitung', need: ['paper'] },
-    { id: 'd_alert',   kind: 'alert',     n: 1, xp: 15, text: 'Setze einen Kursalarm für den nächsten Handelstag' },
+    { id: 'd_paper',   kind: 'paper',     n: 1, xp: 15, click: true, text: 'Lies die aktuelle Börsenzeitung', need: ['paper'] },
+    { id: 'd_alert',   kind: 'alert',     n: 1, xp: 15, click: true, text: 'Setze einen Kursalarm für den nächsten Handelstag' },
     { id: 'd_weekend', kind: 'evening',   n: 1, xp: 30, text: 'Handle einmal im Wochenendhandel', need: ['weekend'] },
     // passen abends und am Wochenende (Börse zu): Plan für den nächsten Handelstag, Abendhandel
     { id: 'd_plan',    kind: 'preorder',  n: 1, xp: 25, text: 'Merke eine Order für den nächsten Handelstag vor (bei geschlossener Börse)' },
@@ -123,17 +126,29 @@ export function questPool(list, locked, ok = () => true) { return list.filter((q
 export function questFair(entries, list, locked, seed = '', ok = () => true) {
   let changed = false;
   const have = new Set(entries.map((e) => e.id));
+  const clicks = (x) => entries.filter((e) => e !== x && QUEST_BY_ID[e.id]?.click).length;
   const free = pick(questPool(list, locked, ok).filter((q) => !have.has(q.id)), list.length, `${seed}|fair`);
   for (const e of entries) {
     const def = QUEST_BY_ID[e.id];
     if (e.done || e.progress > 0) continue;
     if (def && !(def.feat && locked(def.feat)) && ok(def)) continue;
-    const nx = free.shift();
-    if (!nx) break;
+    const i = free.findIndex((q) => !q.click || clicks(e) < CLICK_MAX);
+    if (i < 0) break;
+    const nx = free.splice(i, 1)[0];
     e.id = nx.id; e.progress = 0; e.done = false;
     changed = true;
   }
   return changed;
+}
+/** Tagesauswahl (rein, testbar): n Aufgaben, davon höchstens CLICK_MAX reine Klickaufgaben; bei zu wenig Auswahl lieber eine Aufgabe weniger */
+export function pickDaily(list, n, seed) {
+  const out = [];
+  for (const q of pick(list, list.length, seed)) {
+    if (out.length >= n) break;
+    if (q.click && out.filter((x) => x.click).length >= CLICK_MAX) continue;
+    out.push(q);
+  }
+  return out;
 }
 /** Anzeigetext einer Aufgabe (gestufte Spieler: ohne noch gesperrte Orderarten) */
 export const questText = (def, locked) => (def.alt && locked(def.alt.feat) ? def.alt.text : def.text);
@@ -190,8 +205,11 @@ export class Progress {
     // Ebenso: neue Sharpe-Rechnung (gegen den Guthabenzins) und Clan-Rangliste nach Wertungsrendite ab drei Mitgliedern
     this.rules2From = Number.isFinite(saved?.rules2From) ? saved.rules2From : null;
     this.legacySave2 = !!saved && !Number.isFinite(saved?.rules2From);
+    // Ebenso: schärferer Schwankungsabzug (Faktor 3 statt 2, frei 1,25 statt 2 % je Tag; docs/BALANCING.md 68)
+    this.risk2From = Number.isFinite(saved?.risk2From) ? saved.risk2From : null;
+    this.legacySave3 = !!saved && !Number.isFinite(saved?.risk2From);
   }
-  snapshot() { return { hallOfFame: this.hallOfFame.slice(0, 30), ...(Number.isFinite(this.riskFrom) ? { riskFrom: this.riskFrom } : {}), ...(Number.isFinite(this.rules2From) ? { rules2From: this.rules2From } : {}) }; }
+  snapshot() { return { hallOfFame: this.hallOfFame.slice(0, 30), ...(Number.isFinite(this.riskFrom) ? { riskFrom: this.riskFrom } : {}), ...(Number.isFinite(this.rules2From) ? { rules2From: this.rules2From } : {}), ...(Number.isFinite(this.risk2From) ? { risk2From: this.risk2From } : {}) }; }
 
   /** Zählt in dieser Saison die Wertungsrendite (sonst noch die Rendite)? */
   riskOn() {
@@ -213,6 +231,18 @@ export class Progress {
     }
     return n >= this.rules2From;
   }
+  /** Gilt der schärfere Schwankungsabzug schon? (laufende Spielstände: ab der nächsten Saison) */
+  risk2On() {
+    const n = this.g.season?.n ?? 1;
+    if (!Number.isFinite(this.risk2From)) {
+      const traded = this.legacySave3 && [...this.g.players.values()].some((p) => !p.rival && (p.trades ?? 0) > 0);
+      this.risk2From = traded ? n + 1 : n;
+      this.g.metaDirty = true;
+    }
+    return n >= this.risk2From;
+  }
+  /** Schwankungsabzug der laufenden Saison: { k, freeDaily } */
+  riskNow() { return riskParamsFor(this.g.cfg, this.risk2On()); }
   /** Mindestzahl an Tageswerten für die Sharpe-Rangliste (Echtzeit: 20 Handelstage, ein Drittel des Quartals) */
   sharpeMin() { return this.rules2On() ? Math.max(5, Math.min(20, Math.round((this.g.cfg.quarterDays ?? 63) / 3))) : 5; }
   /** Aufschlüsselung der Wertungsrendite eines Spielers (aus der letzten Ranglisten-Berechnung) */
@@ -222,7 +252,7 @@ export class Progress {
    * Abzug der latenten Steuer am letzten Punkt wie ein Kurssturz aus); die Rendite selbst nach latenter Steuer (net).
    */
   #score(p, eq, net = eq) {
-    const r = riskScore(seriesOf(p, eq), { startCash: this.g.cfg.startCash, ...riskParams(this.g.cfg) });
+    const r = riskScore(seriesOf(p, eq), { startCash: this.g.cfg.startCash, ...this.riskNow() });
     const r2 = (x) => Math.round(x * 100) / 100;
     const ret = net === eq ? r.returnPct : (net / this.g.cfg.startCash - 1) * 100;
     return { returnPct: r2(ret), scorePct: r2(ret - r.penaltyPct), penaltyPct: r2(r.penaltyPct), volPct: r2(r.volPct), freePct: r2(r.freePct), days: r.days };
@@ -316,9 +346,9 @@ export class Progress {
       q.day = day;
       q.chk = chk;   // frisch ausgewählt: schon geprüft
       const pool = questPool(QUESTS.daily, locked, ok);
-      const list = pick(pool, 3, `${day}|${p.id}`);
-      // Sicherheitsnetz: zu wenig Machbares (sollte nicht vorkommen) – mit immer machbaren Aufgaben auffüllen
-      for (const x of QUESTS.daily) if (list.length < 3 && !x.need && !list.includes(x)) list.push(x);
+      const list = pickDaily(pool, 3, `${day}|${p.id}`);
+      // Sicherheitsnetz: zu wenig Machbares (sollte nicht vorkommen) – mit immer machbaren Aufgaben auffüllen (Klickaufgaben bleiben begrenzt)
+      for (const x of QUESTS.daily) if (list.length < 3 && !x.need && !list.includes(x) && !(x.click && list.some((y) => y.click))) list.push(x);
       q.daily = list.map((x) => ({ id: x.id, progress: 0, done: false }));
       q.fresh = q.fresh.filter((e) => !(e.done && e.claimed));   // abgehakte Neu-frei-Aufgaben räumen
     }
@@ -571,7 +601,7 @@ export class Progress {
       basis: { day: this.sinceClose() ? 'close' : 'open', lastCloseAt: g.market?.lastCloseAt || null, week: this.seasonStartedThisWeek() ? 'season' : 'week' },
       minTrades: cfg.minTradesRanked, sharpeMin: this.sharpeMin(),
       clanRule: { on: this.rules2On(), from: this.rules2From, min: CLAN_MIN_RANKED },
-      risk: { on, from: this.riskFrom, k: riskParams(cfg).k, free: riskParams(cfg).freeDaily * 100 },
+      risk: { on, from: this.riskFrom, k: this.riskNow().k, free: this.riskNow().freeDaily * 100, ...(this.risk2On() ? {} : { next: { from: this.risk2From, k: riskParams(cfg).k, free: riskParams(cfg).freeDaily * 100 } }) },
       equity: ranked.slice(0, 50).map(strip),
       unranked: rows.filter((r) => !r.ranked).length,
       day: top(ranked, 'dayPct'),
